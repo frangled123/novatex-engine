@@ -1,0 +1,3 @@
+# Standalone wheels for the benchmark, also used in the reference workflow.
+PyMuPDF==1.26.6
+pypdf==6.21.4

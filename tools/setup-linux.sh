@@ -8,7 +8,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends python3 poppler-utils ca-certificates curl \
+apt-get install -y --no-install-recommends python3 python3-venv poppler-utils ca-certificates curl \
   texlive-luatex texlive-latex-recommended texlive-pictures texlive-lang-chinese \
   texlive-lang-japanese lmodern fonts-texgyre
 if ! kpsewhich XITSMath-Regular.otf >/dev/null 2>&1; then

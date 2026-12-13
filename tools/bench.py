@@ -17,13 +17,19 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+import zlib
+
+if __package__:
+    from . import pdf_semantics
+else:
+    import pdf_semantics
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "benchmarks" / "cases"
 NAMES = sorted(p.stem for p in CASES.glob("*.tex"))
 ENV = dict(os.environ, TZ="UTC", SOURCE_DATE_EPOCH="1735689600", FORCE_SOURCE_DATE="1")
 REPEAT = re.compile(
-    r"Rerun to get|Label\(s\) may have changed|There were undefined (?:references|citations)"
+    r"Rerun to get|Rerun LaTeX|Label\(s\) may have changed|There were undefined (?:references|citations)"
     r"|(?:Reference|Citation) .+? undefined|Please \(re\)run", re.I
 )
 BAD = re.compile(r"Missing character:|Overfull \\[hv]box|LaTeX Font Warning:|multiply defined", re.I)
@@ -95,7 +101,7 @@ def compile_project(engine, folder, result, previous=None):
     raise RuntimeError(f"References did not converge in {MAX_PASSES} passes")
 
 
-def fingerprint(pdf, dpi, *, include_words=False):
+def fingerprint(pdf, dpi, *, include_words=False, evidence=None):
     directory = pdf.parent
     data = pdf.read_bytes()
     if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
@@ -120,22 +126,39 @@ def fingerprint(pdf, dpi, *, include_words=False):
         text = [w[0] for w in words]
         result.append({"size_pt": [page.get("width"), page.get("height")],
                        "text": sha(json.dumps(text).encode()),
-                       "positions": sha(json.dumps(words).encode()), "pixels": sha(pixels)})
+                       "positions": sha(json.dumps([w[1:] for w in words]).encode()),
+                       "pixels": sha(pixels)})
         if include_words:
             result[-1]["words"] = text
-    return {"pdf_sha256": sha(data), "pages": result}
+        if evidence is not None:
+            evidence.append({"words": words, "ppm": zlib.compress(pixels, level=1), "dpi": dpi})
+    semantics = pdf_semantics.inspect_pdf(data, result, evidence)
+    return {"pdf_sha256": sha(data), "pages": result, **semantics}
 
 
 def differences(a, b):
     failures = []
-    if a["aux"] != b["aux"]:
+    if a.get("aux") != b.get("aux"):
         failures.append("auxiliary output")
     if len(a["pages"]) != len(b["pages"]):
         failures.append("page count")
+    for field in pdf_semantics.DOCUMENT_FIELDS:
+        if a.get(field) != b.get(field):
+            failures.append(field)
     for number, (left, right) in enumerate(zip(a["pages"], b["pages"]), 1):
-        for key in ("size_pt", "text", "positions", "pixels"):
-            if left[key] != right[key]:
+        for key in pdf_semantics.PAGE_FIELDS:
+            if left.get(key) != right.get(key):
                 failures.append(f"p{number} {key}")
+    return failures
+
+
+def compare(reference, candidate, left, right, record):
+    """Retain a small, actionable diagnostic before discarding the temporary evidence."""
+    failures = differences(reference, candidate)
+    if failures and "first_difference" not in record:
+        first = pdf_semantics.locate(reference, candidate, left, right)
+        if first:
+            record["first_difference"] = first
     return failures
 
 
@@ -152,19 +175,22 @@ def measure(case, engines, runs, warmups, dpi):
     baseline = None
     for i in range(-warmups, runs):
         names = list(engines)
+        evidence = {name: [] for name in names}
         if i % 2:
             names.reverse()
         for name in names:
             with tempfile.TemporaryDirectory(prefix="novatex-") as tmp:
                 folder = Path(tmp)
                 output = compile_document(engines[name], source, folder)
-                output.update(fingerprint(folder / "main.pdf", dpi))
+                output.update(fingerprint(folder / "main.pdf", dpi, evidence=evidence[name]))
             if baseline is None and name == "reference":
                 baseline = output
+                baseline_evidence = evidence[name]
             results[name].append(output)
         ref = results["reference"][-1]
         for name in names:
-            for delta in differences(baseline, results[name][-1]):
+            sample = results[name][-1]
+            for delta in compare(baseline, sample, baseline_evidence, evidence[name], sample):
                 failures.append(f"run {i + 1} {name} {delta}")
         if case == "refs" and ref["passes"] < 2:
             failures.append("Forward-reference control did not run twice")
@@ -196,7 +222,8 @@ def report_header(engines, dpi, mode):
     for tool in ("pdfinfo", "pdftotext", "pdftoppm"):
         executable(tool)
     poppler = subprocess.run(["pdfinfo", "-v"], capture_output=True, timeout=10, check=True)
-    return {"schema": 1, "system": platform.system(), "arch": platform.machine(),
+    return {"schema": 2, "system": platform.system(), "arch": platform.machine(),
+            "pdf_readers": pdf_semantics.VERSIONS,
             "engines": versions, "poppler": (poppler.stderr or poppler.stdout).decode().splitlines()[0],
             "dpi": dpi, "mode": mode}
 
@@ -226,6 +253,11 @@ def main():
         report["cases"].append(entry)
         print(case, {name: r["p50_ms"] for name, r in entry["results"].items()},
               "ms", entry["failures"] or "OK", flush=True)
+        for name, results in entry["results"].items():
+            for sample in results["warmup_samples"] + results["samples"]:
+                if "first_difference" in sample:
+                    print(case, name, json.dumps(sample["first_difference"], ensure_ascii=False),
+                          file=sys.stderr)
     save_report(report, a.output)
     return int(any(item["failures"] for item in report["cases"]))
 

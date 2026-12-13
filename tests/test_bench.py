@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import bench
+from tools import bench, compare_pdf
 
 
 def sample_pdf(text="A", ink=0, visible=True):
@@ -91,6 +91,15 @@ class RealPdf(unittest.TestCase):
 
     def test_ink_only(self):
         self.assertEqual(self.compare(sample_pdf(), sample_pdf(ink=0.5)), ["p1 pixels"])
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a.pdf", Path(tmp) / "b.pdf"
+            a.write_bytes(sample_pdf())
+            b.write_bytes(sample_pdf(ink=0.5))
+            first = compare_pdf.compare_files(a, b, 100)["first_difference"]
+            self.assertEqual((first["page"], first["kind"]), (1, "pixels"))
+            self.assertEqual(first["reference"]["char"], "A")
+            self.assertNotEqual(first["pixel"]["reference_rgb"], first["pixel"]["candidate_rgb"])
+            self.assertTrue(all(v > 0 for v in first["pixel"]["xy_px"]))
 
     def test_text_only(self):
         diff = self.compare(sample_pdf("A", visible=False), sample_pdf("B", visible=False))

@@ -20,6 +20,11 @@ jobs:
           persist-credentials: false
       - name: Provision TeX Live and Poppler
         run: sudo sh tools/setup-linux.sh
+      - name: Install PDF readers in the job workspace
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: -r requirements-pdf.txt
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
       - name: Check deliberate regressions
         run: python3 -m unittest discover -s tests -v
       - name: Self-compare six complete documents

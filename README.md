@@ -10,7 +10,7 @@ NovaTeX aims to let authors keep their existing LuaLaTeX projects, fonts, packag
 
 ## Try the baseline
 
-Use Python 3.10+, LuaLaTeX from TeX Live and Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`). Run from the checkout root.
+Use Python 3.10+, LuaLaTeX from TeX Live and Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`). Install the [PDF reader dependencies](docs/development.md#start-here) in a virtual environment. Run from the checkout root.
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -21,6 +21,8 @@ python3 tools/bench.py --case refs --candidate lualatex --runs 1
 The last command is a self-comparison. It verifies the measurement pipeline. Pass a path to an experimental LuaLaTeX-compatible executable when one is available. See [benchmark protocol](benchmarks/README.md) for the full set of cases, limitations and the distinction between cold and repeat builds.
 
 To [replay five edits and an unchanged control](benchmarks/README.md#real-edits) with the installed LuaLaTeX, run `python3 tools/bench_edits.py --output out/edits.json`. Each step checks the complete PDF against a clean build of the same revision.
+
+Both benchmarks check symbols, fonts, bookmarks, links and document structure. To inspect two existing, trusted PDFs, run `python3 tools/compare_pdf.py reference.pdf candidate.pdf`. See the [minimal reproductions and coordinate conventions](benchmarks/semantics/README.md).
 
 ## 中文简介
 

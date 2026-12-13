@@ -4,7 +4,17 @@
 
 ## Start here
 
-The only checkout required for the first milestone is `frangled123/novatex-engine` on `main`. Use a new branch for experiments. The reference harness uses Python 3.10 or newer and its standard library, TeX Live with LuaLaTeX and Poppler command-line tools. No service, port, account token or API key is required by the tests.
+The only checkout required for the first milestone is `frangled123/novatex-engine` on `main`. Use a new branch for experiments. The reference harness uses Python 3.10 or newer, TeX Live with LuaLaTeX and Poppler command-line tools. No service, port, account token or API key is required by the tests.
+
+After system provisioning, install the [pinned PDF readers](../requirements-pdf.txt) from the checkout root as the regular user. Use a CPython installation with `venv` and a supported binary wheel for your platform.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install --only-binary=:all: -r requirements-pdf.txt
+```
+
+Activate the virtual environment again in new shells. PyMuPDF (AGPL-3.0) reads glyphs and their geometry. pypdf (BSD-3-Clause) resolves PDF objects, links, outlines, page labels and structure roles. These dependencies are installed separately and run locally. Reports record their versions. A missing reader stops the check.
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -17,15 +27,15 @@ Choose a different output path on the next run. A successful check reports six c
 
 | Platform | Preparation |
 | --- | --- |
-| macOS | Use MacTeX with the packages below and Poppler on PATH. Run the checks from the repository root. |
+| macOS | Use current MacTeX with XITS Math, `unicode-math`, `longtable` and the packages in the [case list](../benchmarks/README.md). Install Poppler and a current CPython, for example with `brew install poppler python`. Verify `kpsewhich XITSMath-Regular.otf` in the active shell, then follow the virtual environment instructions. |
 | Disposable Ubuntu 24.04 | Inspect `tools/setup-linux.sh` and run `sudo sh tools/setup-linux.sh` once. It installs system packages and obtains checksum-pinned XITS fonts and their OFL notice if needed. |
-| Dev Containers | Open the included [container configuration](../.devcontainer/devcontainer.json) in an environment you control. It provisions Ubuntu at creation. |
-| Codex Cloud | Associate this repository only. Use a disposable Linux environment with the dependencies above. For a root setup shell, use `sh tools/setup-linux.sh`. Verify both commands before publishing the configured environment. Keep runtime network access disabled for local fixtures. |
+| Dev Containers | The [container configuration](../.devcontainer/devcontainer.json) provisions Ubuntu and creates `.venv`. Activate it before testing. |
+| Codex Cloud | With preinstalled TeX, source the environment's activation script first. In the NovaTeX cloud layout run `. ../.novatex/activate.sh` from the checkout. Check `kpsewhich XITSMath-Regular.otf` and `pdfinfo -v`. The virtual environment needs no root access. With the pinned readers already available you can use that Python directly. |
 | Windows | Use Python 3.10+, TeX Live and Poppler on PATH. Replace `python3` with `py -3` as needed. Windows qualification remains open. |
 
 Font provisioning uses the [upstream XITS revision](https://github.com/aliftype/xits/tree/e2c551983514dfb5e95cf5e6e5754ba9bae4a367). System package installation needs access to the configured Ubuntu repositories, and the font download uses raw.githubusercontent.com. Run only reviewed setup scripts with elevated privileges in a fresh workspace. The fixture run itself needs no network. No background provisioning or paid service is required to use a local installation.
 
-## Initial task
+## Edit benchmark
 
 Run [the edit benchmark](https://github.com/frangled123/novatex-engine/issues/1) separately with the installed LuaLaTeX.
 
@@ -34,6 +44,10 @@ python3 tools/bench_edits.py --runs 1 --output out/edits.json
 ```
 
 Expect one seed build and six matching pairs. Inspect the middle edit for a two-to-three-page transition and the updated forward reference on page one. The [edit protocol](../benchmarks/README.md#real-edits) describes revision IDs, timings and preserved failure inputs. The original `--case all` command still covers the six fresh-project cases.
+
+## PDF diagnostics
+
+The [semantic controls](../benchmarks/semantics/README.md) run in the normal unittest suite. They include a second-page mathematical symbol change, identical ink with different Unicode, navigation-only changes and cross-page table rows. A successful suite has no skips. Compare PDFs within the same renderer and font environment.
 
 ## Reference versus candidate
 
