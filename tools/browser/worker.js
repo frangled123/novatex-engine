@@ -78,7 +78,10 @@ async function run(request) {
   const fs = engine.FS;
   // Kpathsea resolves argv[0] with lstat before reading texmf.cnf.
   fs.mkdirTree("/bin");
-  fs.writeFile("/bin/luahbtex", files.get("engine.wasm"), {mode: 0o555, canOwn: true});
+  // Emscripten 3.1.6 checks write access on a newly created node.
+  fs.writeFile("/bin/luahbtex", files.get("engine.wasm"), {mode: 0o700, canOwn: true});
+  fs.chmod("/bin/luahbtex", 0o555);
+  if ((fs.stat("/bin/luahbtex").mode & 0o777) !== 0o555) throw new Error("Wrong executable mode");
   fs.mkdir("/project");
   fs.chdir("/project");
   for (const [name, bytes] of files) {
