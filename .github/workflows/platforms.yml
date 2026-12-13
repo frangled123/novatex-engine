@@ -9,6 +9,7 @@ on:
       - 'tests/**'
       - 'engine/**'
       - 'patches/**'
+      - 'release/**'
       - 'upstream.json'
       - 'requirements-pdf.txt'
       - 'docs/roadmap.zh-CN.md'
@@ -42,7 +43,7 @@ jobs:
             echo "expand=true" >> "$GITHUB_OUTPUT"
           else
             git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/paths"
-            if grep -Eq '^(engine/|patches/|\.github/workflows/|\.gitattributes$|upstream\.json$|requirements-pdf\.txt$|docs/roadmap\.zh-CN\.md$|tools/(build_|platform|windows|check_platform|session|measurements|child_rss|setup))' "$RUNNER_TEMP/paths"; then
+            if grep -Eq '^(engine/|patches/|release/|\.github/workflows/|\.gitattributes$|upstream\.json$|requirements-pdf\.txt$|docs/roadmap\.zh-CN\.md$|tools/(build_|platform|windows|check_platform|check_release|release_inputs|session|measurements|child_rss|setup))' "$RUNNER_TEMP/paths"; then
               echo "expand=true" >> "$GITHUB_OUTPUT"
             else
               echo "expand=false" >> "$GITHUB_OUTPUT"
