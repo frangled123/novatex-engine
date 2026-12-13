@@ -16,7 +16,10 @@ if __package__:
 else:
     import build_twins as native
 
-FLAGS = ("-sMODULARIZE=1 -sEXPORT_NAME=createNovaTeX -sENVIRONMENT=worker "
+# Clang 15 renamed main(argc, argv). Emscripten 3.1.6 otherwise emits a
+# dangling callMain export and a module without any executable entry point.
+FLAGS = ("-Wl,--export-if-defined=__main_argc_argv "
+         "-sMODULARIZE=1 -sEXPORT_NAME=createNovaTeX -sENVIRONMENT=worker "
          "-sIMPORTED_MEMORY=1 -sALLOW_MEMORY_GROWTH=0 -sINITIAL_MEMORY=67108864 "
          "-sTOTAL_STACK=4194304 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,ENV,callMain "
          "-sEXIT_RUNTIME=1")
@@ -32,13 +35,14 @@ def recipe(host, jobs):
         ["../source/configure", "--host=wasm32-unknown-emscripten", "--build=" + host,
          *configure, "CFLAGS=-O1", "CXXFLAGS=-O1"],
         ["make", "recurse", "CONF_SUBDIRS=texk/kpathsea"],
+        # web2c links against this archive to decide whether to define NO_DEBUG.
+        ["make", "-C", "texk/kpathsea", f"-j{jobs}", "libkpathsea.la"],
         # Emscripten has no host zlib.h. Stage the actual pinned header before
         # libpng caches the z_const probe used by all the following packages.
         ["make", "-C", "libs", "recurse", "CONF_SUBDIRS=zlib"],
         ["make", "-C", "libs/zlib", f"-j{jobs}", "all"],
         ["make", "-C", "libs", "recurse", "CONF_SUBDIRS=" + " ".join(rest)],
         ["make", "-C", "texk", "recurse", "CONF_SUBDIRS=web2c"],
-        ["make", "-C", "texk/kpathsea", f"-j{jobs}", "libkpathsea.la"],
         *(["make", "-C", "libs/" + lib, f"-j{jobs}", "all"] for lib in rest),
         ["make", "-C", "texk/web2c", f"-j{jobs}", "luahbtex_LDFLAGS=" + FLAGS, "luahbtex"],
         ["make", "-C", "texk/web2c", "-W", "luatexdir/luahbtex-luatex.o",
@@ -58,8 +62,9 @@ def link_modules(root, steps, env):
             shutil.copyfile(directory / source, path)
             data = path.read_bytes()
             if (suffix == ".wasm" and not data.startswith(b"\0asm\x01\0\0\0") or
-                    suffix == ".js" and b"createNovaTeX" not in data):
-                raise RuntimeError("Missing WASM module or worker factory")
+                    suffix == ".js" and not all(mark in data for mark in
+                                               (b"createNovaTeX", b"function callMain("))):
+                raise RuntimeError("Missing WASM module, worker factory or callMain definition")
             assets[path.name] = native.sha(path)
     return assets
 
@@ -115,6 +120,8 @@ def build(archive, output, jobs):
     config = (directory / "w2c/c-auto.h").read_text()
     if "#define ZLIB_CONST 1" not in config:
         raise RuntimeError("Missed pinned zlib declaration")
+    if "kpse_cv_kpse_debug=yes" not in (directory / "config.log").read_text(errors="replace").splitlines():
+        raise RuntimeError("Kpathsea link probe failed")
     if not all("#define SIZEOF_" + key + " 4" in config for key in ("VOID_P", "INT", "LONG")):
         raise RuntimeError("Unexpected wasm32 C data model")
     header["assets"] = link_modules(root, steps[-2:], env)

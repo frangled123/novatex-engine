@@ -52,11 +52,28 @@ class BrowserQualification(unittest.TestCase):
         self.assertLess(configure, steps.index(stage))
         self.assertLess(steps.index(stage), probe)
         self.assertNotIn("zlib", steps[probe][-1])
+        kpathsea = ["make", "-C", "texk/kpathsea", "-j4", "libkpathsea.la"]
+        self.assertEqual(steps.count(kpathsea), 1)
+        self.assertLess(steps.index(["make", "recurse", "CONF_SUBDIRS=texk/kpathsea"]),
+                        steps.index(kpathsea))
+        self.assertLess(steps.index(kpathsea), steps.index(
+            ["make", "-C", "texk", "recurse", "CONF_SUBDIRS=web2c"]))
         small, large = steps[-2:]
         self.assertIn("-sINITIAL_MEMORY=67108864", " ".join(small))
         self.assertIn("-sINITIAL_MEMORY=201326592", " ".join(large))
         self.assertIn("-W", large)
         self.assertEqual(small[-1], large[-1])
+        for step in (small, large):
+            self.assertIn("-Wl,--export-if-defined=__main_argc_argv", " ".join(step))
+
+    def test_dangling_call_main_export_is_not_a_worker(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            directory = root / "engine/texk/web2c"
+            directory.mkdir(parents=True)
+            (directory / "luahbtex").write_bytes(b'var createNovaTeX; Module["callMain"] = callMain;')
+            with patch.object(build_wasm.native, "run_logged"), self.assertRaisesRegex(RuntimeError, "callMain"):
+                build_wasm.link_modules(root, build_wasm.recipe("x86_64-linux-gnu", 4)[-2:], {})
 
     def test_second_link_replaces_both_outputs_of_the_first(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -66,7 +83,7 @@ class BrowserQualification(unittest.TestCase):
 
             def link(args, work, env, log):
                 tag = b"large" if "-W" in args else b"small"
-                (directory / "luahbtex").write_bytes(b"createNovaTeX " + tag)
+                (directory / "luahbtex").write_bytes(b"createNovaTeX function callMain(){} " + tag)
                 (directory / "luahbtex.wasm").write_bytes(b"\0asm\x01\0\0\0" + tag)
 
             with patch.object(build_wasm.native, "run_logged", side_effect=link):
