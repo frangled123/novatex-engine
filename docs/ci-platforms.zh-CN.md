@@ -23,13 +23,17 @@
 ## 环境与可复查结果
 
 - 每台主机对照自己的 TeX、字体、宏包、格式和 PDF 读取器。记录编译器和产生的 C 程序目标、宿主与 Python 架构、LuaHBTeX 版本与架构，以及实际解析到的 Fandol、XITS、Unicode 数学与 TikZ 文件哈希。POSIX 使用引擎内的 `os.uname().machine` 区分通用二进制的运行架构，Windows 使用 `IsWow64Process2` 和 PE 机器类型。ARM64 上的 x64 程序单列模拟结果。
-- Linux 使用现有无交互安装步骤。macOS 与 Windows 在一次性工作区内安装便携 TeX Live，核验安装包的 SHA-512，按需增加 LuaTeX、中文、数学和绘图库。macOS 用 Homebrew 的 Poppler，Windows 从公开 conda-forge 频道安装 x64 Poppler。离开作业不保留下载缓存。系统发行版随镜像或镜像站更新，需报告实际版本。
+- Linux 使用现有无交互安装步骤。macOS 与 Windows 在一次性工作区内安装便携 TeX Live，核验安装包的 SHA-512，按需增加 LuaTeX、中文、数学和绘图库。Apple Silicon 用 Homebrew 的 Poppler。Intel Mac 和 Windows 从公开 conda-forge 频道安装对应系统的 x64 Poppler。离开作业不保留下载缓存。系统发行版随镜像或镜像站更新，需报告实际版本。
 - 在当前平台运行单元测试、六份基础文档、PDF 语义用例及六对编辑。错误样例要求第 9 行未定义命令、嵌套调用和退出码都匹配。另在带空格的目录模拟无可用管理器，核对完整回退的两页、前向引用、输入顺序和逐页输出。保留最近核验的 PDF，拒绝取消的发布请求。在出错目录修正源文件并重编，与新目录逐项比较后才替换成品。
 - Linux 会话仍单独核验。非 Linux 的会话请求会在创建进程、访问 `/proc` 和服务管道之前返回 `linux-only`。Linux 上没有进程文件系统或管理器时记录不同原因。非 Linux 没有验证写时复制恢复。通用回退只运行原生完整编译。
 - POSIX 对指定子进程用 `wait4` 读峰值 RSS，macOS 从字节换算为 KiB。Windows CPython 在关闭句柄前用 `K32GetProcessMemoryInfo` 读取进程的峰值工作集。两种统计口径分别报告。超时终止直接启动的 Windows 进程，未验证任意进程树的回收。基准关闭 shell escape 和套接字。
 - 用 `upstream.json` 固定的归档 SHA-256 和 Git 提交验证源码。Unix 上两次独立构建并生成一个共用格式，macOS 选用 Clang。Windows x64 在已有 MSYS2 时用 UCRT64 工具链分别构建两个 PE，不复用其他平台的输出。Windows 直接传递程序名和格式参数，跳过只能在 POSIX 上执行的包装器单测。Windows ARM64 的原生上游构建保留为未支持，分开记录可运行的控制组。
 
 ## 复测
+
+完整 Ubuntu 作业用 `tools/check_platform.py --output out/portability --snapshot-catalog` 查询 CTAN 和 TeX Live 目录，记录 #6 的 Linux 快照对照工具 Tenkana 是否有安装或发行记录。目录失败单列为不可用。此查询不下载执行工具，不将目录命中当作恢复成功。其他平台和默认本机命令不查询目录。
+
+macOS 对两个 Mach-O 文件保留各自的完整 SHA-256。对于单一架构的 64 位小端文件，另输出各段哈希，并在内存副本中只将 UUID 和代码签名载荷置零后比较。这个诊断不参与验收，不修改文件，也不放宽真实输入和 PDF 的比较。其他差异仍须追查。Windows 的 MSYS2 需要先从原归档取出一个比符号链接晚出现的目标文件，随后解开整个归档并比较两者的内容。两个 MinGW 构建均使用 GNU C17 和 C++17，保持与 GCC 14 参照相同的语言版本。
 
 在已安装相应编译器、TeX Live、Poppler 和 [PDF 读取器](development.md) 的主机上运行。选择主机实际架构 `x64` 或 `arm64`，输出目录需未占用。
 

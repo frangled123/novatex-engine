@@ -21,11 +21,16 @@ else:
 
 MSYS = Path("C:/msys64")
 TRIPLE = "x86_64-w64-mingw32"
+LINK = "utils/asymptote/LspCpp/third_party/ixwebsocket/Dockerfile"
+TARGET = "utils/asymptote/LspCpp/third_party/ixwebsocket/docker/Dockerfile.alpine"
 
 
 def script(jobs):
     recipe = native.recipe(jobs)
     recipe[0][1:1] = ["--host=" + TRIPLE, "--build=" + TRIPLE]
+    # Use the reference GCC 14 language modes on newer MinGW releases too.
+    recipe[0][-2:] = ["CFLAGS=-O0 -std=gnu17", "CXXFLAGS=-O0 -std=gnu++17"]
+    extract = "tar -xzf ../texlive-source.tar.gz --strip-components=1 --no-same-owner -C source"
     return "\n".join([
         "set -eu",
         "export PATH=/ucrt64/bin:/usr/bin:/bin",
@@ -33,7 +38,11 @@ def script(jobs):
         "gcc --version", "g++ --version", "make --version",
         'test "$(gcc -dumpmachine)" = ' + TRIPLE,
         "mkdir source bin",
-        "tar -xzf ../texlive-source.tar.gz --strip-components=1 --no-same-owner -C source",
+        # MSYS2 emulates a symlink by copying its target. This link precedes
+        # its target in the pinned tarball. Stage that file, then extract all.
+        extract + " --wildcards '*/" + TARGET + "'",
+        extract,
+        "cmp source/" + LINK + " source/" + TARGET,
         "for role in reference candidate; do",
         '  mkdir "$role"',
         '  cd "$role"',

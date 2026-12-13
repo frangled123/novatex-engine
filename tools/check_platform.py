@@ -4,8 +4,10 @@
 
 import argparse
 import json
+import lzma
 from pathlib import Path
 import platform
+import shutil
 import struct
 import subprocess
 import sys
@@ -25,6 +27,36 @@ else:
 PE_ARCH = {0xAA64: "arm64", 0x8664: "x64", 0x14C: "x86"}
 
 
+def snapshot_catalog():
+    """Check availability only. Never load or run an unreviewed snapshot package."""
+    result = {"installed": bool(shutil.which("tenkana"))}
+    sources = {"ctan": "https://ctan.org/json/2.0/pkg/tenkana",
+               "texlive": "https://ctan.math.illinois.edu/systems/texlive/tlnet/tlpkg/texlive.tlpdb.xz"}
+    for key, url in sources.items():
+        try:
+            data = subprocess.check_output(["curl", "-fsS", "--proto", "=https", "--max-filesize",
+                                            "12582912", url], timeout=30)
+            if key == "ctan":
+                pkg = json.loads(data)
+                if not isinstance(pkg, dict) or pkg.get("id") != "tenkana":
+                    raise ValueError("Unexpected CTAN entry")
+                result[key] = {k: pkg.get(k) for k in ("id", "caption", "version", "license",
+                                                       "ctan", "texlive")}
+            else:
+                parser = lzma.LZMADecompressor(memlimit=134217728)
+                decoded = parser.decompress(data, max_length=100663296)
+                if not parser.eof or b"name 00texlive" not in decoded:
+                    raise ValueError("Invalid TeX Live catalog")
+                result[key] = [line for item in decoded.decode().split("\n\n")
+                               if item.startswith(("name tenkana\n", "name tenkana."))
+                               for line in item.splitlines() if line.startswith(
+                                   ("name ", "revision ", "catalogue-version ", " bin/"))][:30]
+        except (OSError, ValueError, subprocess.SubprocessError, lzma.LZMAError) as exc:
+            result[key] = {"unavailable": type(exc).__name__}
+    print("Tenkana availability", json.dumps(result, ensure_ascii=True)[:1800].replace("##[", "# #["))
+    return result
+
+
 def pe_arch(path):
     with path.open("rb") as stream:
         if stream.read(2) != b"MZ":
@@ -36,6 +68,19 @@ def pe_arch(path):
         return PE_ARCH.get(struct.unpack("<H", stream.read(2))[0], "unknown")
 
 
+def windows_architectures(native, process, python, tex, poppler):
+    # IsWow64Process2 can report UNKNOWN for an emulated 64-bit process.
+    # An empty WOW machine field is not evidence of a native Python.
+    host = PE_ARCH[native]
+    images = {"python": pe_arch(python), "tex": pe_arch(tex), "poppler": pe_arch(poppler)}
+    if "unknown" in images.values():
+        raise RuntimeError("Unknown Windows executable machine type")
+    return dict(host=host, wow_machine=PE_ARCH.get(process, "unspecified"), **images,
+                mode="native" if host == images["tex"] else "emulated",
+                python_mode="native" if host == images["python"] else "emulated",
+                poppler_mode="native" if host == images["poppler"] else "emulated")
+
+
 def architectures(engine):
     if sys.platform == "win32":
         import ctypes
@@ -43,11 +88,8 @@ def architectures(engine):
         detect = ctypes.WinDLL("kernel32", use_last_error=True).IsWow64Process2
         if not detect(ctypes.c_void_p(-1), ctypes.byref(process), ctypes.byref(native)):
             raise ctypes.WinError(ctypes.get_last_error())
-        host = PE_ARCH[native.value]
-        tex = pe_arch(Path(engine))
-        return dict(host=host, python=PE_ARCH[process.value or native.value],
-                    tex=tex, mode="unknown" if tex == "unknown" else
-                    "native" if host == tex else "emulated")
+        return windows_architectures(native.value, process.value, Path(sys.executable),
+                                     Path(engine), Path(bench.executable("pdftoppm")))
     host = platform.machine().lower()
     translated = False
     if sys.platform == "darwin":
@@ -140,6 +182,8 @@ def check_fallback(root, report, engine):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--snapshot-catalog", action="store_true",
+                        help="Check CTAN and TeX Live for the Linux snapshot comparison")
     args = parser.parse_args()
     root = args.output.resolve()
     if not root.is_relative_to(bench.ROOT / "out"):
@@ -150,6 +194,8 @@ def main():
     report.update(architectures=architectures(engine), manifests={}, checked=False)
     print(platform.system(), report["architectures"], report["rss_scope"], flush=True)
     try:
+        if args.snapshot_catalog:
+            report["tenkana"] = snapshot_catalog()
         check_fallback(root, report, engine)
         report["checked"] = True
     finally:

@@ -11,6 +11,7 @@ from pathlib import Path
 import platform
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -32,6 +33,38 @@ def sha(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def macho_diagnostics(image):
+    """Locate signing and UUID differences without changing the executable or its checks."""
+    if image[:4] != b"\xcf\xfa\xed\xfe":
+        return {"layout": "other"}
+    commands, size = struct.unpack_from("<II", image, 16)
+    end = 32 + size
+    data = bytearray(image)
+    offset = 32
+    hashes = {}
+    for _ in range(commands):
+        kind, length = struct.unpack_from("<II", image, offset)
+        if length < 8 or offset + length > end or end > len(image):
+            raise ValueError("Invalid Mach-O command extent")
+        if kind == 0x1B and length == 24:  # LC_UUID
+            data[offset + 8:offset + length] = bytes(16)
+        elif kind == 0x1D and length == 16:  # LC_CODE_SIGNATURE
+            start, count = struct.unpack_from("<II", image, offset + 8)
+            if start < end or start + count > len(image):
+                raise ValueError("Invalid Mach-O signature extent")
+            data[start:start + count] = bytes(count)
+        elif kind == 0x19 and length >= 72:  # LC_SEGMENT_64
+            start, count = struct.unpack_from("<QQ", image, offset + 40)
+            if count and start + count <= len(image):
+                name = image[offset + 8:offset + 24].split(b"\0")[0].decode("ascii")
+                hashes[name] = hashlib.sha256(image[start:start + count]).hexdigest()
+        offset += length
+    if offset != end:
+        raise ValueError("Invalid Mach-O command count")
+    return {"layout": "Mach-O 64", "segments": hashes,
+            "excluding_uuid_signature": hashlib.sha256(data).hexdigest()}
 
 
 def verify(archive, pin):
@@ -162,6 +195,11 @@ def build(archive, output, jobs):
                        root / "formats" / "init.log")
             record["format_sha256"] = sha(root / "formats/lualatex.fmt")
         item["launcher_sha256"] = sha(wrapper(root, role, settings))
+    if sys.platform == "darwin":
+        info = {role: macho_diagnostics((root / "bin" / name).read_bytes())
+                for role, name in PROGRAMS.items()}
+        record["mach_o_diagnostics"] = info
+        print("Mach-O evidence", json.dumps(info, sort_keys=True))
     (root / "build.json").write_text(json.dumps(record, indent=2) + "\n")
     print("Built both engines in", root)
     print("Toolchain", record["arch"], tools[CC]["version"], tools[CXX]["version"])

@@ -1,17 +1,78 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Test fail-closed host checks without impersonating a successful native build."""
 
+import hashlib
+import io
+import json
+import lzma
 from pathlib import Path
 import struct
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import bench, check_platform, measurements, session, setup_portable, windows_twins
+from tools import bench, build_twins, check_platform, measurements, session, setup_portable, windows_twins
 
 
 class PlatformControls(unittest.TestCase):
+    def test_snapshot_catalog_distinguishes_missing_metadata_from_a_real_entry(self):
+        data = (b"name 00texlive.config\n\nname tenkana.x86_64-linux\nrevision 20\n"
+                b" bin/x86_64-linux/tenkana\n\nname unrelated\nrevision 99\n")
+        with patch("builtins.print"), patch.object(subprocess, "check_output",
+                side_effect=[b"{}", lzma.compress(data)]):
+            record = check_platform.snapshot_catalog()
+        self.assertEqual(record["ctan"], {"unavailable": "ValueError"})
+        self.assertEqual(record["texlive"], ["name tenkana.x86_64-linux", "revision 20",
+                                            " bin/x86_64-linux/tenkana"])
+
+    def test_platform_poppler_bootstrap_verifies_archive_before_using_the_binary(self):
+        for target, path in (("osx-64", "bin/micromamba"), ("win-64", "Library/bin/micromamba.exe")):
+            contents = io.BytesIO()
+            with tarfile.open(fileobj=contents, mode="w:bz2") as bundle:
+                item = tarfile.TarInfo(path)
+                item.size = 5
+                bundle.addfile(item, io.BytesIO(b"probe"))
+            data = contents.getvalue()
+            package = {"basename": target + "/archive.tar.bz2", "attrs": {"build_number": 1},
+                       "sha256": hashlib.sha256(data).hexdigest()}
+
+            def fetch(url, dest):
+                if dest.suffix == ".json":
+                    dest.write_text(json.dumps({"distributions": [package]}))
+                else:
+                    self.assertTrue(url.endswith(package["basename"]))
+                    dest.write_bytes(data)
+
+            with tempfile.TemporaryDirectory() as tmp, patch("builtins.print"), \
+                    patch.object(setup_portable, "DEST", Path(tmp)), \
+                    patch.object(setup_portable, "fetch", fetch), patch.object(subprocess, "run") as run:
+                folder = setup_portable.conda_poppler(target)
+                self.assertEqual(folder, Path(tmp) / "poppler" / Path(path).parent)
+                args = run.call_args.args[0]
+                self.assertEqual(args[args.index("--platform") + 1], target)
+                self.assertIn("--override-channels", args)
+                self.assertEqual(args[0].read_bytes(), b"probe")
+                package["sha256"] = "bad"
+                with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+                    setup_portable.conda_poppler(target)
+                run.assert_called_once()
+
+    def test_mach_o_diagnostics_keep_real_changes_and_original_image(self):
+        def image(uuid, payload, signature):
+            header = struct.pack("<8I", 0xFEEDFACF, 0, 0, 0, 2, 40, 0, 0)
+            return (header + struct.pack("<II", 0x1B, 24) + uuid * 16
+                    + struct.pack("<IIII", 0x1D, 16, 76, 4) + payload + signature)
+        source = image(b"a", b"code", b"sign")
+        same = image(b"b", b"code", b"cert")
+        changed = image(b"a", b"data", b"sign")
+        self.assertEqual(build_twins.macho_diagnostics(source), build_twins.macho_diagnostics(same))
+        self.assertNotEqual(build_twins.macho_diagnostics(source), build_twins.macho_diagnostics(changed))
+        self.assertNotEqual(source, same)
+        with self.assertRaises(ValueError):
+            build_twins.macho_diagnostics(source[:-1])
+
     def test_all_install_trees_are_private_to_the_job(self):
         root = Path("out/dependencies/texlive").resolve()
         for arch in ("universal-darwin", "windows"):
@@ -51,12 +112,26 @@ class PlatformControls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_platform.pe_arch(image)
 
+    def test_windows_arm_unknown_wow_field_does_not_relabel_x64_python(self):
+        with patch.object(check_platform, "pe_arch", side_effect=["x64", "x64", "arm64"]):
+            actual = check_platform.windows_architectures(0xAA64, 0, "python", "tex", "poppler")
+        self.assertEqual(actual["host"], "arm64")
+        self.assertEqual(actual["python"], "x64")
+        self.assertEqual(actual["python_mode"], "emulated")
+        self.assertEqual(actual["mode"], "emulated")
+        self.assertEqual(actual["poppler_mode"], "native")
+
     def test_windows_recipe_builds_the_pin_twice_without_installing(self):
         script = windows_twins.script(2)
         for item in ("for role in reference candidate", "--host=x86_64-w64-mingw32",
                      "CFLAGS=-O0", "CXXFLAGS=-O0", "texk/web2c/luahbtex.exe"):
             self.assertIn(item, script)
         self.assertNotIn("make install", script)
+        extractions = [line for line in script.splitlines() if line.startswith("tar -xzf")]
+        self.assertEqual(len(extractions), 2)
+        self.assertTrue(extractions[0].endswith("*/" + windows_twins.TARGET + "'"))
+        self.assertEqual(extractions[0].split(" --wildcards")[0], extractions[1])
+        self.assertNotIn("--exclude", script)
 
     def test_engine_flags_are_distinct_arguments(self):
         with tempfile.TemporaryDirectory() as tmp, \

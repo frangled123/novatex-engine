@@ -83,13 +83,15 @@ def install_tex():
     return binary
 
 
-def windows_poppler():
+def conda_poppler(target):
     # Use only the public conda-forge channel. No defaults, profiles or account.
+    paths = {"osx-64": "bin/micromamba", "win-64": "Library/bin/micromamba.exe"}
+    member = paths[target]
     prefix = DEST / "poppler"
     meta = DEST / "micromamba.json"
     fetch("https://api.anaconda.org/release/conda-forge/micromamba/2.3.2", meta)
     packages = [row for row in json.loads(meta.read_text())["distributions"]
-                if row["basename"].startswith("win-64/") and row["basename"].endswith(".tar.bz2")]
+                if row["basename"].startswith(target + "/") and row["basename"].endswith(".tar.bz2")]
     row = max(packages, key=lambda p: p["attrs"]["build_number"])
     archive = DEST / "micromamba.tar.bz2"
     fetch("https://conda.anaconda.org/conda-forge/" + row["basename"], archive)
@@ -97,14 +99,15 @@ def windows_poppler():
     if digest != row["sha256"]:
         raise RuntimeError("micromamba checksum mismatch")
     print("Public conda-forge bootstrap", row["basename"], digest, flush=True)
-    binary = DEST / "micromamba.exe"
+    binary = DEST / Path(member).name
     with tarfile.open(archive) as source, binary.open("xb") as out:
-        with source.extractfile("Library/bin/micromamba.exe") as handle:
+        with source.extractfile(member) as handle:
             shutil.copyfileobj(handle, out)
+    binary.chmod(0o700)
     subprocess.run([binary, "create", "--no-rc", "--override-channels", "-c", "conda-forge",
-                    "--platform", "win-64", "-y", "-p", prefix, "poppler"],
+                    "--platform", target, "-y", "-p", prefix, "poppler"],
                    env=dict(os.environ, MAMBA_ROOT_PREFIX=str(DEST / "mamba")), check=True, timeout=480)
-    return prefix / "Library/bin"
+    return prefix / Path(member).parent
 
 
 def main():
@@ -113,7 +116,10 @@ def main():
     DEST.mkdir(parents=True)
     print(platform.platform(), platform.machine(), sys.version, flush=True)
     if WINDOWS:
-        poppler = windows_poppler()
+        poppler = conda_poppler("win-64")
+    elif platform.machine() == "x86_64":
+        # Intel Homebrew no longer has bottles for all Poppler dependencies.
+        poppler = conda_poppler("osx-64")
     else:
         subprocess.run(["brew", "install", "poppler"], check=True, timeout=650,
                        env=dict(os.environ, HOMEBREW_NO_ANALYTICS="1", HOMEBREW_NO_AUTO_UPDATE="1"))
