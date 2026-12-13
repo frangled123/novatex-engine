@@ -8,6 +8,8 @@ NovaTeX aims to let authors keep their existing LuaLaTeX projects, fonts, packag
 
 **Status · research baseline.** The [native build recipe](docs/native-build.md) builds the pinned LuaHBTeX twice and tests the independent NovaTeX invocation against the pristine reference. Both builds have the same unmodified source. Engine optimization remains experimental. No end-to-end speedup is claimed.
 
+An optional [phase profiler](docs/profiling.md) builds a third executable to measure per-pass engine costs. Timing is disabled by default. The unpatched pair remains available for control runs.
+
 ## Try the baseline
 
 Use Python 3.10+, LuaLaTeX from TeX Live and Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`). Install the [PDF reader dependencies](docs/development.md#start-here) in a virtual environment. Run from the checkout root.

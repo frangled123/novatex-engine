@@ -1,0 +1,283 @@
+--- a/texk/web2c/luatexdir/lua/lcallbacklib.c
++++ b/texk/web2c/luatexdir/lua/lcallbacklib.c
+@@ -19,4 +19,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+ #include "lua/luatex-api.h"
+
+@@ -271,5 +272,16 @@
+ }
+
++static int nv_do_run_callback_body(int special, const char *values, va_list vl);
++
+ int do_run_callback(int special, const char *values, va_list vl)
++{
++    int result;
++    NV_ENTER(NV_CALLBACK);
++    result = nv_do_run_callback_body(special, values, vl);
++    NV_LEAVE(NV_CALLBACK);
++    return result;
++}
++
++static int nv_do_run_callback_body(int special, const char *values, va_list vl)
+ {
+     int ret;
+--- a/texk/web2c/luatexdir/lua/luastuff.c
++++ b/texk/web2c/luatexdir/lua/luastuff.c
+@@ -23,4 +23,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+ #include "lua/luatex-api.h"
+ #ifdef LuajitTeX
+@@ -127,5 +128,14 @@
+ }
+
++static void nv_luafunctioncall_body(int slot);
++
+ void luafunctioncall(int slot)
++{
++    NV_ENTER(NV_LUAFUNCTION);
++    nv_luafunctioncall_body(slot);
++    NV_LEAVE(NV_LUAFUNCTION);
++}
++
++static void nv_luafunctioncall_body(int slot)
+ {
+     int i ;
+@@ -460,5 +470,14 @@
+ }
+
++static void nv_luacall_body(int p, int nameptr, boolean is_string, halfword w);
++
+ static void luacall(int p, int nameptr, boolean is_string, halfword w)
++{
++    NV_ENTER(NV_LUACALL);
++    nv_luacall_body(p, nameptr, is_string, w);
++    NV_LEAVE(NV_LUACALL);
++}
++
++static void nv_luacall_body(int p, int nameptr, boolean is_string, halfword w)
+ {
+     LoadS ls;
+@@ -630,5 +649,14 @@
+ }
+
++static void nv_luatokencall_body(int p, int nameptr);
++
+ void luatokencall(int p, int nameptr)
++{
++    NV_ENTER(NV_TOKENS);
++    nv_luatokencall_body(p, nameptr);
++    NV_LEAVE(NV_TOKENS);
++}
++
++static void nv_luatokencall_body(int p, int nameptr)
+ {
+     LoadS ls;
+--- a/texk/web2c/luatexdir/luatex.c
++++ b/texk/web2c/luatexdir/luatex.c
+@@ -21,4 +21,6 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
++#include "novatex-profile.inc"
+ #include "luatex.h"
+ #include "lua/luatex-api.h"
+@@ -588,5 +590,8 @@
+ #  endif
+
++    nv_begin();
++    NV_ENTER(NV_INIT);
+     lua_initialize(ac, av);
++    NV_LEAVE(NV_INIT);
+
+ #  ifdef WIN32
+--- a/texk/web2c/luatexdir/pdf/pdfshipout.c
++++ b/texk/web2c/luatexdir/pdf/pdfshipout.c
+@@ -21,4 +21,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+
+ scaledpos shipbox_refpos;
+@@ -32,5 +33,16 @@
+ */
+
++static void nv_ship_out_body(PDF pdf, halfword p, shipping_mode_e shipping_mode);
++
+ void ship_out(PDF pdf, halfword p, shipping_mode_e shipping_mode)
++{
++    if (shipping_mode == SHIPPING_PAGE)
++        NV_ENTER(NV_SHIP);
++    nv_ship_out_body(pdf, p, shipping_mode);
++    if (shipping_mode == SHIPPING_PAGE)
++        NV_LEAVE(NV_SHIP);
++}
++
++static void nv_ship_out_body(PDF pdf, halfword p, shipping_mode_e shipping_mode)
+ {
+     /*tex Indices to first ten count registers: */
+--- a/texk/web2c/luatexdir/tex/errors.c
++++ b/texk/web2c/luatexdir/tex/errors.c
+@@ -23,4 +23,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+ #define edit_var "TEXEDIT"
+
+@@ -289,4 +290,5 @@
+     ready_already = 0;
+     lua_close(Luas);
++    nv_report();
+     if ((history != spotless) && (history != warning_issued))
+         uexit(1);
+--- a/texk/web2c/luatexdir/tex/expand.c
++++ b/texk/web2c/luatexdir/tex/expand.c
+@@ -21,4 +21,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+
+ /*tex
+@@ -619,5 +620,19 @@
+ /*tex This invokes a user-defined control sequence. */
+
++static void nv_macro_call_body(void);
++
+ void macro_call(void)
++{
++    if (nv_profiling && !nv_document_seen && cur_cs >= hash_base && cur_cs <= hash_top &&
++        (cur_cs < undefined_control_sequence || cur_cs > eqtb_size) &&
++        cs_text(cur_cs) >= STRING_OFFSET && cs_text(cur_cs) < str_ptr &&
++        str_eq_cstr(cs_text(cur_cs), "document", 8))
++        nv_document();
++    NV_ENTER(NV_MACRO);
++    nv_macro_call_body();
++    NV_LEAVE(NV_MACRO);
++}
++
++static void nv_macro_call_body(void)
+ {
+     /*tex current node in the macro's token list */
+--- a/texk/web2c/luatexdir/tex/linebreak.c
++++ b/texk/web2c/luatexdir/tex/linebreak.c
+@@ -21,4 +21,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+
+ /*tex
+@@ -96,5 +97,14 @@
+ */
+
++static void nv_line_break_body(boolean d, int line_break_context);
++
+ void line_break(boolean d, int line_break_context)
++{
++    NV_ENTER(NV_LINE);
++    nv_line_break_body(d, line_break_context);
++    NV_LEAVE(NV_LINE);
++}
++
++static void nv_line_break_body(boolean d, int line_break_context)
+ {
+     /*tex Main direction of paragraph: */
+--- a/texk/web2c/luatexdir/tex/mainbody.c
++++ b/texk/web2c/luatexdir/tex/mainbody.c
+@@ -23,4 +23,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+
+ /*tex
+@@ -551,8 +552,11 @@
+         if ((fname = open_fmt_file()) == NULL)
+             goto FINAL_END;
++        NV_ENTER(NV_FORMAT);
+         if (!load_fmt_file(fname)) {
++            NV_LEAVE(NV_FORMAT);
+             zwclose(fmt_file);
+             goto FINAL_END;
+         }
++        NV_LEAVE(NV_FORMAT);
+         zwclose(fmt_file);
+         while ((iloc < ilimit) && (buffer[iloc] == ' '))
+@@ -588,5 +592,7 @@
+     synctexinitcommand();
+     /*tex Come to life. */
++    NV_ENTER(NV_CONTROL);
+     main_control();
++    NV_LEAVE(NV_CONTROL);
+     flush_node(text_dir_ptr);
+     /*tex Prepare for death. */
+@@ -664,5 +670,7 @@
+         dummy in \DVI.
+     */
++    NV_ENTER(NV_BACKEND);
+     wrapup_backend();
++    NV_LEAVE(NV_BACKEND);
+     /*tex
+         Close {\sl Sync\TeX} file and write status.
+--- a/texk/web2c/luatexdir/tex/maincontrol.c
++++ b/texk/web2c/luatexdir/tex/maincontrol.c
+@@ -23,4 +23,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+ #include "lua/luatex-api.h"
+
+@@ -1834,4 +1835,6 @@
+     halfword dir_rover;
+     int callback_id;
++    if (nv_profiling && mode == vmode)
++        nv_paragraph();
+     if ((mode == vmode) || (head != tail)) {
+         tail_append(new_param_glue(par_skip_code));
+--- a/texk/web2c/luatexdir/tex/texdeffont.c
++++ b/texk/web2c/luatexdir/tex/texdeffont.c
+@@ -23,4 +23,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+
+ /*tex
+@@ -93,5 +94,14 @@
+ }
+
++static void nv_tex_def_font_body(small_number a);
++
+ void tex_def_font(small_number a)
++{
++    NV_ENTER(NV_FONT);
++    nv_tex_def_font_body(a);
++    NV_LEAVE(NV_FONT);
++}
++
++static void nv_tex_def_font_body(small_number a)
+ {
+     /*tex The user's font identifier. */
+--- a/texk/web2c/luatexdir/tex/texfileio.c
++++ b/texk/web2c/luatexdir/tex/texfileio.c
+@@ -21,4 +21,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-profile.h"
+
+ #include <string.h>
+@@ -980,5 +981,14 @@
+ */
+
++static void nv_start_input_body(void);
++
+ void start_input(void)
++{
++    NV_ENTER(NV_INPUT);
++    nv_start_input_body();
++    NV_LEAVE(NV_INPUT);
++}
++
++static void nv_start_input_body(void)
+ {
+     str_number temp_str;
