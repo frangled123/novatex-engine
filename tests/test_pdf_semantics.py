@@ -11,7 +11,7 @@ from unittest.mock import patch
 from pypdf import PdfReader, PdfWriter
 from pypdf.annotations import Link
 from pypdf.generic import (
-    DecodedStreamObject, DictionaryObject, Fit, NameObject, NumberObject, TextStringObject,
+    ArrayObject, DecodedStreamObject, DictionaryObject, Fit, NameObject, NumberObject, TextStringObject,
 )
 
 from tools import bench, bench_edits, compare_pdf
@@ -75,8 +75,48 @@ def specimen(*, code="0041", font="Helvetica", x=20, title="Gauge", nested=True,
 POPPLER = all(shutil.which(name) for name in ("pdfinfo", "pdftotext", "pdftoppm"))
 
 
+def document_items(path, field, pages, suffix):
+    """Document order can disagree with page order. None means no page association."""
+    writer = PdfWriter()
+    for _ in range(2):
+        writer.add_blank_page(120, 90)
+    if field == "bookmarks":
+        for page in pages:
+            writer.add_outline_item(f"{page}-{suffix}", page)
+    else:
+        children = ArrayObject()
+        tree = DictionaryObject({NameObject("/Type"): NameObject("/StructTreeRoot"),
+                                 NameObject("/K"): children})
+        root = writer._add_object(tree)
+        writer.root_object[NameObject("/StructTreeRoot")] = root
+        for page in pages:
+            node = DictionaryObject({
+                NameObject("/Type"): NameObject("/StructElem"), NameObject("/S"): NameObject("/P"),
+                NameObject("/P"): root, NameObject("/Alt"): TextStringObject(f"{page}-{suffix}")})
+            if page is not None:
+                node[NameObject("/Pg")] = writer.pages[page].indirect_reference
+            children.append(writer._add_object(node))
+    writer.write(path)
+
+
 @unittest.skipUnless(POPPLER, "need Poppler")
 class Semantics(unittest.TestCase):
+    def test_document_items_use_earliest_physical_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a.pdf", Path(tmp) / "b.pdf"
+            for field in ("bookmarks", "structure"):
+                for order, expected in (([1, 0], 1), ([None, 1, 0], 1), ([None, None], None)):
+                    with self.subTest(field=field, order=order):
+                        document_items(a, field, order, "a")
+                        document_items(b, field, order, "b")
+                        report = compare_pdf.compare_files(a, b, 72)
+                        self.assertEqual(report["failures"], [field])
+                        first = report["first_difference"]
+                        self.assertEqual(first["page"], expected)
+                        key = "title" if field == "bookmarks" else "Alt"
+                        self.assertEqual(first["reference"][key], "0-a" if expected else "None-a")
+                        self.assertEqual(first["candidate"][key], "0-b" if expected else "None-b")
+
     def pair(self, **changes):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp) / "a.pdf", Path(tmp) / "b.pdf"
@@ -176,9 +216,42 @@ class TypesetPairs(unittest.TestCase):
             result["font"] = bench_edits.tex_inputs(folder)["XITSMath-Regular.otf"]
         else:
             self.assertGreaterEqual(result["passes"], 2)
+            self.assertNotIn("Rerun LaTeX", (folder / "main.log").read_text(errors="replace"))
         evidence = []
         result.update(bench.fingerprint(folder / "main.pdf", 96, evidence=evidence))
         return result, evidence
+
+    def test_empty_hyperref_info_retry_preserves_original(self):
+        source = br"""\documentclass{article}
+\usepackage{hyperref}
+\begin{document}
+\section{River}
+See the \hyperlink{gauge}{gauge}. \hypertarget{gauge}{Reading}.
+\end{document}
+"""
+        bench.compile_document(self.engine, source, self.root)
+        pdf = self.root / "main.pdf"
+        original = pdf.read_bytes()
+        run = bench.run
+
+        def reject_empty_title(command, folder):
+            if command[0] == "pdftotext":
+                path = folder / command[-2]
+                if path == pdf:
+                    self.assertEqual(PdfReader(path).metadata["/Title"], "")
+                    raise RuntimeError("pdftotext exited -11")
+                self.assertTrue(path.read_bytes().startswith(original))
+            return run(command, folder)
+
+        with patch.object(bench, "run", side_effect=reject_empty_title):
+            result = bench.fingerprint(pdf, 72)
+        self.assertIn("bbox_retry", result)
+        self.assertEqual(result["bookmarks"][0]["title"], "River")
+        self.assertEqual(result["pages"][0]["links"][0]["target"]["page"], 1)
+        self.assertEqual(pdf.read_bytes(), original)
+        with patch.object(bench, "run", side_effect=RuntimeError("persistent failure")):
+            with self.assertRaisesRegex(RuntimeError, "persistent failure"):
+                bench.bbox_layout(pdf)
 
     def test_same_font_version_and_math_symbols(self):
         base, left = self.build("math", "base")

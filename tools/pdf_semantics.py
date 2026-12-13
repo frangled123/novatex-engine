@@ -177,6 +177,23 @@ def inspect_pdf(data, pages, evidence):
         raise RuntimeError(f"Cannot inspect PDF semantics ({type(exc).__name__})") from exc
 
 
+def clear_empty_info(copy):
+    """Incrementally remove empty document properties from a disposable extraction copy."""
+    with pymupdf.open(copy) as doc:
+        kind, ref = doc.xref_get_key(-1, "Info")
+        if kind != "xref" or not doc.can_save_incrementally():
+            return False
+        info = int(ref.split()[0])
+        changed = False
+        for key in ("Title", "Subject", "Author", "Keywords", "Creator", "Producer"):
+            if doc.xref_get_key(info, key) == ("string", ""):
+                doc.xref_set_key(info, key, "null")
+                changed = True
+        if changed:
+            doc.saveIncr()
+        return changed
+
+
 def first_pair(left, right):
     return next((pair for pair in zip_longest(left, right) if pair[0] != pair[1]), None)
 
@@ -237,8 +254,10 @@ def locate(reference, candidate, left, right):
     """Locate the first divergent page, and the first divergent item in reading order."""
     findings = []
     for field in DOCUMENT_FIELDS:
-        pair = first_pair(reference[field], candidate[field])
-        if pair:
+        # A later outline item or tag can refer to an earlier physical page.
+        for pair in zip_longest(reference[field], candidate[field]):
+            if pair[0] == pair[1]:
+                continue
             pages = [(v.get("target") or v).get("page") for v in pair if v]
             findings.append({"kind": field, "page": min(filter(None, pages), default=None),
                              "reference": pair[0], "candidate": pair[1]})

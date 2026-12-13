@@ -101,6 +101,26 @@ def compile_project(engine, folder, result, previous=None):
     raise RuntimeError(f"References did not converge in {MAX_PASSES} passes")
 
 
+def bbox_layout(pdf):
+    def extract(path):
+        command = ["pdftotext", "-enc", "UTF-8", "-bbox-layout", path.name, "-"]
+        return ET.fromstring(run(command, path.parent))
+
+    try:
+        return extract(pdf), None
+    except (RuntimeError, ET.ParseError) as exc:
+        # Some Poppler versions fail while writing the XHTML metadata for hyperref.
+        # Never substitute a second text reader or change the PDF under test.
+        with tempfile.TemporaryDirectory(prefix="novatex-bbox-") as temp:
+            copy = Path(temp) / "layout.pdf"
+            shutil.copyfile(pdf, copy)
+            if not pdf_semantics.clear_empty_info(copy):
+                raise
+            reason = f"{type(exc).__name__}: retry without empty Info fields"
+            print("pdftotext", reason, file=sys.stderr)
+            return extract(copy), reason
+
+
 def fingerprint(pdf, dpi, *, include_words=False, evidence=None):
     directory = pdf.parent
     data = pdf.read_bytes()
@@ -110,7 +130,7 @@ def fingerprint(pdf, dpi, *, include_words=False, evidence=None):
     count = re.search(rb"(?m)^Pages:\s+(\d+)", info)
     if not count or int(count[1]) < 1:
         raise RuntimeError("Invalid page count")
-    tree = ET.fromstring(run(["pdftotext", "-enc", "UTF-8", "-bbox-layout", pdf.name, "-"], directory))
+    tree, retry = bbox_layout(pdf)
     pages = tree.findall(".//{*}page")
     if len(pages) != int(count[1]):
         raise RuntimeError("Poppler page counts disagree")
@@ -133,6 +153,8 @@ def fingerprint(pdf, dpi, *, include_words=False, evidence=None):
         if evidence is not None:
             evidence.append({"words": words, "ppm": zlib.compress(pixels, level=1), "dpi": dpi})
     semantics = pdf_semantics.inspect_pdf(data, result, evidence)
+    if retry:
+        semantics["bbox_retry"] = retry
     return {"pdf_sha256": sha(data), "pages": result, **semantics}
 
 

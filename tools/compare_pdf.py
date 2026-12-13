@@ -20,6 +20,9 @@ def compare_files(reference, candidate, dpi):
     a = bench.fingerprint(reference, dpi, evidence=left)
     b = bench.fingerprint(candidate, dpi, evidence=right)
     report = {"reference_sha256": a["pdf_sha256"], "candidate_sha256": b["pdf_sha256"]}
+    for side, sample in (("reference", a), ("candidate", b)):
+        if "bbox_retry" in sample:
+            report[side + "_bbox_retry"] = sample["bbox_retry"]
     report["failures"] = bench.compare(a, b, left, right, report)
     return report
 

@@ -61,6 +61,17 @@ class Unit(unittest.TestCase):
                 bench.compile_document("fake", b"", Path(td))
             self.assertEqual(proc.call_count, bench.MAX_PASSES)
 
+    def test_longtable_requests_multiple_passes(self):
+        logs = iter(["Package longtable Warning: Table widths have changed. Rerun LaTeX."] * 2
+                    + ["No further processing required."])
+
+        def run(cmd, folder):
+            (folder / "main.log").write_text(next(logs))
+            (folder / "main.pdf").write_bytes(sample_pdf())
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(bench, "run", side_effect=run):
+            self.assertEqual(bench.compile_document("fake", b"", Path(tmp))["passes"], 3)
+
     def test_stale_pdf(self):
         def fake_run(cmd, folder):
             (folder / "main.log").write_text("OK")

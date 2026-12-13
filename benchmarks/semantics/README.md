@@ -31,6 +31,10 @@ Expect exit code 1, a page 2 difference between **𝛁** (`U+1D6C1`) and **∇**
 - Internal links and bookmarks resolve named and direct destinations to physical pages, view modes and operands. `rect_pdf_pt` and destination `args` use native PDF user space, normally points from the lower left. For `/XYZ`, operands are left, top and zoom. URI targets are compared literally. Some items, such as page labels and structure roles, have no geometric location. The reader reports the available page association without fabricating coordinates.
 - The comparator ignores creation/modification times, trailer IDs, indirect object numbers and six-letter font subset prefixes. It compares font names, style flags, matched resource formats and encodings, per-character Unicode and geometry. Subset-local glyph IDs and whole-file digests are evidence only.
 
+Document order can differ from page order. The reader considers every changed bookmark and structure item, including either endpoint of a changed destination. Items without a page take precedence only if there is no page-local evidence. Ties retain comparison order.
+
+If Poppler fails to emit or parse the bounding-box XHTML for a PDF with empty document information (for example, a default `hyperref` title), the harness retries the same command once. It appends an incremental update to a temporary copy to clear only empty Info strings. It records `bbox_retry` and still uses the original for rendering, hashing and both semantic readers. A second failure fails validation. The Linux control simulates the initial extraction error. The reported macOS Poppler 26.04 failure needs a native retest.
+
 ## Controls and limits
 
 Run `python3 -m unittest discover -s tests -p 'test_pdf_semantics.py' -v`. All fixture content is original. Tests generate temporary PDFs and require no manuscript or external service.
