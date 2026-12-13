@@ -67,10 +67,13 @@ def require_worker(manager):
 
 
 class Session:
-    def __init__(self, manager, program, folder, *, project=None):
+    def __init__(self, manager, program, folder, *, project=None, history=False):
         self.folder = folder
         self.project = project
         self.args = [manager, program]
+        self.history = history
+        if history:
+            self.args.append("--history")
         self.process = None
         self.inflight = False
 
@@ -102,8 +105,11 @@ class Session:
         self.process = subprocess.Popen(self.args, cwd=self.folder, env=self.environment,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         start_new_session=True, bufsize=0)
-        row = self.event("ready", ("parent_peak_rss_kib", "open_files", "dependencies",
-                                   "dependency_bytes", "manager_peak_rss_kib"))
+        keys = ("parent_peak_rss_kib", "open_files", "dependencies",
+                "dependency_bytes", "manager_peak_rss_kib")
+        if self.history:
+            keys += ("prefix_pages", "prefix_pdf_bytes")
+        row = self.event("ready", keys)
         row["ms"] = elapsed(start)
         return row
 

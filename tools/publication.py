@@ -74,6 +74,8 @@ class Publication:
                 self.require_current(request)
                 current = {name: (folder / name).read_bytes() for name in entry["source_sha256"]}
                 allowed = set(current) | {"main.log", "main.fls", "main.aux", "main.pdf"}
+                if ".toc" in candidate["aux"]:
+                    allowed.add("main.toc")
                 if (any(p.name not in allowed or p.is_symlink() for p in folder.iterdir())
                         or bench_edits.identify(current)["revision"] != request.revision
                         or bench.auxiliary_state(folder) != candidate["aux"]

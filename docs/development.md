@@ -76,6 +76,8 @@ The [macro scanner experiment](macro-tokens.zh-CN.md) for issue #9 has its own b
 
 The [line breaking experiment](linebreak.zh-CN.md) for issue #10 checks Lua callback mutations, node identity, breakpoints and rounded spacing. Measure all scans of a paragraph, including any rebuilds, in the full report trial.
 
+The [history experiment](history.zh-CN.md) for issue #11 reuses a verified Linux session boundary after 20 shipped pages. Rebuild the optional session engine, then run `python3 tools/check_history.py --output out/history`. A change in the final section's page must propagate back to the contents and the first chapter. Every revision is checked against a fresh full build.
+
 The CI workflow uses the Ubuntu distribution's TeX Live for a portability check. For development of engine patches, follow [upstream.json](../upstream.json) and the [technical plan](design.zh-CN.md). Record format, macro tree, fonts and tool versions together. Keep toolchains and test output outside the tracked tree. Do not replace the system executable or write generated formats into a user's regular installation.
 
 ## Public CI and cross-platform policy
