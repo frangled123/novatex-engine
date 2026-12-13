@@ -1,0 +1,16 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math}
+\setmathfont{XITSMath-Regular.otf}
+\begin{document}
+\section*{河面梯度与环流}
+用同一组测点比较 gradient 与水位变化率。请区分两个梯度符号。
+\[
+ \nabla h \qquad \symbfup{\nabla} h
+ \qquad \frac{\symup{\partial} h}{\symup{\partial} t}
+\]
+沿河岸的闭合路径记作 \(C\)，采样区间记作 \([a,b]\)。
+\[
+ \oint_C F\cdot\mathrm{d}r \qquad \int_a^b h(t)\,\mathrm{d}t
+\]
+\end{document}

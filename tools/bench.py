@@ -58,6 +58,9 @@ def run(cmd, cwd, samples=None):
         timing = measurements.parse_profile(p.stdout + p.stderr)
         if timing is not None:
             samples[-1]["profile"] = timing
+        for line in (p.stdout + p.stderr).splitlines():
+            if line.startswith(b"NOVATEX_FORMAT_V1 "):
+                samples[-1].setdefault("experiments", []).append(line.decode("ascii", "replace"))
     return p.stdout
 
 

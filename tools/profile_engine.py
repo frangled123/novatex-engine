@@ -21,18 +21,18 @@ else:
     import measurements
 
 
-def engines(twins, profile):
+def engines(twins, profile, *, name="profile", diff=build_profile.PATCH, files=build_profile.FILES):
     paths, baseline = check_twins.verify_install(twins)
-    manifest = json.loads((profile / "profile.json").read_text())
+    manifest = json.loads((profile / (name + ".json")).read_text())
     if (manifest["baseline_sha256"] != native.sha(twins / "build.json")
-            or manifest["patches"] != build_profile.patch_series()
+            or manifest["patches"] != build_profile.patch_series(diff, files)
             or manifest["upstream"] != baseline["upstream"]):
-        raise ValueError("Rebuild the profiling binary for these twins and patch series")
+        raise ValueError(f"Rebuild the {name} binary for these twins and patch series")
     binary = profile / "bin/novatex"
     if (native.sha(binary) != manifest["binary"]["sha256"]
             or native.sha(profile / "candidate/texk/web2c/luahbtex") != native.sha(binary)
             or native.sha(binary) == baseline["binaries"]["reference"]["sha256"]):
-        raise ValueError("Unexpected profiling executable")
+        raise ValueError(f"Unexpected {name} executable")
     result = {"reference": paths["reference"]}
     for mode in ("default", "off", "on"):
         path = profile / "bin" / (mode + "-lualatex")
