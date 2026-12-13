@@ -1,0 +1,17 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\usepackage{amsmath,unicode-math}
+\setmathfont{XITSMath-Regular.otf}
+\begin{document}
+\section*{OpenType MATH}
+The two symbols below must stay distinct in the PDF and in extracted text.
+\[
+ \nabla\qquad \symbfup{\nabla}\qquad
+ \partial\Omega\qquad\frac{\symup{\partial}f}{\symup{\partial}x}
+\]
+\[
+ \oint_C \symbfup{F}\cdot\mathrm{d}\symbfup{r}
+ \qquad \sqrt{1+\frac{a+b}{1+x^2}}
+ \qquad \begin{pmatrix}a&b\\c&d\end{pmatrix}
+\]
+\end{document}

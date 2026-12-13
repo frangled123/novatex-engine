@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Compare complete PDFs built from the repository's trusted, public fixtures."""
+
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+CASES = ROOT / "benchmarks" / "cases"
+NAMES = sorted(p.stem for p in CASES.glob("*.tex"))
+ENV = dict(os.environ, TZ="UTC", SOURCE_DATE_EPOCH="1735689600", FORCE_SOURCE_DATE="1")
+REPEAT = re.compile(
+    r"Rerun to get|Label\(s\) may have changed|There were undefined (?:references|citations)"
+    r"|(?:Reference|Citation) .+? undefined|Please \(re\)run", re.I
+)
+BAD = re.compile(r"Missing character:|Overfull \\[hv]box|LaTeX Font Warning:|multiply defined", re.I)
+AUX = (".aux", ".toc", ".out", ".lof", ".lot", ".bcf")
+MAX_PASSES = 5
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def run(cmd, cwd):
+    p = subprocess.run(cmd, cwd=cwd, env=ENV, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    if p.returncode:
+        detail = (p.stdout[-950:] + p.stderr[-500:]).decode("utf-8", "replace")
+        raise RuntimeError(f"{Path(cmd[0]).name} exited {p.returncode}\n{detail}")
+    return p.stdout
+
+
+def executable(name):
+    path = shutil.which(name)
+    if not path:
+        raise RuntimeError(f"Missing executable: {name}")
+    # Retain the invocation name. TeX selects a format based on argv[0].
+    return os.path.abspath(path)
+
+
+def auxiliary_state(folder):
+    return {ext: sha(p.read_bytes()) for ext in AUX if (p := folder / ("main" + ext)).exists()}
+
+
+def compile_document(engine, source, folder):
+    (folder / "main.tex").write_bytes(source)
+    args = [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
+            "-no-shell-escape", "--nosocket", "-recorder", "main.tex"]
+    elapsed = []
+    previous = {}
+    start = time.perf_counter_ns()
+    for index in range(1, MAX_PASSES + 1):
+        before = time.perf_counter_ns()
+        pdf = folder / "main.pdf"
+        pdf.unlink(missing_ok=True)
+        (folder / "main.log").unlink(missing_ok=True)
+        run(args, folder)
+        log = (folder / "main.log").read_text(errors="replace")
+        if issue := BAD.search(log):
+            raise RuntimeError("Unexpected diagnostic: " + log[issue.start():].splitlines()[0])
+        current = auxiliary_state(folder)
+        needs_pass = bool(REPEAT.search(log)) or (index > 1 and previous != current)
+        if index == 1 and current.keys() - {".aux"}:
+            needs_pass = True
+        previous = current
+        elapsed.append(round((time.perf_counter_ns() - before) / 1e6, 3))
+        if not needs_pass:
+            if not pdf.is_file() or not pdf.stat().st_size:
+                raise RuntimeError("No PDF after successful exit")
+            return {"ms": round((time.perf_counter_ns() - start) / 1e6, 3),
+                    "passes": index, "passes_ms": elapsed, "aux": current}
+    raise RuntimeError(f"References did not converge in {MAX_PASSES} passes")
+
+
+def fingerprint(pdf, dpi):
+    directory = pdf.parent
+    data = pdf.read_bytes()
+    if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
+        raise RuntimeError("Invalid or incomplete PDF")
+    info = run(["pdfinfo", pdf.name], directory)
+    count = re.search(rb"(?m)^Pages:\s+(\d+)", info)
+    if not count or int(count[1]) < 1:
+        raise RuntimeError("Invalid page count")
+    tree = ET.fromstring(run(["pdftotext", "-enc", "UTF-8", "-bbox-layout", pdf.name, "-"], directory))
+    pages = tree.findall(".//{*}page")
+    if len(pages) != int(count[1]):
+        raise RuntimeError("Poppler page counts disagree")
+    result = []
+    for number, page in enumerate(pages, 1):
+        words = [("".join(w.itertext()), *[w.get(k) for k in ("xMin", "yMin", "xMax", "yMax")])
+                 for w in page.findall(".//{*}word")]
+        command = ["pdftoppm", "-f", str(number), "-l", str(number),
+                   "-singlefile", "-r", str(dpi), pdf.name]
+        pixels = run(command, directory)
+        if not pixels.startswith(b"P6"):
+            raise RuntimeError(f"No RGB data for page {number}")
+        result.append({"size_pt": [page.get("width"), page.get("height")],
+                       "text": sha(json.dumps([w[0] for w in words]).encode()),
+                       "positions": sha(json.dumps(words).encode()), "pixels": sha(pixels)})
+    return {"pdf_sha256": sha(data), "pages": result}
+
+
+def differences(a, b):
+    failures = []
+    if a["aux"] != b["aux"]:
+        failures.append("auxiliary output")
+    if len(a["pages"]) != len(b["pages"]):
+        failures.append("page count")
+    for number, (left, right) in enumerate(zip(a["pages"], b["pages"]), 1):
+        for key in ("size_pt", "text", "positions", "pixels"):
+            if left[key] != right[key]:
+                failures.append(f"p{number} {key}")
+    return failures
+
+
+def summary(rows):
+    values = sorted(row["ms"] for row in rows)
+    return {"n": len(rows), "p50_ms": round(statistics.median(values), 3),
+            "p95_ms": values[math.ceil(.95 * len(rows)) - 1] if len(rows) >= 20 else None}
+
+
+def measure(case, engines, runs, warmups, dpi):
+    source = (CASES / (case + ".tex")).read_bytes()
+    results = {name: [] for name in engines}
+    failures = []
+    baseline = None
+    for i in range(-warmups, runs):
+        names = list(engines)
+        if i % 2:
+            names.reverse()
+        for name in names:
+            with tempfile.TemporaryDirectory(prefix="novatex-") as tmp:
+                folder = Path(tmp)
+                output = compile_document(engines[name], source, folder)
+                output.update(fingerprint(folder / "main.pdf", dpi))
+            if baseline is None and name == "reference":
+                baseline = output
+            results[name].append(output)
+        ref = results["reference"][-1]
+        for name in names:
+            for delta in differences(baseline, results[name][-1]):
+                failures.append(f"run {i + 1} {name} {delta}")
+        if case == "refs" and ref["passes"] < 2:
+            failures.append("Forward-reference control did not run twice")
+    record = {"case": case, "source_sha256": sha(source), "failures": failures, "results": {}}
+    for name, all_rows in results.items():
+        rows = all_rows[warmups:]
+        record["results"][name] = {**summary(rows), "samples": rows, "warmup_samples": all_rows[:warmups]}
+    return record
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--case", choices=NAMES + ["all"], default="core")
+    ap.add_argument("--reference", default="lualatex")
+    ap.add_argument("--candidate", help="Executable path or name, with the same CLI as lualatex")
+    ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--warmups", type=int, default=0)
+    ap.add_argument("--dpi", type=int, default=120)
+    ap.add_argument("--output", type=Path, help="Save JSON in a new file")
+    a = ap.parse_args()
+    if a.runs < 1 or a.warmups < 0 or not 36 <= a.dpi <= 600:
+        ap.error("runs >= 1, warmups >= 0, 36 <= dpi <= 600")
+    if a.output and a.output.exists():
+        ap.error("output already exists")
+    engines = {"reference": executable(a.reference)}
+    if a.candidate:
+        engines["candidate"] = executable(a.candidate)
+    versions = {}
+    for name, binary in engines.items():
+        versions[name] = {"name": Path(binary).name, "sha256": sha(Path(binary).read_bytes()),
+                          "version": run([binary, "--version"], ROOT).decode().splitlines()[0]}
+    for tool in ("pdfinfo", "pdftotext", "pdftoppm"):
+        executable(tool)
+    poppler = subprocess.run(["pdfinfo", "-v"], capture_output=True, timeout=10, check=True)
+    report = {"schema": 1, "system": platform.system(), "arch": platform.machine(),
+              "engines": versions, "poppler": (poppler.stderr or poppler.stdout).decode().splitlines()[0],
+              "dpi": a.dpi, "mode": "fresh-project-process", "cases": []}
+    for case in NAMES if a.case == "all" else [a.case]:
+        print("Checking", case, file=sys.stderr, flush=True)
+        entry = measure(case, engines, a.runs, a.warmups, a.dpi)
+        report["cases"].append(entry)
+        print(case, {name: r["p50_ms"] for name, r in entry["results"].items()},
+              "ms", entry["failures"] or "OK", flush=True)
+    if a.output:
+        a.output.parent.mkdir(parents=True, exist_ok=True)
+        with a.output.open("x", encoding="utf-8") as f:
+            json.dump(report, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+    return int(any(item["failures"] for item in report["cases"]))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, RuntimeError, subprocess.SubprocessError, ET.ParseError) as exc:
+        print(f"NovaTeX check failed: {exc}", file=sys.stderr)
+        sys.exit(2)

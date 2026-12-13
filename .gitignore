@@ -1,0 +1,20 @@
+# Tests and build outputs
+/build/
+/out/
+/target/
+/.upstream/
+/.venv/
+__pycache__/
+*.py[cod]
+*.aux
+*.log
+*.pdf
+*.fls
+*.synctex*
+*.fmt
+*.toc
+*.xdv
+*.ppm
+.env
+.env.*
+.DS_Store

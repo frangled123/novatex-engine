@@ -1,0 +1,25 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\usepackage{amsmath}
+\def\EngineName{NovaTeX}
+\begin{document}
+\section*{\EngineName\quad Compatibility specimen}
+\begingroup
+  \catcode33=13
+  \def!{active}
+  \edef\probe{!}
+  \ifx\probe\undefined\errmessage{Expansion failed}\fi
+  Local punctuation is \probe.
+\endgroup
+Outside the group the punctuation is literal!
+\[
+  \sum_{j=1}^{n}j^2=\frac{n(n+1)(2n+1)}{6},
+  \qquad \int_0^1 x^2\,\mathrm{d}x=\frac13 .
+\]
+\newcount\iteration
+\loop
+  \advance\iteration by 1
+  \noindent Line \the\iteration. The quick brown fox jumps over
+  the lazy dog while the typesetter considers its breakpoints.\par
+\ifnum\iteration<12\repeat
+\end{document}

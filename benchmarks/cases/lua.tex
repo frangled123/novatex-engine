@@ -1,0 +1,19 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\directlua{
+  seen_nova = 0
+  luatexbase.add_to_callback("pre_linebreak_filter", function(head)
+    local first = node.direct.todirect(head)
+    if first and node.direct.tonode(first) == head then
+      seen_nova = seen_nova + 1
+    end
+    return head
+  end, "novatex.check-node")
+}
+\begin{document}
+This paragraph exercises the node and direct node interfaces.\par
+\directlua{
+  assert(seen_nova > 0, "Missing Lua callback or broken node identity")
+  tex.sprint("Callback observed.")
+}
+\end{document}

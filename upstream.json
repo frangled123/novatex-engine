@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/TeX-Live/texlive-source",
+  "release": "TeX Live 2026.1",
+  "commit": "6a300188053b8f2ded89dbd52293732a706b9c0e",
+  "engine": "LuaHBTeX",
+  "version": "1.24.0",
+  "directory": "texk/web2c/luatexdir",
+  "format": "lualatex",
+  "patches": []
+}
