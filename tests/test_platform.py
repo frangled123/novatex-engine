@@ -8,10 +8,22 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import bench, check_platform, measurements, session, windows_twins
+from tools import bench, check_platform, measurements, session, setup_portable, windows_twins
 
 
 class PlatformControls(unittest.TestCase):
+    def test_all_install_trees_are_private_to_the_job(self):
+        root = Path("out/dependencies/texlive").resolve()
+        for arch in ("universal-darwin", "windows"):
+            lines = setup_portable.install_profile(root, arch).splitlines()
+            entries = dict(line.split(" ", 1) for line in lines)
+            self.assertEqual(entries["binary_" + arch], "1")
+            self.assertEqual(entries["instopt_adjustpath"], "0")
+            for key in ("TEXDIR", "TEXMFLOCAL", "TEXMFSYSCONFIG", "TEXMFSYSVAR",
+                        "TEXMFHOME", "TEXMFCONFIG", "TEXMFVAR"):
+                self.assertTrue(Path(entries[key]).resolve().is_relative_to(root))
+            self.assertNotEqual(entries["TEXMFSYSVAR"], entries["TEXMFVAR"])
+
     def test_non_linux_never_reads_proc_or_starts_worker(self):
         for system in ("darwin", "win32", "emscripten"):
             with self.subTest(system=system), patch.object(session.sys, "platform", system), \

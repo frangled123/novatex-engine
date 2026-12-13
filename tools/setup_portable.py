@@ -44,6 +44,20 @@ def download_installer():
     raise RuntimeError("No verified TeX Live installer")
 
 
+def install_profile(tex, arch):
+    # Setting only TEXDIR leaves the format/config trees at system defaults.
+    directories = {"TEXDIR": tex, "TEXMFLOCAL": tex / "texmf-local",
+                   "TEXMFSYSCONFIG": tex / "texmf-config", "TEXMFSYSVAR": tex / "texmf-var",
+                   "TEXMFHOME": tex / "user/texmf", "TEXMFCONFIG": tex / "user/texmf-config",
+                   "TEXMFVAR": tex / "user/texmf-var"}
+    return "\n".join(["selected_scheme scheme-basic",
+                      *(f"{key} {value.as_posix()}" for key, value in directories.items()),
+                      f"binary_{arch} 1", "instopt_portable 1", "instopt_adjustpath 0",
+                      "tlpdbopt_install_docfiles 0", "tlpdbopt_install_srcfiles 0",
+                      "tlpdbopt_create_formats 0", "tlpdbopt_desktop_integration 0",
+                      "tlpdbopt_file_assocs 0", "tlpdbopt_w32_multi_user 0", ""])
+
+
 def install_tex():
     installer, mirror = download_installer()
     unpack = DEST / "installer"
@@ -57,12 +71,7 @@ def install_tex():
     tex = DEST / "texlive"
     profile = DEST / "portable.profile"
     arch = "windows" if WINDOWS else "universal-darwin"
-    profile.write_text("\n".join(["selected_scheme scheme-basic", f"TEXDIR {tex.as_posix()}",
-                                  f"binary_{arch} 1", "instopt_portable 1",
-                                  "instopt_adjustpath 0", "tlpdbopt_install_docfiles 0",
-                                  "tlpdbopt_install_srcfiles 0", "tlpdbopt_create_formats 0",
-                                  "tlpdbopt_desktop_integration 0", "tlpdbopt_file_assocs 0",
-                                  "tlpdbopt_w32_multi_user 0", ""]), newline="\n")
+    profile.write_text(install_profile(tex, arch), newline="\n")
     subprocess.run([perl, script, "-no-gui", "-repository", mirror, "-profile", profile],
                    cwd=script.parent, check=True, timeout=900)
     binary = tex / "bin" / arch
