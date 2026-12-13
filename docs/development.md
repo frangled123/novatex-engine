@@ -27,7 +27,13 @@ Font provisioning uses the [upstream XITS revision](https://github.com/aliftype/
 
 ## Initial task
 
-Work on [the edit benchmark](https://github.com/frangled123/novatex-engine/issues/1). Start with a short two-file fixture. Keep the previous auxiliary files in one build tree, replay a visible change in the last paragraph, then rebuild the new revision in a second, clean tree. Compare all pages and cross-references. Record invalidations, pass counts, wall times and the revision used for each result. Preserve a failing case. Keep this experiment separate from actual engine changes.
+Run [the edit benchmark](https://github.com/frangled123/novatex-engine/issues/1) separately with the installed LuaLaTeX.
+
+```sh
+python3 tools/bench_edits.py --runs 1 --output out/edits.json
+```
+
+Expect one seed build and six matching pairs. Inspect the middle edit for a two-to-three-page transition and the updated forward reference on page one. The [edit protocol](../benchmarks/README.md#real-edits) describes revision IDs, timings and preserved failure inputs. The original `--case all` command still covers the six fresh-project cases.
 
 ## Reference versus candidate
 
