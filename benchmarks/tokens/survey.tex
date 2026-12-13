@@ -1,0 +1,63 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\newcommand{\metres}[1]{\ensuremath{#1\,\mathrm{m}}}
+\newcommand{\gauge}[3]{#1 & \metres{#2} & \metres{#3}\\}
+\newcommand{\fieldnote}[2]{\par\noindent\textbf{#1.} #2\par}
+\newcommand{\site}{Cedar Landing}
+\begin{document}
+\begin{center}
+  {\Large\bfseries Water levels at \site\par}
+  \medskip
+  Field record for the first spring survey
+\end{center}
+\section*{The crossing}
+We set one staff on the stone pier and another at the downstream end
+of the landing. The two zero marks are level. A third staff stands in
+a narrow side channel where a fallen branch sometimes catches debris.
+The morning crew read all three before the first ferry left the bank.
+
+\begin{center}
+\begin{tabular}{lrr}
+\hline
+Station & Morning & Evening\\
+\hline
+\gauge{Pier}{1.26}{1.14}
+\gauge{Landing}{1.24}{1.12}
+\gauge{Side channel}{1.21}{1.16}
+\hline
+\end{tabular}
+\end{center}
+The change at the pier agrees with the change at the landing. Taking
+a positive value to mean a fall in level, we obtain
+\[
+  \Delta h_{\mathrm{pier}}=1.26-1.14=0.12\,\mathrm{m},\qquad
+  \Delta h_{\mathrm{side}}=1.21-1.16=0.05\,\mathrm{m}.
+\]
+The evening reading at the side channel needs a closer look. A
+difference of \metres{0.07} is larger than the smallest division on
+the staff. We kept the original reading in the table.
+
+\newpage
+\section*{Notes for the next visit}
+\fieldnote{Access}{Approach the pier by the upper path. Wet stones on
+the lower steps make it difficult to read the scale at eye level.}
+\fieldnote{Timing}{Read the two river staffs between ferry crossings.
+The wake reached the pier several seconds before it reached the landing.}
+\fieldnote{Side channel}{Photograph the branch from the footbridge
+before disturbing it. Record which marks are underwater and repeat the
+reading after the water has settled.}
+\fieldnote{Checks}{Have a second reader call out the last digit at
+each station. If readings differ by more than \metres{0.01}, keep both
+values and write down what the water surface was doing.}
+
+\section*{Working interpretation}
+The side channel has a smaller opening than the main crossing. If a
+temporary obstruction slowed drainage, its water level could remain
+above the falling river. A single pair of readings cannot establish
+that explanation. On the next visit we will compare the two levels
+every quarter hour throughout the falling tide.
+
+\bigskip
+\noindent End of the record for \site.
+\end{document}

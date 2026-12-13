@@ -16,6 +16,8 @@ else:
 EXPERIMENTS = {
     "format": dict(switch="NOVATEX_FORMAT", diff="patches/0003-format.patch",
                    files=("engine/novatex-format.inc",)),
+    "tokens": dict(switch="NOVATEX_TOKENS", diff="patches/0004-tokens.patch",
+                   files=("engine/novatex-tokens.inc",)),
 }
 
 

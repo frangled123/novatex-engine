@@ -59,7 +59,7 @@ def run(cmd, cwd, samples=None):
         if timing is not None:
             samples[-1]["profile"] = timing
         for line in (p.stdout + p.stderr).splitlines():
-            if line.startswith(b"NOVATEX_FORMAT_V1 "):
+            if line.startswith((b"NOVATEX_FORMAT_V1 ", b"NOVATEX_TOKENS_V1 ")):
                 samples[-1].setdefault("experiments", []).append(line.decode("ascii", "replace"))
     return p.stdout
 
@@ -216,9 +216,9 @@ def summary(rows):
     return report
 
 
-def measure(case, engines, runs, warmups, dpi):
+def measure(case, engines, runs, warmups, dpi, *, fixture=None):
     fixtures = WORKLOADS if case in EXTENDED else CASES
-    source = SEMANTICS.get(case, fixtures / (case + ".tex")).read_bytes()
+    source = (fixture or SEMANTICS.get(case, fixtures / (case + ".tex"))).read_bytes()
     manifests = {}
     results = {name: [] for name in engines}
     failures = []

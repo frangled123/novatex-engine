@@ -1,0 +1,32 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\begin{document}
+\def\bank{outer}
+\def\pair#1/#2\stopPair{[#2|#1]}
+\def\wrap#1{(#1)}
+\def\labeltext#1{\wrap{\pair#1/\bank\stopPair}}
+\def\alter{\gdef\alter{later}first}
+\immediate\write16{NVT9-OPEN}
+\tracingmacros=1 \tracingcommands=2
+\begingroup
+  \catcode33=13
+  \def!{reed}
+  \def\bank{inner}
+  \edef\saved{\labeltext{!}}
+  \immediate\write16{NVT9-A=\saved}
+  \edef\frozen{\noexpand\bank/\bank}
+  \def\bank{east}
+  \immediate\write16{NVT9-B=\frozen}
+  \expandafter\def\csname inlet\endcsname{stream}
+  \immediate\write16{NVT9-C=\labeltext{\inlet}}
+\endgroup
+\immediate\write16{NVT9-D=\labeltext{!}}
+\alter\space\alter\space\alter.
+\def\site{A}
+\immediate\write16{NVT9-E=\site\site\site}
+\directlua{token.set_macro("site","B","global")}
+\immediate\write16{NVT9-F=\site\site\site}
+\tracingmacros=0 \tracingcommands=0
+\immediate\write16{NVT9-CLOSE}
+The outer bank is \bank. The current site is \site.
+\end{document}

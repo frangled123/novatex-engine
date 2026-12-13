@@ -23,6 +23,8 @@ else:
 
 MODES = ("reference", "off", "on")
 ORDERS = list(itertools.permutations(MODES))
+FIXTURES = {name: native.ROOT / "benchmarks/tokens" / (name + ".tex")
+            for name in ("micro", "survey")}
 
 
 def engines(twins, root, name):
@@ -41,12 +43,15 @@ def check_sample(name, row, enabled):
         if not enabled:
             continue
         marker, *values = records[0].split()
-        if (marker != "NOVATEX_" + name.upper() + "_V1" or len(values) != 3
+        expected = {"format": 3, "tokens": 4}[name]
+        if (marker != "NOVATEX_" + name.upper() + "_V1" or len(values) != expected
                 or not all(v.isascii() and v.isdigit() for v in values)):
             raise RuntimeError("Invalid experiment marker")
         counts = [int(v) for v in values]
         if name == "format" and not all(counts):
             raise RuntimeError("Did not exercise both widths and the original fallback")
+        if name == "tokens" and not all(counts[:3]):
+            raise RuntimeError("Missing token span reuse, recording or linked traversal")
 
 
 def ratio(pairs):
@@ -73,7 +78,8 @@ def measure(report, name, paths, fmt, case, runs, warmups):
     for i in range(-warmups, runs):
         order = ORDERS[i % len(ORDERS)]
         print(case, i + 1, *order, flush=True)
-        trial = bench.measure(case, {mode: paths[mode] for mode in order}, 1, 0, report["dpi"])
+        trial = bench.measure(case, {mode: paths[mode] for mode in order}, 1, 0, report["dpi"],
+                              fixture=FIXTURES.get(case))
         rows = {mode: trial["results"][mode]["samples"][0] for mode in MODES}
         entry = {"order": order, "builds": rows, "differences": trial["failures"]}
         report["warmups" if i < 0 else "runs"].append(entry)
@@ -99,7 +105,7 @@ def main():
     parser.add_argument("--twins", type=Path, default=native.ROOT / "out/twins")
     parser.add_argument("--build", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--case", choices=bench.NAMES + list(bench.SEMANTICS))
+    parser.add_argument("--case", choices=bench.NAMES + list(bench.SEMANTICS) + list(FIXTURES))
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--warmups", type=int, default=0)
     args = parser.parse_args()

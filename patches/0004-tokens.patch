@@ -1,0 +1,41 @@
+--- a/texk/web2c/luatexdir/tex/textoken.h
++++ b/texk/web2c/luatexdir/tex/textoken.h
+@@ -66,4 +66,5 @@
+
+ extern void initialize_tokens(void);
++extern void nv_tokens_begin(int, halfword, halfword, int);
+
+ extern int dyn_used;
+--- a/texk/web2c/luatexdir/tex/expand.c
++++ b/texk/web2c/luatexdir/tex/expand.c
+@@ -929,4 +929,5 @@
+     iname = warning_index;
+     iloc = token_link(r);
++    nv_tokens_begin(input_ptr, istart, iloc, lua_active);
+     if (n > 0) {
+         if (param_ptr + n > max_param_stack) {
+--- a/texk/web2c/luatexdir/tex/textoken.c
++++ b/texk/web2c/luatexdir/tex/textoken.c
+@@ -19,4 +19,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-tokens.inc"
+
+ #define detokenized_line() (line_catcode_table==NO_CAT_TABLE)
+@@ -1979,7 +1980,13 @@
+ static boolean get_next_tokenlist(void)
+ {
+-    register halfword t = token_info(iloc);
+-    /*tex Move to next. */
+-    iloc = token_link(iloc);
++    halfword t;
++    if (nv_enabled && token_type == macro) {
++        halfword following;
++        nv_fetch(input_ptr, istart, iloc, lua_active, &t, &following);
++        iloc = following;
++    } else {
++        t = token_info(iloc);
++        iloc = token_link(iloc);
++    }
+     if (t >= cs_token_flag) {
+         /*tex A control sequence token */
