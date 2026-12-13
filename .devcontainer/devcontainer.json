@@ -1,0 +1,6 @@
+{
+  "name": "NovaTeX · LuaLaTeX reference lab",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "postCreateCommand": "sudo sh tools/setup-linux.sh",
+  "remoteUser": "vscode"
+}
