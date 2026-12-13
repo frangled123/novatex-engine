@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -96,7 +97,8 @@ class NativeControls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid manifest"):
             check.check_pair(row, row, {key: {}}, "fmt")
 
-    @unittest.skipUnless(shutil.which("sh"), "POSIX launchers require sh")
+    @unittest.skipUnless(sys.platform != "win32" and shutil.which("sh"),
+                         "POSIX executable launcher requires a POSIX host and sh")
     def test_renamed_candidate_uses_explicit_format_and_preserves_arguments(self):
         (self.root / "bin").mkdir()
         executable = self.root / "bin/novatex"

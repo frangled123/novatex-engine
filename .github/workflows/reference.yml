@@ -36,6 +36,8 @@ jobs:
         run: python3 tools/bench_edits.py --output out/edits.json
       - name: Check pagination, BibTeX and Lua writes
         run: python3 tools/bench.py --case extended --candidate lualatex --output out/extended.json
+      - name: Check a full rebuild without the manager and correct a failed project
+        run: python3 tools/check_platform.py --output out/portability
       - name: Build pinned LuaHBTeX and the independently named candidate
         run: |
           commit=$(python3 -c 'import json; print(json.load(open("upstream.json"))["commit"])')

@@ -21,6 +21,7 @@ CONFIGURE = ("--without-x", "--disable-shared", "--disable-all-pkgs", "--enable-
              "--disable-xetex", "--enable-missing", "-C", "CFLAGS=-O0", "CXXFLAGS=-O0")
 LIBS = "zlib lua53 libpng zziplib graphite2 harfbuzz pplib"
 PROGRAMS = {"reference": "luahbtex", "candidate": "novatex"}
+CC, CXX = ("clang", "clang++") if sys.platform == "darwin" else ("gcc", "g++")
 FORMAT_ARGS = ("--ini", "--progname=lualatex", "--jobname=lualatex", "--no-shell-escape",
                "--nosocket", "-recorder", "-interaction=nonstopmode", "-halt-on-error", "lualatex.ini")
 
@@ -119,7 +120,7 @@ def wrapper(root, role, settings, *, binary_root=None):
     lines.extend(f"export {key}={shlex.quote(value)}" for key, value in sorted(settings.items()))
     command = shlex.join([str(binary), "--progname=lualatex", "--fmt=lualatex"])
     lines.append(f'exec {command} "$@"')
-    script.write_text("\n".join(lines) + "\n")
+    script.write_text("\n".join(lines) + "\n", newline="\n")
     script.chmod(0o700)
     return script
 
@@ -138,9 +139,9 @@ def build(archive, output, jobs):
         raise ValueError("LuaHBTeX source version mismatch")
     # Do not inherit user compiler overrides or paths into the native builds.
     env = dict(PATH=os.environ["PATH"], HOME=settings["HOME"], TZ="UTC", LC_ALL="C",
-               SOURCE_DATE_EPOCH="1735689600", CC="gcc", CXX="g++")
+               SOURCE_DATE_EPOCH="1735689600", CC=CC, CXX=CXX)
     tools = {}
-    for name in ("gcc", "g++", "make", "kpsewhich", "git"):
+    for name in (CC, CXX, "make", "kpsewhich", "git"):
         binary = shutil.which(name)
         if not binary:
             raise ValueError(f"Missing tool {name}")
@@ -163,6 +164,10 @@ def build(archive, output, jobs):
         item["launcher_sha256"] = sha(wrapper(root, role, settings))
     (root / "build.json").write_text(json.dumps(record, indent=2) + "\n")
     print("Built both engines in", root)
+    print("Toolchain", record["arch"], tools[CC]["version"], tools[CXX]["version"])
+    print("Shared format", record["format_sha256"])
+    for role, item in record["binaries"].items():
+        print(role, item["version"], item["sha256"])
 
 
 def main():

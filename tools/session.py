@@ -7,6 +7,7 @@ from pathlib import Path
 import select
 import signal
 import subprocess
+import sys
 import time
 
 if __package__:
@@ -56,6 +57,15 @@ class Declined(Exception):
     """Never use a PDF from the worker after this exception."""
 
 
+def require_worker(manager):
+    if sys.platform != "linux":
+        raise Declined("linux-only")
+    if not all(Path("/proc/self", name).is_dir() for name in ("fd", "task")):
+        raise Declined("missing-procfs")
+    if manager is None:
+        raise Declined("manager-unavailable")
+
+
 class Session:
     def __init__(self, manager, program, folder, *, project=None):
         self.folder = folder
@@ -84,6 +94,7 @@ class Session:
         return dict(zip(keys, map(int, fields[1:])))
 
     def start(self):
+        require_worker(self.args[0])
         if self.process is not None:
             raise Declined("already-started")
         start = time.perf_counter_ns()
@@ -97,6 +108,7 @@ class Session:
         return row
 
     def submit(self):
+        require_worker(self.args[0])
         if self.process is None:
             raise Declined("no-worker")
         if self.inflight:

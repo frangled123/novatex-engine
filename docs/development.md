@@ -80,6 +80,8 @@ The CI workflow uses the Ubuntu distribution's TeX Live for a portability check.
 
 ## Public CI and cross-platform policy
 
+See the [platform matrix and reproduction guide](ci-platforms.zh-CN.md) for the reviewed labels, the free-use evidence and per-platform limitations.
+
 Apply this policy to every subsequent milestone, starting with the line breaking work. Keep the full Ubuntu 24.04 checks. Before scheduling any job, require the exact repository `frangled123/novatex-engine`, its numeric ID, public visibility and a false private flag in the event. Use literal, reviewed GitHub-hosted standard labels. Allow only read access to contents and disable credential persistence. Limit concurrency and job duration. Cancel superseded runs. Never enable larger runners, paid capacity, automatic top-ups, persistent Actions caches, artifact uploads, extra credentials or additional cloud resources.
 
 Check [GitHub's public standard label table](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) and [billing rules](https://docs.github.com/en/billing/concepts/product-billing/github-actions) before adding a label. The existing Ubuntu job records dated log evidence via `tools/runner_policy.py`. Read the actual public section and billing clause together. A keyword match alone does not authorize a runner. Skip any unconfirmed label, document the reason and continue the confirmed free checks.
