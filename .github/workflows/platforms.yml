@@ -103,6 +103,8 @@ jobs:
         env:
           EXPECTED_ARCH: ${{ contains(fromJSON('["windows-2025","macos-15-intel"]'), matrix.label) && 'x64' || 'arm64' }}
         run: python tools/platform_ci.py --arch ${{ env.EXPECTED_ARCH }}
+      - name: Check ordered independent projects and page streams on the installed engine
+        run: python tools/bench_parallel.py --installed --output out/parallel
       - name: Fetch the pinned upstream archive
         id: archive
         # Keep both Windows diagnostics even when a core regression fails.

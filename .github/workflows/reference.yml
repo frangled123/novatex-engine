@@ -46,6 +46,8 @@ jobs:
           python3 tools/build_twins.py --archive out/texlive-source.tar.gz --jobs 4
       - name: Verify identical lookups and compare complete native PDFs
         run: python3 tools/check_twins.py
+      - name: Check 1, 2 and 4 workers against serial native builds
+        run: python3 tools/bench_parallel.py --output out/parallel
       - name: Compile the opt-in timing patch separately
         run: python3 tools/build_profile.py --archive out/texlive-source.tar.gz --jobs 4
       - name: Check both timing modes against unpatched LuaHBTeX

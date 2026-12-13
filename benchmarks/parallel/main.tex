@@ -1,0 +1,29 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+% Disable the path-derived trailer ID and keep physical object order observable.
+\pdfvariable suppressoptionalinfo=512
+\pdfvariable objcompresslevel=0
+\input{site.tex}
+\begin{document}
+\directlua{
+  local sink = assert(io.open("main.events", "wb"))
+  local count = 0
+  luatexbase.add_to_callback("pre_linebreak_filter", function(head)
+    count = count + 1
+    local event = "NV12-LUA-\station-" .. count
+    texio.write_nl("log", event)
+    assert(sink:write(event, string.char(10)))
+    if count == 2 then assert(sink:close()) end
+    return head
+  end, "novatex.survey")
+}
+\newcommand{\recordreading}[1]{%
+  \typeout{NV12-BEGIN-\station-#1}%
+  \noindent Station \station, survey #1. The stone gauge read \reading{} centimetres.
+  We logged the bearing before returning to the landing.\par
+  \typeout{NV12-END-\station-#1}}
+\recordreading{1}
+\newpage
+\recordreading{2}
+\directlua{luatexbase.remove_from_callback("pre_linebreak_filter", "novatex.survey")}
+\end{document}

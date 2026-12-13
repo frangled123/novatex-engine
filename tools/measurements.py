@@ -177,7 +177,7 @@ def parse_profile(output):
         raise RuntimeError("Invalid NovaTeX timing record") from exc
 
 
-def timed_process(cmd, cwd, env, samples, timeout=120):
+def timed_process(cmd, cwd, env, samples, timeout=120, *, pid_fd=None):
     """Collect this particular child's rusage, never the cumulative RUSAGE_CHILDREN."""
     sample = {"tool": Path(cmd[0]).name, "peak_rss_kib": None}
     samples.append(sample)
@@ -197,7 +197,9 @@ def timed_process(cmd, cwd, env, samples, timeout=120):
         if not RSS_SUPPORTED:
             return subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                   capture_output=True, timeout=timeout)
-        with subprocess.Popen([sys.executable, "-S", LAUNCHER, *cmd], cwd=cwd, env=env,
+        observe = [] if pid_fd is None else ["--pid-fd", str(pid_fd)]
+        with subprocess.Popen([sys.executable, "-S", LAUNCHER, *observe, *cmd], cwd=cwd, env=env,
+                              pass_fds=() if pid_fd is None else (pid_fd,),
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, start_new_session=True) as launcher:
             try:
