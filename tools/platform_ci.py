@@ -90,7 +90,7 @@ def main():
         ["tools/bench.py", "--case", "semantics", "--candidate", "lualatex",
          "--output", out / "semantics.json"],
         ["tools/bench_edits.py", "--output", out / "edits.json"],
-        ["tools/check_platform.py", "--output", out / "recovery"],
+        ["tools/check_platform.py", "--output", out / "recovery", "--limits"],
     ]
     for command in checks:
         print("Checking", *command, flush=True)

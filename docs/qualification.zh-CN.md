@@ -1,0 +1,47 @@
+# 原生与浏览器兼容矩阵
+
+对应 [#13](https://github.com/frangled123/novatex-engine/issues/13)，以 [#27 七平台日志](https://github.com/frangled123/novatex-engine/pull/27)为原生基线。表中通过仅限当次测试内容。平台名称、目标文件、实际进程架构、内存口径、跳过和回退都要分别核对。每次变更的逐平台复测与失败重试记录放在相应 PR。所有工作流继续适用[公开仓库免费边界](ci-platforms.zh-CN.md)。
+
+| 环境 | 已证实 | 回退、缺口或测试范围 |
+| --- | --- | --- |
+| Ubuntu 24.04 x64 | GCC，固定源码双构建、全部实验、Linux 会话和隔离 | 管理器不可用时完整重编，限受信任的固定样例 |
+| Ubuntu 24.04 ARM64 | 原生 GCC、LuaHBTeX、双构建和核心回归 | 强制管理器不可用，未在此平台验收会话恢复 |
+| macOS 15 Apple Silicon、Intel 和 macOS 26 Apple Silicon | 原生 Apple Clang、LuaHBTeX 和双构建，分开检验 Mach-O | 请求 Linux 会话时按 `linux-only` 回退 |
+| Windows Server 2025 x64 | 原生 MSVC 探针，MinGW UCRT64 双构建和回调适配 | 完整重编，跳过 POSIX 启动器 |
+| Windows 11 ARM64 | 原生 ARM64 MSVC 探针，x64 模拟执行的 Python、TeX 与 Poppler | 原生 ARM64 引擎构建未支持，完整重编，跳过 POSIX 启动器 |
+| Linux x64 上的 Chromium、Firefox | 固定源码 WASM，双文件 INITEX 和浏览器内生成格式的 LuaLaTeX 文章 | 单独计资源、Worker、线性内存与 PDF。未支持会话恢复 |
+
+原生核心集含中文、XITS 数学、TikZ、语义、六组编辑、真实错误位置和失败重试。浏览器覆盖下文的两份小样例。没有在浏览器核验中文、数学宏包、TikZ、任意用户项目或全量 TeX Live。未测 Safari、移动端、Windows 或 macOS 上的浏览器。共享运行器和云端单次测量只给出功能和资源证据。
+
+## 原生复测
+
+按[开发指南](development.md)准备后，运行与托管作业相同的系统引擎检查。
+
+```sh
+python3 tools/check_platform.py --limits --output out/limits
+```
+
+先在有空格的目录中强制完整重编，与全新工程核对两轮两页及前向引用。检查取消令牌、真实的第 9 行错误及修复。额外的 `--limits` 步骤使用三个控制。
+
+1. 文件名含空格、重音字符和汉字。探测大小写与规范等价形式能否指向同一文件，验证同目录替换。
+2. 在 TeX 执行正文中的 Lua 代码并写出就绪文件后终止正在等输入的直接子进程。确认已经退出、拒绝过期请求、上次核验的 PDF 保持原样。没有让引擎启动外部命令，不推断任意进程树的回收能力。
+3. 把引擎的输入缓冲区限制为 4096，读取一条超过 8192 字节的注释，要求容量诊断、失败退出和真实的部分辅助文件。取消发布，保持源码和目录不变，移除命令行限制，重新排版。与另一个新目录的完整构建逐页核对并原子替换。记录源文件与工作目录的逻辑字节数、恢复耗时、轮数和单进程内存峰值。此上限只控制 TeX 的输入缓冲区，未对本机进程施加操作系统级内存限额。
+
+## 浏览器复测
+
+使用一次性 Linux x64 构建区、原生[同源程序](native-build.md)、可执行的主机 TeX 工具、Emscripten、LLVM、Node、GNU make 和本机浏览器。Linux 上可用发行版的 `emscripten` 开发包。先确认 `emcc -v` 的目标为 `wasm32-unknown-emscripten`。每条输出路径都需是新目录。可只指定一个已安装的浏览器，报告对另一个标记 `not-requested`。托管检查要求两者都可用。
+
+```sh
+python3 tools/build_wasm.py --archive out/texlive-source.tar.gz --jobs 4
+python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --output out/browser
+```
+
+- 校验归档的 SHA-256 和 Git 提交后重新解压。仅在静态交叉构建目录内去掉上游五个生成的 configure 脚本中七条缺失变量名的 `='-fPIC'` 语句。严格匹配数量并记录前后摘要。两个 Worker 使用同一批 wasm32 对象，链接固定的 64 和 192 MiB 线性内存。常规程序和系统格式保持原样。
+- 临时回环服务器仅按清单响应固定样例、测试脚本和生成资源。按校验值核对引擎和依赖。每次使用独立的临时浏览器配置，在受测浏览器自己的沙箱里运行。只测试受信任的公开输入。任务不访问托管编译服务，不在用户浏览器载入文稿，不导出虚拟文件系统。测试结束删除临时配置和缓存，无持久化 Actions 缓存或上传。
+- [INITEX](../benchmarks/wasm/main.tex) 使用 Computer Modern。记录首次从本机读取的资源正文大小、同 Worker 完整重编、新 Worker 的 Cache API 命中、拒绝损坏缓存并重新获取唯一损坏条目。下载量仅统计清单内资源，不含驱动、协议和浏览器启动。核对资源请求次数，不用耗时推断缓存命中。
+- 逐个新建引擎实例和 MEMFS，检查首次排版、外部文件读数 64 改为 71、第 2 行未定义命令、修正重试、Lua 发出运行标记后终止 Worker、新 Worker 恢复及缓存损坏后重编。实际限制线性内存增长，记录完整复制的字节数和时间并校验复制内容。复制预算为零时直接完整重编，记录 `copy-budget`。没有把复制的内存用作状态快照。线性内存、复制缓冲、JS、虚拟文件和浏览器进程的开销不同。
+- [LuaLaTeX 文章](../benchmarks/wasm/article.tex) 按同机原生格式和文章的实际读取记录收集所需的公开 TeX Live 资源。同名不同内容直接拒绝。按清单准备 Latin Modern 和小型配置。浏览器从 `lualatex.ini` 生成自己的格式，后续两个新实例各自装载同一个浏览器格式。验证两次读数、印出的页码、字体和文本，并拒绝静默回退到 OT1。原生和浏览器之间不交换编译好的格式、Lua 缓存或运行状态。
+- 首次试验中，64 MiB 足够完成 INITEX。用相同内存上限生成本机 TeX Live 的 LuaLaTeX 格式时发生 OOM。缺少格式时 Kpathsea 尝试启动 `mktexfmt` 也遇到浏览器没有 `fork`。改用独立的 192 MiB 链接，在 Worker 中显式生成格式。此值只代表已测配置，没有测出最低需求。重新生成的格式哈希可不同，同一次使用的格式必须保持不变。
+- 本机同一次测试用相同的 PDF 读取器对照浏览器和固定源码原生参照。逐页检查 120 DPI 像素、文字、位置、页面和语义，另报 PDF 字节是否相同。重复浏览器修订要求字节一致。浏览器内生成的 `.fmt`、字体、宏包、模块、日志和报告都留在忽略的 `out/`。禁止将本地生成物直接作为发行包。
+
+停用实验时直接使用原生 LuaLaTeX 在新目录完整重编。浏览器失败只报告错误并丢弃 Worker，不自动把源码传给其他机器。

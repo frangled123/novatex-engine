@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Build the pinned LuaHBTeX as a Worker-only, static wasm32 experiment on Linux."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+if __package__:
+    from . import build_twins as native
+else:
+    import build_twins as native
+
+FLAGS = ("-sMODULARIZE=1 -sEXPORT_NAME=createNovaTeX -sENVIRONMENT=worker "
+         "-sIMPORTED_MEMORY=1 -sALLOW_MEMORY_GROWTH=0 -sINITIAL_MEMORY=67108864 "
+         "-sTOTAL_STACK=4194304 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,ENV,callMain "
+         "-sEXIT_RUNTIME=1")
+
+
+def recipe(host, jobs):
+    configure = [arg for arg in native.CONFIGURE if not arg.startswith(("CFLAGS=", "CXXFLAGS="))]
+    # Relink the same objects with a larger fixed memory for format creation.
+    article = FLAGS.replace("67108864", "201326592")
+    return [
+        ["../source/configure", "--host=wasm32-unknown-emscripten", "--build=" + host,
+         *configure, "CFLAGS=-O1", "CXXFLAGS=-O1"],
+        ["make", "recurse", "CONF_SUBDIRS=texk/kpathsea"],
+        ["make", "-C", "libs", "recurse", "CONF_SUBDIRS=" + native.LIBS],
+        ["make", "-C", "texk", "recurse", "CONF_SUBDIRS=web2c"],
+        ["make", "-C", "texk/kpathsea", f"-j{jobs}", "libkpathsea.la"],
+        *(["make", "-C", "libs/" + lib, f"-j{jobs}", "all"] for lib in native.LIBS.split()),
+        ["make", "-C", "texk/web2c", f"-j{jobs}", "luahbtex_LDFLAGS=" + FLAGS, "luahbtex"],
+        ["make", "-C", "texk/web2c", "-W", "luatexdir/luahbtex-luatex.o",
+         "luahbtex_LDFLAGS=" + article, "luahbtex_LINK=$(LIBTOOL) --tag=CXX --mode=link "
+         "$(CXXLD) $(CXXFLAGS) $(luahbtex_LDFLAGS) -o format.js", "luahbtex"],
+    ]
+
+
+def static_configure(source):
+    # These generated libtool scripts contain a bare '=' in the Emscripten
+    # shared-library case. Only this static cross build omits those seven lines.
+    edits = {}
+    for name, count in (("configure", 2), ("libs/lua53/configure", 1), ("libs/pplib/configure", 1),
+                        ("texk/kpathsea/configure", 1), ("texk/web2c/configure", 2)):
+        path = source / name
+        original = path.read_bytes()
+        line = b"\n='-fPIC'\n"
+        if original.count(line) != count:
+            raise ValueError(f"Review changed libtool configuration in {name}")
+        before = native.sha(path)
+        path.write_bytes(original.replace(line, b"\n"))
+        edits[name] = dict(before=before, after=native.sha(path), removed=count)
+    return edits
+
+
+def build(archive, output, jobs):
+    if sys.platform != "linux" or not 1 <= jobs <= 8:
+        raise ValueError("Use a Linux cross host and 1 to 8 jobs")
+    pin = json.loads(native.PIN.read_text())
+    native.verify(archive, pin)
+    root = native.destination(output)
+    source, work, home = (root / name for name in ("source", "engine", "home"))
+    for path in (source, work, home):
+        path.mkdir()
+    subprocess.run(["tar", "-xzf", archive.resolve(), "--strip-components=1", "--no-same-owner",
+                    "-C", source], check=True)
+    edits = static_configure(source)
+    env = {key: os.environ[key] for key in ("PATH", "EM_LLVM_ROOT", "EM_BINARYEN_ROOT", "EM_NODE_JS",
+                                             "EM_CONFIG", "EM_CACHE", "NODE_PATH", "LD_LIBRARY_PATH")
+           if key in os.environ}
+    env.update(HOME=str(home), TZ="UTC", LC_ALL="C", SOURCE_DATE_EPOCH="1735689600",
+               CC="emcc", CXX="em++", AR="emar", RANLIB="emranlib")
+    version = subprocess.check_output(["emcc", "-v"], stderr=subprocess.STDOUT, env=env, text=True)
+    llvm = re.search(r"clang version (\d+)\.", version)
+    if not llvm or "wasm32-unknown-emscripten" not in version:
+        raise ValueError("Expected an Emscripten Clang targeting wasm32")
+    for key, tool in (("NM", "llvm-nm"), ("STRIP", "llvm-strip")):
+        env[key] = tool + "-" + llvm[1] if shutil.which(tool + "-" + llvm[1]) else tool
+    host = subprocess.check_output(["gcc", "-dumpmachine"], text=True).strip()
+    steps = recipe(host, jobs)
+    header = {"upstream": pin, "configure_changes": edits, "compiler": version.splitlines()[:3],
+              "recipe": steps, "builder_sha256": native.sha(Path(__file__))}
+    print("Cross compiler", header["compiler"], flush=True)
+    for args in steps:
+        native.run_logged(args, work, env, root / "build.log")
+    directory = work / "texk/web2c"
+    config = (directory / "w2c/c-auto.h").read_text()
+    if not all("#define SIZEOF_" + key + " 4" in config for key in ("VOID_P", "INT", "LONG")):
+        raise RuntimeError("Unexpected wasm32 C data model")
+    assets = {}
+    for name, target in (("luahbtex", "engine.js"), ("luahbtex.wasm", "engine.wasm"),
+                         ("format.js", "format.js"), ("format.wasm", "format.wasm")):
+        shutil.copyfile(directory / name, root / target)
+        data = (root / target).read_bytes()
+        if (target.endswith(".wasm") and not data.startswith(b"\0asm\x01\0\0\0") or
+                target.endswith(".js") and b"createNovaTeX" not in data):
+            raise RuntimeError("Missing WASM module or worker factory")
+        assets[target] = native.sha(root / target)
+    header["assets"] = assets
+    (root / "wasm.json").write_text(json.dumps(header, indent=2) + "\n")
+    print("Static Workers", header["assets"], flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--output", type=Path, default=native.ROOT / "out/wasm")
+    parser.add_argument("--jobs", type=int, default=3)
+    args = parser.parse_args()
+    try:
+        build(args.archive, args.output, args.jobs)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Cross build failed. {exc}")
+
+
+if __name__ == "__main__":
+    main()

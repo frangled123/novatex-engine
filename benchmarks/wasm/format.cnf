@@ -1,0 +1,13 @@
+TEXMFVAR = /project
+TEXMFCACHE = /project
+TEXMFCONFIG = /project
+TEXFORMATS = .
+LUAINPUTS = .
+OPENTYPEFONTS = .
+TTFONTS = .
+TEXMFSYSVAR = .
+buf_size = 200000
+stack_size = 10000
+hash_extra = 50000
+max_strings = 100000
+save_size = 30000
