@@ -13,7 +13,7 @@ jobs:
   pdf:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,9 +47,14 @@ jobs:
         run: |
           python3 tools/profile_engine.py --output out/profile-checks
           python3 tools/profile_engine.py --case core --runs 6 --output out/profile-smoke
+      - name: Check Linux preamble replay and full fallback
+        run: |
+          rustc --version
+          python3 tools/build_session.py --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/bench_session.py --output out/session-checks
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/profile/candidate/build.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done
