@@ -44,6 +44,7 @@ def macho_diagnostics(image):
     data = bytearray(image)
     offset = 32
     hashes = {}
+    sections = {}
     for _ in range(commands):
         kind, length = struct.unpack_from("<II", image, offset)
         if length < 8 or offset + length > end or end > len(image):
@@ -57,14 +58,41 @@ def macho_diagnostics(image):
             data[start:start + count] = bytes(count)
         elif kind == 0x19 and length >= 72:  # LC_SEGMENT_64
             start, count = struct.unpack_from("<QQ", image, offset + 40)
+            nsects, = struct.unpack_from("<I", image, offset + 64)
+            if 72 + nsects * 80 != length:
+                raise ValueError("Invalid Mach-O section count")
             if count and start + count <= len(image):
                 name = image[offset + 8:offset + 24].split(b"\0")[0].decode("ascii")
                 hashes[name] = hashlib.sha256(image[start:start + count]).hexdigest()
+                for pos in range(offset + 72, offset + length, 80):
+                    section = image[pos:pos + 16].split(b"\0")[0].decode("ascii")
+                    size, at = struct.unpack_from("<QI", image, pos + 40)
+                    if not at:  # zero-fill sections have no bytes in the file
+                        continue
+                    if at < start or at + size > start + count:
+                        raise ValueError("Invalid Mach-O section extent")
+                    sections[name + "," + section] = hashlib.sha256(image[at:at + size]).hexdigest()
         offset += length
     if offset != end:
         raise ValueError("Invalid Mach-O command count")
-    return {"layout": "Mach-O 64", "segments": hashes,
+    return {"layout": "Mach-O 64", "segments": hashes, "sections": sections,
             "excluding_uuid_signature": hashlib.sha256(data).hexdigest()}
+
+
+def differences(left, right):
+    return sorted(key for key in left.keys() | right.keys() if left.get(key) != right.get(key))
+
+
+def compare_objects(root):
+    """Distinguish compilation differences from changes introduced during linking."""
+    def inventory(folder):
+        return {p.relative_to(folder).as_posix(): sha(p) for p in folder.rglob("*.o") if p.is_file()}
+
+    left = inventory(root / "reference")
+    right = inventory(root / "candidate")
+    changed = differences(left, right)
+    return {"reference": len(left), "candidate": len(right), "different": len(changed),
+            "first_differences": changed[:12]}
 
 
 def verify(archive, pin):
@@ -199,7 +227,13 @@ def build(archive, output, jobs):
         info = {role: macho_diagnostics((root / "bin" / name).read_bytes())
                 for role, name in PROGRAMS.items()}
         record["mach_o_diagnostics"] = info
-        print("Mach-O evidence", json.dumps(info, sort_keys=True))
+        record["object_comparison"] = compare_objects(root)
+        print("Mach-O objects", json.dumps(record["object_comparison"]))
+        for key in ("segments", "sections"):
+            print("Mach-O differences", key, differences(info["reference"].get(key, {}),
+                                                         info["candidate"].get(key, {})))
+        for role in PROGRAMS:
+            print("Mach-O excluding UUID and signature", role, info[role].get("excluding_uuid_signature"))
     (root / "build.json").write_text(json.dumps(record, indent=2) + "\n")
     print("Built both engines in", root)
     print("Toolchain", record["arch"], tools[CC]["version"], tools[CXX]["version"])

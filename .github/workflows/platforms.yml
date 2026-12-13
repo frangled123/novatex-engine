@@ -96,6 +96,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'No compatible PDF reader wheels' }
           "$env:GITHUB_WORKSPACE\.venv\Scripts" >> $env:GITHUB_PATH
       - name: Install portable TeX Live and Poppler
+        id: provision
         if: runner.os != 'Linux'
         run: python tools/setup_portable.py
       - name: Check compiler, installed TeX, diagnostics, edits, PDF semantics and cold fallback
@@ -103,7 +104,12 @@ jobs:
           EXPECTED_ARCH: ${{ contains(fromJSON('["windows-2025","macos-15-intel"]'), matrix.label) && 'x64' || 'arm64' }}
         run: python tools/platform_ci.py --arch ${{ env.EXPECTED_ARCH }}
       - name: Fetch the pinned upstream archive
-        if: matrix.label != 'windows-11-arm'
+        id: archive
+        # Keep both Windows diagnostics even when a core regression fails.
+        # Neither failure is ignored, and cancelled builds do no further work.
+        if: >-
+          (runner.os != 'Windows' && success()) ||
+          (matrix.label == 'windows-2025' && !cancelled() && steps.provision.outcome == 'success')
         run: python tools/platform_ci.py --fetch-source
       - name: Compare pristine native builds on Unix
         if: runner.os != 'Windows'
@@ -111,7 +117,7 @@ jobs:
           python tools/build_twins.py --archive out/texlive-source.tar.gz --jobs 3
           python tools/check_twins.py
       - name: Probe MinGW builds on Windows x64
-        if: matrix.label == 'windows-2025'
+        if: matrix.label == 'windows-2025' && !cancelled() && steps.archive.outcome == 'success'
         run: python tools/windows_twins.py
       - name: Record Windows ARM64 limitations
         if: matrix.label == 'windows-11-arm'

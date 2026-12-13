@@ -88,7 +88,8 @@ def architectures(engine):
         detect = ctypes.WinDLL("kernel32", use_last_error=True).IsWow64Process2
         if not detect(ctypes.c_void_p(-1), ctypes.byref(process), ctypes.byref(native)):
             raise ctypes.WinError(ctypes.get_last_error())
-        return windows_architectures(native.value, process.value, Path(sys.executable),
+        return windows_architectures(native.value, process.value,
+                                     Path(getattr(sys, "_base_executable", sys.executable)),
                                      Path(engine), Path(bench.executable("pdftoppm")))
     host = platform.machine().lower()
     translated = False

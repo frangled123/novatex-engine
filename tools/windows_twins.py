@@ -30,6 +30,8 @@ def script(jobs):
     recipe[0][1:1] = ["--host=" + TRIPLE, "--build=" + TRIPLE]
     # Use the reference GCC 14 language modes on newer MinGW releases too.
     recipe[0][-2:] = ["CFLAGS=-O0 -std=gnu17", "CXXFLAGS=-O0 -std=gnu++17"]
+    # Automake names the target luahbtex$(EXEEXT) on this host.
+    recipe[-1][-1] = "luahbtex.exe"
     extract = "tar -xzf ../texlive-source.tar.gz --strip-components=1 --no-same-owner -C source"
     return "\n".join([
         "set -eu",
@@ -47,7 +49,8 @@ def script(jobs):
         '  mkdir "$role"',
         '  cd "$role"',
         *('  echo ' + shlex.quote(shlex.join(args)) + '\n  ' + shlex.join(args)
-          + ' >>build.log 2>&1 || { tail -n 40 build.log; exit 1; }' for args in recipe),
+          + ' >>build.log 2>&1 || { grep -m 15 -Ei "error:|undefined reference" build.log || :;'
+            ' tail -n 40 build.log; exit 1; }' for args in recipe),
         "  test -s texk/web2c/luahbtex.exe",
         "  cd ..",
         "done", "",
@@ -68,7 +71,11 @@ def build(root, pin):
     bench.ENV["PATH"] = str(MSYS / "ucrt64/bin") + os.pathsep + bench.ENV["PATH"]
     paths, binaries = {}, {}
     for key, stem in native.PROGRAMS.items():
-        source = root / key / "texk/web2c/luahbtex.exe"
+        web2c = root / key / "texk/web2c"
+        # Prefer libtool's real program to a build-tree redirector.
+        source = web2c / ".libs/luahbtex.exe"
+        if not source.is_file():
+            source = web2c / "luahbtex.exe"
         path = root / "bin" / (stem + ".exe")
         shutil.copyfile(source, path)
         if check_platform.pe_arch(path) != "x64" or native.sha(source) != native.sha(path):

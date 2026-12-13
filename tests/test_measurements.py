@@ -110,23 +110,42 @@ class Measurement(unittest.TestCase):
         self.assertEqual(len(pairs), 30)
 
     def test_per_process_peak_and_timeout(self):
+        # A Windows venv python.exe is a redirector. Measure the interpreter
+        # doing the allocation and prove the queried process owns that memory.
+        interpreter = sys._base_executable if measurements.WINDOWS_RSS else sys.executable
+        observed = []
+        query = measurements.windows_peak_kib
+
+        def record(child):
+            observed.append(child.pid)
+            return query(child)
+
         with tempfile.TemporaryDirectory() as temp:
             samples = []
             for size in (32, 1):
                 # Zero-filled virtual memory need not enter the working set.
                 # Dirty every page and keep the allocation alive until exit.
-                program = (f"data = bytearray({size} * 1024 * 1024)\n"
+                program = ("import os\n"
+                           f"data = bytearray({size} * 1024 * 1024)\n"
                            "data[::4096] = b'x' * (len(data) // 4096)\n"
-                           "print(len(data))")
-                cmd = [sys.executable, "-c", program]
-                child = measurements.timed_process(cmd, temp, os.environ, samples)
-                self.assertEqual(int(child.stdout), size * 1024 * 1024)
+                           "print(os.getpid(), len(data))")
+                cmd = [interpreter, "-S", "-c", program]
+                with patch.object(measurements, "windows_peak_kib", record):
+                    child = measurements.timed_process(cmd, temp, os.environ, samples)
+                self.assertEqual(child.returncode, 0)
+                pid, length = map(int, child.stdout.split())
+                self.assertEqual(length, size * 1024 * 1024)
+                if measurements.WINDOWS_RSS:
+                    self.assertEqual(observed[-1], pid)
+                    print("Direct Windows process", size, "MiB allocation",
+                          samples[-1]["peak_rss_kib"], "KiB peak", flush=True)
             if measurements.RSS_SUPPORTED:
+                self.assertGreaterEqual(samples[0]["peak_rss_kib"], 32 * 1024)
                 self.assertGreater(samples[0]["peak_rss_kib"], samples[1]["peak_rss_kib"])
                 self.assertGreater(samples[1]["peak_rss_kib"], 0)
             else:
                 self.assertIsNone(samples[0]["peak_rss_kib"])
             with self.assertRaises(subprocess.TimeoutExpired):
-                measurements.timed_process([sys.executable, "-c", "import time; time.sleep(5)"],
+                measurements.timed_process([interpreter, "-S", "-c", "import time; time.sleep(5)"],
                                            temp, os.environ, samples, timeout=.05)
             self.assertEqual(len(samples), 3)

@@ -73,6 +73,23 @@ class PlatformControls(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_twins.macho_diagnostics(source[:-1])
 
+    def test_mach_o_sections_and_independent_object_files(self):
+        header = struct.pack("<8I", 0xFEEDFACF, 0, 0, 0, 1, 152, 0, 0)
+        segment = struct.pack("<II16s4Q4I", 0x19, 152, b"__TEXT", 0, 4, 184, 4, 0, 0, 1, 0)
+        section = struct.pack("<16s16s2Q8I", b"__text", b"__TEXT", 0, 4, 184, *([0] * 7))
+        result = build_twins.macho_diagnostics(header + segment + section + b"code")
+        self.assertEqual(result["sections"], {"__TEXT,__text": hashlib.sha256(b"code").hexdigest()})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for role in build_twins.PROGRAMS:
+                (root / role).mkdir()
+                (root / role / "shared.o").write_bytes(b"same")
+                (root / role / "code.o").write_text(role)
+            (root / "candidate" / "extra.o").write_bytes(b"other")
+            self.assertEqual(build_twins.compare_objects(root),
+                             {"reference": 2, "candidate": 3, "different": 2,
+                              "first_differences": ["code.o", "extra.o"]})
+
     def test_all_install_trees_are_private_to_the_job(self):
         root = Path("out/dependencies/texlive").resolve()
         for arch in ("universal-darwin", "windows"):
@@ -124,7 +141,8 @@ class PlatformControls(unittest.TestCase):
     def test_windows_recipe_builds_the_pin_twice_without_installing(self):
         script = windows_twins.script(2)
         for item in ("for role in reference candidate", "--host=x86_64-w64-mingw32",
-                     "CFLAGS=-O0", "CXXFLAGS=-O0", "texk/web2c/luahbtex.exe"):
+                     "CFLAGS=-O0", "CXXFLAGS=-O0", "texk/web2c/luahbtex.exe",
+                     "make -j2 -C texk/web2c luahbtex.exe >>build.log"):
             self.assertIn(item, script)
         self.assertNotIn("make install", script)
         extractions = [line for line in script.splitlines() if line.startswith("tar -xzf")]
