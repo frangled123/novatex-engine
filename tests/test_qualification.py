@@ -42,6 +42,41 @@ class NativeQualification(unittest.TestCase):
 
 
 class BrowserQualification(unittest.TestCase):
+    def test_stage_zlib_before_configuring_dependents_and_relink_only(self):
+        steps = build_wasm.recipe("x86_64-linux-gnu", 4)
+        configure = steps.index(["make", "-C", "libs", "recurse", "CONF_SUBDIRS=zlib"])
+        stage = ["make", "-C", "libs/zlib", "-j4", "all"]
+        self.assertEqual(steps.count(stage), 1)
+        probe = next(i for i, args in enumerate(steps)
+                     if any("libpng" in arg and arg.startswith("CONF_SUBDIRS=") for arg in args))
+        self.assertLess(configure, steps.index(stage))
+        self.assertLess(steps.index(stage), probe)
+        self.assertNotIn("zlib", steps[probe][-1])
+        small, large = steps[-2:]
+        self.assertIn("-sINITIAL_MEMORY=67108864", " ".join(small))
+        self.assertIn("-sINITIAL_MEMORY=201326592", " ".join(large))
+        self.assertIn("-W", large)
+        self.assertEqual(small[-1], large[-1])
+
+    def test_second_link_replaces_both_outputs_of_the_first(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            directory = root / "engine/texk/web2c"
+            directory.mkdir(parents=True)
+
+            def link(args, work, env, log):
+                tag = b"large" if "-W" in args else b"small"
+                (directory / "luahbtex").write_bytes(b"createNovaTeX " + tag)
+                (directory / "luahbtex.wasm").write_bytes(b"\0asm\x01\0\0\0" + tag)
+
+            with patch.object(build_wasm.native, "run_logged", side_effect=link):
+                assets = build_wasm.link_modules(root, build_wasm.recipe("x86_64-linux-gnu", 4)[-2:], {})
+            for prefix, tag in (("engine", b"small"), ("format", b"large")):
+                for suffix in (".js", ".wasm"):
+                    path = root / (prefix + suffix)
+                    self.assertTrue(path.read_bytes().endswith(tag))
+                    self.assertEqual(assets[path.name], bench.sha(path.read_bytes()))
+
     def test_resource_counts_include_one_stale_item_and_a_new_worker(self):
         assets = {"engine.wasm": b"wasm", "station.tex": b"input"}
         data = dict(loads=[dict(downloaded=9, hits=0, repaired=0), dict(downloaded=0, hits=2, repaired=0),

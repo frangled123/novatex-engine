@@ -26,19 +26,42 @@ def recipe(host, jobs):
     configure = [arg for arg in native.CONFIGURE if not arg.startswith(("CFLAGS=", "CXXFLAGS="))]
     # Relink the same objects with a larger fixed memory for format creation.
     article = FLAGS.replace("67108864", "201326592")
+    rest = native.LIBS.split()
+    rest.remove("zlib")
     return [
         ["../source/configure", "--host=wasm32-unknown-emscripten", "--build=" + host,
          *configure, "CFLAGS=-O1", "CXXFLAGS=-O1"],
         ["make", "recurse", "CONF_SUBDIRS=texk/kpathsea"],
-        ["make", "-C", "libs", "recurse", "CONF_SUBDIRS=" + native.LIBS],
+        # Emscripten has no host zlib.h. Stage the actual pinned header before
+        # libpng caches the z_const probe used by all the following packages.
+        ["make", "-C", "libs", "recurse", "CONF_SUBDIRS=zlib"],
+        ["make", "-C", "libs/zlib", f"-j{jobs}", "all"],
+        ["make", "-C", "libs", "recurse", "CONF_SUBDIRS=" + " ".join(rest)],
         ["make", "-C", "texk", "recurse", "CONF_SUBDIRS=web2c"],
         ["make", "-C", "texk/kpathsea", f"-j{jobs}", "libkpathsea.la"],
-        *(["make", "-C", "libs/" + lib, f"-j{jobs}", "all"] for lib in native.LIBS.split()),
+        *(["make", "-C", "libs/" + lib, f"-j{jobs}", "all"] for lib in rest),
         ["make", "-C", "texk/web2c", f"-j{jobs}", "luahbtex_LDFLAGS=" + FLAGS, "luahbtex"],
         ["make", "-C", "texk/web2c", "-W", "luatexdir/luahbtex-luatex.o",
-         "luahbtex_LDFLAGS=" + article, "luahbtex_LINK=$(LIBTOOL) --tag=CXX --mode=link "
-         "$(CXXLD) $(CXXFLAGS) $(luahbtex_LDFLAGS) -o format.js", "luahbtex"],
+         "luahbtex_LDFLAGS=" + article, "luahbtex"],
     ]
+
+
+def link_modules(root, steps, env):
+    # The automake target removes its previous output before every link.
+    work = root / "engine"
+    directory = work / "texk/web2c"
+    assets = {}
+    for prefix, args in zip(("engine", "format"), steps, strict=True):
+        native.run_logged(args, work, env, root / "build.log")
+        for suffix, source in ((".js", "luahbtex"), (".wasm", "luahbtex.wasm")):
+            path = root / (prefix + suffix)
+            shutil.copyfile(directory / source, path)
+            data = path.read_bytes()
+            if (suffix == ".wasm" and not data.startswith(b"\0asm\x01\0\0\0") or
+                    suffix == ".js" and b"createNovaTeX" not in data):
+                raise RuntimeError("Missing WASM module or worker factory")
+            assets[path.name] = native.sha(path)
+    return assets
 
 
 def static_configure(source):
@@ -86,22 +109,15 @@ def build(archive, output, jobs):
     header = {"upstream": pin, "configure_changes": edits, "compiler": version.splitlines()[:3],
               "recipe": steps, "builder_sha256": native.sha(Path(__file__))}
     print("Cross compiler", header["compiler"], flush=True)
-    for args in steps:
+    for args in steps[:-2]:
         native.run_logged(args, work, env, root / "build.log")
     directory = work / "texk/web2c"
     config = (directory / "w2c/c-auto.h").read_text()
+    if "#define ZLIB_CONST 1" not in config:
+        raise RuntimeError("Missed pinned zlib declaration")
     if not all("#define SIZEOF_" + key + " 4" in config for key in ("VOID_P", "INT", "LONG")):
         raise RuntimeError("Unexpected wasm32 C data model")
-    assets = {}
-    for name, target in (("luahbtex", "engine.js"), ("luahbtex.wasm", "engine.wasm"),
-                         ("format.js", "format.js"), ("format.wasm", "format.wasm")):
-        shutil.copyfile(directory / name, root / target)
-        data = (root / target).read_bytes()
-        if (target.endswith(".wasm") and not data.startswith(b"\0asm\x01\0\0\0") or
-                target.endswith(".js") and b"createNovaTeX" not in data):
-            raise RuntimeError("Missing WASM module or worker factory")
-        assets[target] = native.sha(root / target)
-    header["assets"] = assets
+    header["assets"] = link_modules(root, steps[-2:], env)
     (root / "wasm.json").write_text(json.dumps(header, indent=2) + "\n")
     print("Static Workers", header["assets"], flush=True)
 
