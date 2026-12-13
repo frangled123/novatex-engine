@@ -90,6 +90,18 @@ class PlatformControls(unittest.TestCase):
                              {"reference": 2, "candidate": 3, "different": 2,
                               "first_differences": ["code.o", "extra.o"]})
 
+    def test_apple_reproducible_link_probe_refuses_ignored_or_unknown_flag(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("builtins.print"), \
+                patch.object(subprocess, "run") as run:
+            root = Path(tmp)
+            run.return_value = subprocess.CompletedProcess([], 0, "", "")
+            self.assertEqual(build_twins.apple_link_flags(root, {}), {})
+            (root / "link-probe").touch()
+            self.assertEqual(build_twins.apple_link_flags(root, {}), {"LDFLAGS": "-Wl,-reproducible"})
+            for code in (0, 1):
+                run.return_value = subprocess.CompletedProcess([], code, "", "ignored flag")
+                self.assertEqual(build_twins.apple_link_flags(root, {}), {})
+
     def test_all_install_trees_are_private_to_the_job(self):
         root = Path("out/dependencies/texlive").resolve()
         for arch in ("universal-darwin", "windows"):
@@ -150,6 +162,9 @@ class PlatformControls(unittest.TestCase):
         self.assertTrue(extractions[0].endswith("*/" + windows_twins.TARGET + "'"))
         self.assertEqual(extractions[0].split(" --wildcards")[0], extractions[1])
         self.assertNotIn("--exclude", script)
+        self.assertNotIn("-Wno", script)
+        self.assertIn("zziplib-src/zzip/plugin.o: private CFLAGS += -include ../../../zzip-ucrt.h", script)
+        self.assertLess(script.index("./zzip-control.exe"), script.index("texk/web2c luahbtex.exe"))
 
     def test_engine_flags_are_distinct_arguments(self):
         with tempfile.TemporaryDirectory() as tmp, \

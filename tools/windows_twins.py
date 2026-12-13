@@ -23,6 +23,9 @@ MSYS = Path("C:/msys64")
 TRIPLE = "x86_64-w64-mingw32"
 LINK = "utils/asymptote/LspCpp/third_party/ixwebsocket/Dockerfile"
 TARGET = "utils/asymptote/LspCpp/third_party/ixwebsocket/docker/Dockerfile.alpine"
+ADAPTER = native.ROOT / "engine/zzip-ucrt.h"
+CONTROL = native.ROOT / "tests/zzip_control.c"
+ZIP_FLAGS = "--eval=zziplib-src/zzip/plugin.o: private CFLAGS += -include ../../../zzip-ucrt.h"
 
 
 def script(jobs):
@@ -32,6 +35,17 @@ def script(jobs):
     recipe[0][-2:] = ["CFLAGS=-O0 -std=gnu17", "CXXFLAGS=-O0 -std=gnu++17"]
     # Automake names the target luahbtex$(EXEEXT) on this host.
     recipe[-1][-1] = "luahbtex.exe"
+    # Only plugin.o needs the UCRT adapters. Keep the upstream tree intact
+    # and run the control on each copy of the library before linking TeX.
+    zzip, = [cmd for cmd in recipe if "libs/zziplib" in cmd]
+    zzip.insert(-1, ZIP_FLAGS)
+    after_zip = recipe.index(zzip) + 1
+    recipe[after_zip:after_zip] = [
+        ["gcc", "-std=gnu17", "-D_FILE_OFFSET_BITS=64", "-D_LARGEFILE64_SOURCE",
+         "-D_LARGEFILE_SOURCE", "-Ilibs/zziplib/include", "../zzip_control.c",
+         "libs/zziplib/libzzip.a", "-o", "zzip-control.exe"],
+        ["./zzip-control.exe"],
+    ]
     extract = "tar -xzf ../texlive-source.tar.gz --strip-components=1 --no-same-owner -C source"
     return "\n".join([
         "set -eu",
@@ -51,6 +65,7 @@ def script(jobs):
         *('  echo ' + shlex.quote(shlex.join(args)) + '\n  ' + shlex.join(args)
           + ' >>build.log 2>&1 || { grep -m 15 -Ei "error:|undefined reference" build.log || :;'
             ' tail -n 40 build.log; exit 1; }' for args in recipe),
+        '  grep "zziplib callbacks verified" build.log',
         "  test -s texk/web2c/luahbtex.exe",
         "  cd ..",
         "done", "",
@@ -64,6 +79,9 @@ def build(root, pin):
     packages = ("make", "diffutils", "tar", "gzip", "patch", "mingw-w64-ucrt-x86_64-gcc")
     subprocess.run([bash, "-lc", "pacman -Sy --needed --noconfirm " + " ".join(packages)],
                    env=environment, cwd=root, check=True, timeout=480)
+    for path in (ADAPTER, CONTROL):
+        shutil.copyfile(path, root / path.name)
+        print(path.name, native.sha(path), flush=True)
     (root / "build.sh").write_text(script(4), newline="\n")
     subprocess.run([bash, "-lc", "bash ./build.sh"], env=environment, cwd=root, check=True)
     settings, config = native.runtime(root)
@@ -93,7 +111,7 @@ def build(root, pin):
     fmt = native.sha(root / "formats/lualatex.fmt")
     print("Shared format", fmt, flush=True)
     return paths, dict(binaries=binaries, format_sha256=fmt, texmf_cnf_sha256=config,
-                       upstream=pin, recipe=script(4))
+                       upstream=pin, recipe=script(4), zzip_adapter_sha256=native.sha(ADAPTER))
 
 
 def verify(root, paths, record):

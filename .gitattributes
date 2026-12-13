@@ -7,4 +7,5 @@
 *.py text eol=lf
 *.inc text eol=lf
 *.c text eol=lf
+*.h text eol=lf
 *.rs text eol=lf

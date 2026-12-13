@@ -95,6 +95,20 @@ def compare_objects(root):
             "first_differences": changed[:12]}
 
 
+def apple_link_flags(root, env):
+    """Probe the actual Xcode linker. Never suppress a linker diagnostic."""
+    probe = root / "link-probe"
+    flag = "-Wl,-reproducible"
+    result = subprocess.run([CC, "-x", "c", "-", "-Wl,-fatal_warnings", flag, "-o", probe],
+                            input="int main(void) { return 0; }\n", cwd=root, env=env,
+                            capture_output=True, text=True, timeout=30)
+    if result.returncode or result.stderr.strip() or not probe.is_file():
+        print("Apple linker fallback to default flags", result.returncode, result.stderr[:500])
+        return {}
+    print("Apple linker accepted", flag)
+    return {"LDFLAGS": flag}
+
+
 def verify(archive, pin):
     if pin["patches"] != [] or pin["format"] != "lualatex" or pin["engine"] != "LuaHBTeX":
         raise ValueError("Twin baseline requires unmodified LuaHBTeX and lualatex")
@@ -201,6 +215,8 @@ def build(archive, output, jobs):
     # Do not inherit user compiler overrides or paths into the native builds.
     env = dict(PATH=os.environ["PATH"], HOME=settings["HOME"], TZ="UTC", LC_ALL="C",
                SOURCE_DATE_EPOCH="1735689600", CC=CC, CXX=CXX)
+    if sys.platform == "darwin":
+        env.update(apple_link_flags(root, env), ZERO_AR_DATE="1")
     tools = {}
     for name in (CC, CXX, "make", "kpsewhich", "git"):
         binary = shutil.which(name)
@@ -229,6 +245,11 @@ def build(archive, output, jobs):
         record["mach_o_diagnostics"] = info
         record["object_comparison"] = compare_objects(root)
         print("Mach-O objects", json.dumps(record["object_comparison"]))
+        for role in PROGRAMS:
+            log = (root / role / "build.log").read_text(errors="replace")
+            links = [line for line in log.splitlines() if " -o luahbtex " in line]
+            print("Apple final link", role, "reproducible flag present",
+                  bool(links and "-reproducible" in links[-1]))
         for key in ("segments", "sections"):
             print("Mach-O differences", key, differences(info["reference"].get(key, {}),
                                                          info["candidate"].get(key, {})))
