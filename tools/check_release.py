@@ -23,6 +23,20 @@ else:
 require = release_inputs.require
 
 
+def check_environment(report, current, suite):
+    fields = ("system", "arch", "dpi", "source_date_epoch", "engines", "pdf_readers")
+    for field in fields:
+        require(report[field] == current[field], f"Changed {field} for {suite}")
+    scripts = dict(current["runner_sha256"])
+    if suite == "edits":
+        scripts["bench_edits.py"] = native.sha(Path(edits.__file__))
+    require(report["runner_sha256"] == scripts, f"Stale benchmark {suite}")
+    tools = dict(current["tools"])
+    if suite != "extended":
+        del tools["bibtex"], tools["kpsewhich"]
+    require(report["tools"] == tools, f"Changed tools for {suite}")
+
+
 def verify_baseline(build, checks):
     launchers, record = check_twins.verify_install(build)
     require(record["builder_sha256"] == native.sha(Path(native.__file__)), "Stale native recipe")
@@ -42,15 +56,11 @@ def verify_baseline(build, checks):
             "Unverified lookup or format")
     reports = proof["reports_sha256"]
     require(set(reports) == {*bench.SUITES, "edits"}, "Incomplete native validation")
+    current = bench.report_header(launchers, 120, "release-audit", ("bibtex", "kpsewhich"))
     for suite, digest in reports.items():
         path = checks / (suite + ".json")
         require(native.sha(path) == digest, f"Changed report {suite}")
-        report = json.loads(path.read_text())
-        for role, item in record["binaries"].items():
-            require(report["engines"][role]["sha256"] == item["launcher_sha256"], "Wrong tested launcher")
-        for name, sha in report["runner_sha256"].items():
-            require(Path(name).name == name and native.sha(native.ROOT / "tools" / name) == sha,
-                    f"Stale benchmark {suite}")
+        check_environment(json.loads(path.read_text()), current, suite)
     return launchers, record, proof
 
 
@@ -181,6 +191,7 @@ def run(args):
     report = bench.report_header(launchers, 120, "release-audit", ("bibtex", "kpsewhich"))
     report.update(audit=audit, native=record, verification=proof, formats=hashes, pairs=rows,
                   technical_checks="passed", release_authorized=False)
+    require(release_inputs.clean_revision() == audit["revision"], "Checkout changed during audit")
     bench.save_report(report, out / "review.json")
     print("Release formats", hashes)
     print("Release audit", len(rows), "pairs,", sum(row["pages"] for row in rows),

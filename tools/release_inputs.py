@@ -99,8 +99,16 @@ def experiments(source, inputs):
     return records
 
 
+def clean_revision():
+    root = native.ROOT
+    require(subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root).returncode == 0,
+            "Review a clean Git checkout")
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+
 def audit(archive, build):
     root = native.ROOT
+    revision = clean_revision()
     inputs = recipe_inputs(root)
     pin = json.loads(native.PIN.read_text())
     native.verify(archive, pin)
@@ -108,9 +116,6 @@ def audit(archive, build):
     source = build / "source"
     count = compare_source(archive, source, notices)
     optional = experiments(source, inputs)
-    require(subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root).returncode == 0,
-            "Review a clean Git checkout")
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")[:-1]
     files = {name: native.sha(root / name) for name in paths}
     require(set(inputs) | {"release/inputs.sha256", "release/notices.sha256"} <= files.keys(),

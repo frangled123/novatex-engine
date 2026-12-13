@@ -108,6 +108,20 @@ class ReleaseControls(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "commands"):
                 review.verify_baseline(self.root, self.root)
 
+    def test_stale_or_incomplete_environment(self):
+        current = dict(system="Linux", arch="x86_64", dpi=120, source_date_epoch="1735689600",
+                       engines={"candidate": "current"}, pdf_readers={"pypdf": "current"},
+                       runner_sha256={"bench.py": "current"},
+                       tools={"pdfinfo": "current", "bibtex": "current", "kpsewhich": "current"})
+        report = dict(current, tools={"pdfinfo": "current"})
+        review.check_environment(current, current, "extended")
+        review.check_environment(report, current, "all")
+        with self.assertRaisesRegex(ValueError, "Stale benchmark"):
+            review.check_environment(report, current, "edits")
+        for key in report:
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                review.check_environment({**report, key: {}}, current, "all")
+
     def test_coverage_includes_seed_and_all_revisions(self):
         names = [name for name, _, _ in review.projects()]
         self.assertEqual(len(names), 18)
