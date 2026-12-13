@@ -19,9 +19,17 @@ The candidate must support the lualatex command line and generate main.pdf, main
 | lua | Real Lua callbacks, node identity and direct access | LuaLaTeX |
 | drawing | Paths, labels, dash patterns and node placement | TikZ |
 
+`--case all` still selects the six cases above. `--case extended` runs the following three [workloads](workloads) or select one by name.
+
+| Case | What to examine | Additional dependencies |
+| --- | --- | --- |
+| long | All 24 stations on distinct pages, forward reference, repeated mathematics | Standard LaTeX |
+| bibliography | Two fictional entries, one BibTeX invocation after pass one, stable `.bbl` and resolved citations | BibTeX, kpsewhich and plain.bst |
+| effects | A Lua append on every pass, exactly one line per pass across the build, plus a page reference | LuaLaTeX |
+
 ## What is measured
 
-Each sample in the six cases above uses a fresh temporary directory and a new process per pass. Source staging precedes the timer. Elapsed time includes process launch, format and document processing, all required passes for these fixtures, auxiliary checks and writing the PDF. Post-build fingerprinting runs outside the timer. System and font caches can be warm. The runner does not clear them. This measures fresh project builds. It does not yet measure snapshots, resident sessions, bibliography programs, process-tree RSS or browser startup.
+Each fresh sample uses a new temporary directory and a new process per pass. Source staging precedes the timer. Elapsed time includes process launch, format and document processing, all required passes for these fixtures, auxiliary checks and writing the PDF. The bibliography case charges BibTeX to the first pass and records it separately in `processes`. Post-build fingerprinting, manifest hashing and verification of Lua events run outside the timer. System and font caches can be warm. The runner leaves them intact. This measures fresh project builds. Snapshots, resident sessions, aggregate process-tree RSS and browser startup remain outside the protocol.
 
 The engine uses a fixed source epoch and UTC, disables shell escape and requests no Lua sockets. Only use reviewed engines and documents. These options alone do not sandbox arbitrary TeX or Lua. The case selector only accepts repository fixtures.
 
@@ -48,13 +56,30 @@ This separate command uses the installed `lualatex` on both sides. The original 
 
 The `retained` tree keeps the previous auxiliary files. Each `clean` tree receives only the two frozen sources for that step. The pair order alternates across steps and reverses on successive traces within each phase. Both sides remove the old PDF and log before every pass. A change to existing auxiliary state triggers another pass even without a rerun warning. The same five-pass limit, timing boundaries and full-page comparisons apply to both trees. The check also reads the printed forward reference, the `sec:dusk` label and the destination heading on the actual final page. All three must match the expected section and page.
 
-The JSON separates `warmups` and measured `runs`. Each trace records its seed separately from `steps`. Keep the unchanged control separate from the five edits. Each step records the previous and current revisions, changed files, execution order, two builds and failures. The revision is SHA-256 of a compact, key-sorted JSON object mapping both source names to their SHA-256 digests. Each build identifies its own staged inputs and records auxiliary digests before and after, `passes`, `passes_ms`, `first_pass_ms`, summed `rerun_ms`, total `ms`, page fingerprints and references. The seed lists observable TeX inputs from the recorder and log by basename and digest. Lua I/O can escape the recorder.
+The JSON separates `warmups` and measured `runs`. Each trace records its seed separately from `steps`. Keep the unchanged control separate from the five edits. Each step records the previous and current revisions, changed files, execution order, two builds and failures. The revision is SHA-256 of a compact, key-sorted JSON object mapping both source names to their SHA-256 digests. Each build identifies its own staged inputs and records auxiliary digests before and after, `passes`, `passes_ms`, `first_pass_ms`, summed `rerun_ms`, total `ms`, page fingerprints and references.
 
 On a difference, inspect `out/<failure_dir>/`. The `input` directory holds the edited sources and pre-build auxiliary files. The build directories contain the resulting files, excluding logs and recorder paths. Execution errors include attempted pass times. A failed retained build stops that trace. The tests deliberately restore a stale two-page PDF after a successful three-page build to exercise this path. These controls establish correctness on the installed engine and make no speedup claim.
 
+## Reproducing a measurement
+
+```sh
+python3 tools/bench_edits.py --only last --warmups 1 --runs 30 --dpi 120 --output out/last-30.json
+```
+
+Each repetition builds the actual preceding source snapshot (`middle` here) from scratch and applies one change. The seed cost stays separate. This isolates the effect of the immediately preceding build. Omit `--only` to retain the entire history. For a second experiment use a new report name, check source and tool digests and compare one step at a time. Do not pool fresh builds, warmups, unchanged controls and edits. A new directory does not guarantee a cold OS or font cache.
+
+Schema 3 stores `host`, `system`, `arch`, source epoch, DPI, engine, reader and CLI versions, executable and runner digests. Compare CPU model and cgroup limits where available. Host and account names, search paths and environment variables are excluded. Review executable version strings, basenames and diagnostic output before publication. Use only public fixtures.
+
+Each successful build points to `manifests[manifest_sha256]` at the edit report root or within the fresh case. A manifest lists the final TeX pass's recognized, still readable files from `.fls` and embedded font paths from the log. The bibliography case adds the known database and resolved style. `recorder_order` and `log_fonts` are zero-based indices into `files`, including repeated observations. Compare order as well as the file list.
+
+- `source_id` hashes a compact JSON array of scope, logical name and zero-based collision slot. Project names are relative, TeX tree names start at a known tree component and other files use the basename. The report exposes only the basename and digest. Collisions use local path sort order, independent of read order and contents. Moving the common root preserves the IDs. Adding or reordering indistinguishable external roots can reassign their slots. `sha256` measures content independently.
+- The manifest is evidence for reproduction. It cannot certify safe cache reuse. Earlier passes, missing files, arbitrary Lua or external I/O, time, randomness and unusual font loading can escape it. The bibliography fixture covers a fixed plain BibTeX workflow only. Biber, arbitrary build graphs, shell escape and network effects remain unsupported.
+- On Linux and macOS with `wait4` and `posix_spawn`, each timed process gets a small Python `-S` launcher to isolate it from the PDF reader's memory footprint. The launcher and wait overhead are timed. `peak_rss_kib` is the OS high-water mark for the waited child, normalized to KiB. Small processes may inherit a launcher-sized floor. The build reports the maximum across invocations. It excludes the parent harness and cannot describe simultaneous process-tree usage. Unsupported systems report `null` and an unavailable scope.
+- For successful comparisons, `clean_minus_retained` by step or `reference_minus_candidate` by case summarizes the median of differences within measured pairs in milliseconds. At 30 or more pairs, `ci95_ms` gives a percentile bootstrap interval using 10,000 resamples with replacement, Python seed 1 and sorted ranks 250 and 9,750. Keep all measured pairs, including outliers. Shared-host drift, autocorrelation and systematic order effects can invalidate independence assumptions. This interval describes one experiment on one host. CI has no speed threshold.
+
 ## Interpreting reports
 
-Schema 2 adds PDF reader versions, page font, mapping and glyph geometry evidence, links, labels, ordered bookmarks and structure roles. Word positions now hash bounding boxes separately from text. On PDF differences, inspect `first_difference` in the affected sample of a fresh-project report or the affected step of an edit report. Full rasters and character traces stay out of JSON. An auxiliary-only difference has no PDF coordinates.
+The PDF evidence introduced in schema 2 includes reader versions, page fonts, mapping and glyph geometry, links, labels, ordered bookmarks and structure roles. Word positions hash bounding boxes separately from text. On PDF differences, inspect `first_difference` in the affected sample of a fresh-project report or the affected step of an edit report. Full rasters and character traces stay out of JSON. An auxiliary-only difference has no PDF coordinates.
 
 - Each sample records total milliseconds, per-pass values, count, auxiliary digests, PDF digest and per-page evidence. The report includes executable hashes, versions, platform, inputs and resolution. The fresh-project runner reports a median over all measured samples and omits P95 below 20 observations. The edit runner keeps raw pairs.
 - Exit 0 means all requested controls passed. Exit 1 indicates a difference. Exit 2 indicates a setup, execution or validation failure. Investigate the earliest difference before making speed claims.

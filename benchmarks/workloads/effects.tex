@@ -1,0 +1,13 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\begin{document}
+The ledger is on page~\pageref{ledger}.
+\directlua{
+  local stream = assert(io.open("main.events", "ab"))
+  assert(stream:write("survey", string.char(10)))
+  assert(stream:close())
+}
+\newpage
+\section{Ledger}\label{ledger}
+The assistant recorded the visit.
+\end{document}

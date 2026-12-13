@@ -48,16 +48,18 @@ def identify(sources):
     return {"revision": bench.sha(manifest), "source_sha256": hashes}
 
 
-def tex_inputs(folder):
-    """Fingerprint the seed's recorded format, macros and fonts without local paths."""
-    recorder = (folder / "main.fls").read_text(errors="replace")
-    paths = {Path(line[6:]) for line in recorder.splitlines() if line.startswith("INPUT ")}
-    # LuaHBTeX can list embedded font files only in the line-wrapped log.
-    log = (folder / "main.log").read_text(errors="replace").replace("\n", "")
-    paths.update(Path(p) for p in re.findall(r"<([^<>]+\.(?:otf|ttf|pfb))>", log))
-    suffixes = {".fmt", ".cls", ".clo", ".sty", ".def", ".lua", ".otf", ".ttf", ".pfb"}
-    return {p.name: bench.sha((folder / p).read_bytes()) for p in sorted(paths)
-            if p.suffix in suffixes and (folder / p).is_file()}
+tex_inputs = bench.measurements.tex_inputs
+
+
+def select_history(only):
+    """A focused measurement starts from the actual preceding revision."""
+    frames = list(history())
+    if not only:
+        return frames
+    for index, item in enumerate(frames[1:], 1):
+        if item[0] == only:
+            return [("seed", frames[index - 1][1], list(FILES)), item]
+    raise ValueError("Unknown edit")
 
 
 def references(text, aux):
@@ -148,14 +150,15 @@ def save_failure(out, folders):
     return dest.name
 
 
-def replay(engine, dpi, number, out):
+def replay(engine, dpi, number, out, only=None, manifests=None):
     trace = {"run": number, "seed": None, "steps": []}
     prior = None
     prior_evidence = None
-    expected = [2, 2]
+    if manifests is None:
+        manifests = trace["manifests"] = {}
     with tempfile.TemporaryDirectory(prefix="edit-", dir=out) as tmp:
         root = Path(tmp)
-        for i, (step, sources, changed) in enumerate(history()):
+        for i, (step, sources, changed) in enumerate(select_history(only)):
             folders = stage(root, step, sources, changed)
             before = root / (step + "-input")
             shutil.copytree(folders["retained"], before,
@@ -163,8 +166,7 @@ def replay(engine, dpi, number, out):
             order = list(folders)
             if (number + i) % 2:
                 order.reverse()
-            if step == "middle":
-                expected = [3, 3]
+            expected = [3, 3] if b"Midday crossing" in sources["main.tex"] else [2, 2]
             entry = dict(identify(sources), step=step, changed_files=changed, expected_ref=expected,
                          order=order, builds={}, failures=[])
             builds = entry["builds"]
@@ -172,12 +174,12 @@ def replay(engine, dpi, number, out):
             evidence = {name: [] for name in order}
             for name in order:
                 row = builds[name] = build(engine, folders[name], dpi, evidence[name])
+                if "error" not in row:
+                    row["manifest_sha256"] = bench.measurements.register_inputs(folders[name], manifests)
                 for issue in check_build(row, entry["revision"], expected):
                     failures.append(f"{name} {issue}")
             if prior is None:
                 trace["seed"] = entry
-                if not failures:
-                    entry["tex_inputs_sha256"] = tex_inputs(folders["retained"])
             else:
                 entry["previous_revision"] = prior["revision"]
                 failures.extend(check_pair(entry, prior, evidence, prior_evidence))
@@ -191,13 +193,29 @@ def replay(engine, dpi, number, out):
     return trace
 
 
+def edit_summary(traces):
+    groups = {}
+    for trace in traces:
+        for item in trace["steps"]:
+            groups.setdefault(item["step"], []).append(item["builds"])
+    return {
+        step: {"clean": bench.summary([pair["clean"] for pair in pairs]),
+               "retained": bench.summary([pair["retained"] for pair in pairs]),
+               **bench.measurements.paired_summary((pair["clean"], pair["retained"]) for pair in pairs)}
+        for step, pairs in groups.items()
+    }
+
+
 def main():
-    args = bench.parse_options(argparse.ArgumentParser(description=__doc__))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only", choices=["unchanged", *(item[0] for item in EDITS)],
+                        help="Measure one step, rebuilding its predecessor in each trace")
+    args = bench.parse_options(parser)
     engine = bench.executable("lualatex")
     report = bench.report_header({"reference": engine}, args.dpi, "edit-replay")
-    report["runner_sha256"] = {p.name: bench.sha(p.read_bytes())
-                               for p in (Path(__file__), Path(bench.__file__),
-                                         Path(bench.pdf_semantics.__file__))}
+    report.setdefault("runner_sha256", {})[Path(__file__).name] = bench.sha(Path(__file__).read_bytes())
+    report["manifests"] = {}
+    report["only"] = args.only
     out = bench.ROOT / "out"
     out.mkdir(exist_ok=True)
     status = 0
@@ -205,7 +223,7 @@ def main():
         report[phase] = []
         for number in range(1, count + 1):
             print(phase, number, flush=True)
-            trace = replay(engine, args.dpi, number, out)
+            trace = replay(engine, args.dpi, number, out, args.only, report["manifests"])
             report[phase].append(trace)
             for item in [trace["seed"], *trace["steps"]]:
                 rows = item["builds"]
@@ -217,6 +235,8 @@ def main():
                       item.get("failure_dir", ""), flush=True)
                 if "first_difference" in item:
                     print(json.dumps(item["first_difference"], ensure_ascii=False), file=sys.stderr)
+    if not status:
+        report["clean_minus_retained"] = edit_summary(report["runs"])
     bench.save_report(report, args.output)
     return status
 

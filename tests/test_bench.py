@@ -52,7 +52,7 @@ class Unit(unittest.TestCase):
         self.assertEqual(bench.summary([{"ms": n} for n in range(1, 21)])["p95_ms"], 19)
 
     def test_rerun_budget(self):
-        def fake_run(cmd, folder):
+        def fake_run(cmd, folder, samples=None):
             (folder / "main.log").write_text("There were undefined references.")
             (folder / "main.pdf").write_bytes(sample_pdf())
 
@@ -65,7 +65,7 @@ class Unit(unittest.TestCase):
         logs = iter(["Package longtable Warning: Table widths have changed. Rerun LaTeX."] * 2
                     + ["No further processing required."])
 
-        def run(cmd, folder):
+        def run(cmd, folder, samples=None):
             (folder / "main.log").write_text(next(logs))
             (folder / "main.pdf").write_bytes(sample_pdf())
 
@@ -73,7 +73,7 @@ class Unit(unittest.TestCase):
             self.assertEqual(bench.compile_document("fake", b"", Path(tmp))["passes"], 3)
 
     def test_stale_pdf(self):
-        def fake_run(cmd, folder):
+        def fake_run(cmd, folder, samples=None):
             (folder / "main.log").write_text("OK")
 
         with tempfile.TemporaryDirectory() as td, patch.object(bench, "run", side_effect=fake_run):

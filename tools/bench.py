@@ -3,7 +3,6 @@
 """Compare complete PDFs built from the repository's trusted, public fixtures."""
 
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -20,30 +19,35 @@ import xml.etree.ElementTree as ET
 import zlib
 
 if __package__:
-    from . import pdf_semantics
+    from . import measurements, pdf_semantics
 else:
+    import measurements
     import pdf_semantics
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "benchmarks" / "cases"
 NAMES = sorted(p.stem for p in CASES.glob("*.tex"))
+WORKLOADS = ROOT / "benchmarks" / "workloads"
+EXTENDED = ["long", "bibliography", "effects"]
 ENV = dict(os.environ, TZ="UTC", SOURCE_DATE_EPOCH="1735689600", FORCE_SOURCE_DATE="1")
 REPEAT = re.compile(
     r"Rerun to get|Rerun LaTeX|Label\(s\) may have changed|There were undefined (?:references|citations)"
     r"|(?:Reference|Citation) .+? undefined|Please \(re\)run", re.I
 )
 BAD = re.compile(r"Missing character:|Overfull \\[hv]box|LaTeX Font Warning:|multiply defined", re.I)
-AUX = (".aux", ".toc", ".out", ".lof", ".lot", ".bcf")
+AUX = (".aux", ".toc", ".out", ".lof", ".lot", ".bcf", ".bbl")
 MAX_PASSES = 5
 
 
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
+sha = measurements.sha
 
 
-def run(cmd, cwd):
-    p = subprocess.run(cmd, cwd=cwd, env=ENV, stdin=subprocess.DEVNULL,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+def run(cmd, cwd, samples=None):
+    if samples is None:
+        p = subprocess.run(cmd, cwd=cwd, env=ENV, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    else:
+        p = measurements.timed_process(cmd, cwd, ENV, samples)
     if p.returncode:
         detail = (p.stdout[-950:] + p.stderr[-500:]).decode("utf-8", "replace")
         raise RuntimeError(f"{Path(cmd[0]).name} exited {p.returncode}\n{detail}")
@@ -74,6 +78,8 @@ def compile_project(engine, folder, result, previous=None):
     args = [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
             "-no-shell-escape", "--nosocket", "-recorder", "main.tex"]
     elapsed = []
+    processes = result["processes"] = []
+    bibliography = (folder / "sources.bib").is_file()
     start = time.perf_counter_ns()
     for index in range(1, MAX_PASSES + 1):
         before = time.perf_counter_ns()
@@ -81,10 +87,14 @@ def compile_project(engine, folder, result, previous=None):
             pdf = folder / "main.pdf"
             pdf.unlink(missing_ok=True)
             (folder / "main.log").unlink(missing_ok=True)
-            run(args, folder)
+            run(args, folder, processes)
             log = (folder / "main.log").read_text(errors="replace")
             if issue := BAD.search(log):
                 raise RuntimeError("Unexpected diagnostic: " + log[issue.start():].splitlines()[0])
+            if bibliography and index == 1:
+                run([executable("bibtex"), "main"], folder, processes)
+                if "Warning--" in (folder / "main.blg").read_text(errors="replace"):
+                    raise RuntimeError("BibTeX warning in bibliography fixture")
             current = auxiliary_state(folder)
             # On a retained tree even pass one can invalidate an existing label.
             changed = previous != current if previous is not None else bool(current.keys() - {".aux"})
@@ -98,6 +108,8 @@ def compile_project(engine, folder, result, previous=None):
             end = time.perf_counter_ns()
             elapsed.append(round((end - before) / 1e6, 3))
             result.update(ms=round((end - start) / 1e6, 3), passes=index, passes_ms=elapsed)
+            result["peak_rss_kib"] = max((p["peak_rss_kib"] for p in processes
+                                          if p["peak_rss_kib"] is not None), default=None)
     raise RuntimeError(f"References did not converge in {MAX_PASSES} passes")
 
 
@@ -186,12 +198,17 @@ def compare(reference, candidate, left, right, record):
 
 def summary(rows):
     values = sorted(row["ms"] for row in rows)
-    return {"n": len(rows), "p50_ms": round(statistics.median(values), 3),
-            "p95_ms": values[math.ceil(.95 * len(rows)) - 1] if len(rows) >= 20 else None}
+    report = {"n": len(rows), "p50_ms": round(statistics.median(values), 3),
+              "p95_ms": values[math.ceil(.95 * len(rows)) - 1] if len(rows) >= 20 else None}
+    if all(row.get("peak_rss_kib") is not None for row in rows):
+        peaks = [row["peak_rss_kib"] for row in rows]
+        report.update(p50_peak_rss_kib=statistics.median(peaks), max_peak_rss_kib=max(peaks))
+    return report
 
 
 def measure(case, engines, runs, warmups, dpi):
-    source = (CASES / (case + ".tex")).read_bytes()
+    source = ((WORKLOADS if case in EXTENDED else CASES) / (case + ".tex")).read_bytes()
+    manifests = {}
     results = {name: [] for name in engines}
     failures = []
     baseline = None
@@ -203,7 +220,15 @@ def measure(case, engines, runs, warmups, dpi):
         for name in names:
             with tempfile.TemporaryDirectory(prefix="novatex-") as tmp:
                 folder = Path(tmp)
+                if case == "bibliography":
+                    shutil.copyfile(WORKLOADS / "sources.bib", folder / "sources.bib")
                 output = compile_document(engines[name], source, folder)
+                output["manifest_sha256"] = measurements.register_inputs(folder, manifests)
+                if case == "effects":
+                    events = (folder / "main.events").read_bytes()
+                    if events != b"survey\n" * output["passes"]:
+                        raise RuntimeError("Expected one Lua file write per pass")
+                    output["aux"][".events"] = sha(events)
                 output.update(fingerprint(folder / "main.pdf", dpi, evidence=evidence[name]))
             if baseline is None and name == "reference":
                 baseline = output
@@ -216,10 +241,18 @@ def measure(case, engines, runs, warmups, dpi):
                 failures.append(f"run {i + 1} {name} {delta}")
         if case == "refs" and ref["passes"] < 2:
             failures.append("Forward-reference control did not run twice")
-    record = {"case": case, "source_sha256": sha(source), "failures": failures, "results": {}}
+        if case == "long" and len(ref["pages"]) != 24:
+            failures.append("Expected all 24 survey pages")
+        if case == "bibliography" and (ref["passes"] < 3 or ".bbl" not in ref["aux"]):
+            failures.append("Expected a resolved BibTeX bibliography")
+    record = {"case": case, "source_sha256": sha(source), "failures": failures,
+              "manifests": manifests, "results": {}}
     for name, all_rows in results.items():
         rows = all_rows[warmups:]
         record["results"][name] = {**summary(rows), "samples": rows, "warmup_samples": all_rows[:warmups]}
+    if "candidate" in results and not failures:
+        record["reference_minus_candidate"] = measurements.paired_summary(
+            zip(results["reference"][warmups:], results["candidate"][warmups:]))
     return record
 
 
@@ -236,17 +269,26 @@ def parse_options(ap):
     return a
 
 
-def report_header(engines, dpi, mode):
+def report_header(engines, dpi, mode, extra_tools=()):
     versions = {}
     for name, binary in engines.items():
         versions[name] = {"name": Path(binary).name, "sha256": sha(Path(binary).read_bytes()),
                           "version": run([binary, "--version"], ROOT).decode().splitlines()[0]}
-    for tool in ("pdfinfo", "pdftotext", "pdftoppm"):
-        executable(tool)
-    poppler = subprocess.run(["pdfinfo", "-v"], capture_output=True, timeout=10, check=True)
-    return {"schema": 2, "system": platform.system(), "arch": platform.machine(),
+    tools = {}
+    for tool in ("pdfinfo", "pdftotext", "pdftoppm", *extra_tools):
+        binary = executable(tool)
+        flag = "--version" if tool in extra_tools else "-v"
+        version = subprocess.run([binary, flag], capture_output=True, timeout=10, check=True)
+        tools[tool] = {"sha256": sha(Path(binary).read_bytes()),
+                       "version": (version.stdout or version.stderr).decode().splitlines()[0]}
+    return {"schema": 3, "system": platform.system(), "arch": platform.machine(),
+            "host": measurements.host(), "tools": tools, "source_date_epoch": ENV["SOURCE_DATE_EPOCH"],
+            "rss_scope": ("max child ru_maxrss in KiB" if measurements.RSS_SUPPORTED else "unavailable"),
+            "runner_sha256": {p.name: sha(p.read_bytes()) for p in
+                              (Path(__file__), Path(measurements.__file__), measurements.LAUNCHER,
+                               Path(pdf_semantics.__file__))},
             "pdf_readers": pdf_semantics.VERSIONS,
-            "engines": versions, "poppler": (poppler.stderr or poppler.stdout).decode().splitlines()[0],
+            "engines": versions, "poppler": tools["pdfinfo"]["version"],
             "dpi": dpi, "mode": mode}
 
 
@@ -260,16 +302,18 @@ def save_report(report, output):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--case", choices=NAMES + ["all"], default="core")
+    ap.add_argument("--case", choices=NAMES + EXTENDED + ["all", "extended"], default="core")
     ap.add_argument("--reference", default="lualatex")
     ap.add_argument("--candidate", help="Executable path or name, with the same CLI as lualatex")
     a = parse_options(ap)
     engines = {"reference": executable(a.reference)}
     if a.candidate:
         engines["candidate"] = executable(a.candidate)
-    report = report_header(engines, a.dpi, "fresh-project-process")
+    cases = {"all": NAMES, "extended": EXTENDED}.get(a.case, [a.case])
+    extra = ("bibtex", "kpsewhich") if "bibliography" in cases else ()
+    report = report_header(engines, a.dpi, "fresh-project-process", extra)
     report["cases"] = []
-    for case in NAMES if a.case == "all" else [a.case]:
+    for case in cases:
         print("Checking", case, file=sys.stderr, flush=True)
         entry = measure(case, engines, a.runs, a.warmups, a.dpi)
         report["cases"].append(entry)
