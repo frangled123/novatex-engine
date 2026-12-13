@@ -33,3 +33,17 @@ jobs:
         run: python3 tools/bench_edits.py --output out/edits.json
       - name: Check pagination, BibTeX and Lua writes
         run: python3 tools/bench.py --case extended --candidate lualatex --output out/extended.json
+      - name: Build pinned LuaHBTeX and the independently named candidate
+        run: |
+          commit=$(python3 -c 'import json; print(json.load(open("upstream.json"))["commit"])')
+          curl -fsSL --proto '=https' --retry 3 -o out/texlive-source.tar.gz \
+            "https://codeload.github.com/TeX-Live/texlive-source/tar.gz/$commit"
+          python3 tools/build_twins.py --archive out/texlive-source.tar.gz --jobs 4
+      - name: Verify identical lookups and compare complete native PDFs
+        run: python3 tools/check_twins.py
+      - name: Show native build diagnostics on failure
+        if: failure()
+        run: |
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log; do
+            if test -f "$file"; then tail -n 25 "$file"; fi
+          done

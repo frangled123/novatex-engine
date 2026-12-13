@@ -29,6 +29,9 @@ CASES = ROOT / "benchmarks" / "cases"
 NAMES = sorted(p.stem for p in CASES.glob("*.tex"))
 WORKLOADS = ROOT / "benchmarks" / "workloads"
 EXTENDED = ["long", "bibliography", "effects"]
+SEMANTICS = {"symbols": ROOT / "benchmarks/semantics/math.tex",
+             "table": ROOT / "benchmarks/semantics/table.tex"}
+SUITES = {"all": NAMES, "extended": EXTENDED, "semantics": list(SEMANTICS)}
 ENV = dict(os.environ, TZ="UTC", SOURCE_DATE_EPOCH="1735689600", FORCE_SOURCE_DATE="1")
 REPEAT = re.compile(
     r"Rerun to get|Rerun LaTeX|Label\(s\) may have changed|There were undefined (?:references|citations)"
@@ -207,7 +210,8 @@ def summary(rows):
 
 
 def measure(case, engines, runs, warmups, dpi):
-    source = ((WORKLOADS if case in EXTENDED else CASES) / (case + ".tex")).read_bytes()
+    fixtures = WORKLOADS if case in EXTENDED else CASES
+    source = SEMANTICS.get(case, fixtures / (case + ".tex")).read_bytes()
     manifests = {}
     results = {name: [] for name in engines}
     failures = []
@@ -302,14 +306,14 @@ def save_report(report, output):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--case", choices=NAMES + EXTENDED + ["all", "extended"], default="core")
+    ap.add_argument("--case", choices=NAMES + EXTENDED + list(SEMANTICS) + list(SUITES), default="core")
     ap.add_argument("--reference", default="lualatex")
     ap.add_argument("--candidate", help="Executable path or name, with the same CLI as lualatex")
     a = parse_options(ap)
     engines = {"reference": executable(a.reference)}
     if a.candidate:
         engines["candidate"] = executable(a.candidate)
-    cases = {"all": NAMES, "extended": EXTENDED}.get(a.case, [a.case])
+    cases = SUITES.get(a.case, [a.case])
     extra = ("bibtex", "kpsewhich") if "bibliography" in cases else ()
     report = report_header(engines, a.dpi, "fresh-project-process", extra)
     report["cases"] = []

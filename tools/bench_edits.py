@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Replay a fixed edit history with stock LuaLaTeX and a clean build per revision."""
+"""Replay a fixed edit history against a clean build per revision, defaulting to LuaLaTeX."""
 
 import argparse
 import json
@@ -150,7 +150,7 @@ def save_failure(out, folders):
     return dest.name
 
 
-def replay(engine, dpi, number, out, only=None, manifests=None):
+def replay(engine, dpi, number, out, only=None, manifests=None, candidate=None):
     trace = {"run": number, "seed": None, "steps": []}
     prior = None
     prior_evidence = None
@@ -173,7 +173,8 @@ def replay(engine, dpi, number, out, only=None, manifests=None):
             failures = entry["failures"]
             evidence = {name: [] for name in order}
             for name in order:
-                row = builds[name] = build(engine, folders[name], dpi, evidence[name])
+                binary = candidate if name == "retained" and candidate else engine
+                row = builds[name] = build(binary, folders[name], dpi, evidence[name])
                 if "error" not in row:
                     row["manifest_sha256"] = bench.measurements.register_inputs(folders[name], manifests)
                 for issue in check_build(row, entry["revision"], expected):
@@ -208,11 +209,16 @@ def edit_summary(traces):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference", default="lualatex", help="Engine for each clean build")
+    parser.add_argument("--candidate", help="Engine for seed and retained builds (defaults to reference)")
     parser.add_argument("--only", choices=["unchanged", *(item[0] for item in EDITS)],
                         help="Measure one step, rebuilding its predecessor in each trace")
     args = bench.parse_options(parser)
-    engine = bench.executable("lualatex")
-    report = bench.report_header({"reference": engine}, args.dpi, "edit-replay")
+    engine = bench.executable(args.reference)
+    engines = {"reference": engine}
+    if args.candidate:
+        engines["candidate"] = bench.executable(args.candidate)
+    report = bench.report_header(engines, args.dpi, "edit-replay")
     report.setdefault("runner_sha256", {})[Path(__file__).name] = bench.sha(Path(__file__).read_bytes())
     report["manifests"] = {}
     report["only"] = args.only
@@ -223,7 +229,8 @@ def main():
         report[phase] = []
         for number in range(1, count + 1):
             print(phase, number, flush=True)
-            trace = replay(engine, args.dpi, number, out, args.only, report["manifests"])
+            trace = replay(engine, args.dpi, number, out, args.only, report["manifests"],
+                           candidate=engines.get("candidate"))
             report[phase].append(trace)
             for item in [trace["seed"], *trace["steps"]]:
                 rows = item["builds"]

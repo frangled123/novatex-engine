@@ -1,0 +1,21 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+% Report the actual resolver state to the local build probe only.
+\documentclass{article}
+\begin{document}
+\directlua{
+  local f = assert(io.open("main.lookup", "wb"))
+  local function record(key, value)
+    assert(value, key)
+    assert(f:write(key, "=", tostring(value), string.char(10)))
+  end
+  record("program", kpse.var_value("progname"))
+  record("cache", kpse.var_value("TEXMFCACHE"))
+  record("class", kpse.find_file("article.cls"))
+  record("module", kpse.find_file("luaotfload-main.lua", "lua"))
+  record("font", kpse.find_file("lmroman10-regular.otf", "opentype fonts"))
+  record("engine", status.luatex_engine)
+  assert(luaotfload and luaotfload.version)
+  assert(f:close())
+}
+An observation at the tide gauge.
+\end{document}
