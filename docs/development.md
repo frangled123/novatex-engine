@@ -74,6 +74,8 @@ The [startup experiment](startup.zh-CN.md) for issue #8 uses a fresh copy of the
 
 The [macro scanner experiment](macro-tokens.zh-CN.md) for issue #9 has its own build and switches. Compare the expansion log and the deliberate error before measuring a short macro loop and a complete survey report.
 
+The [line breaking experiment](linebreak.zh-CN.md) for issue #10 checks Lua callback mutations, node identity, breakpoints and rounded spacing. Measure all scans of a paragraph, including any rebuilds, in the full report trial.
+
 The CI workflow uses the Ubuntu distribution's TeX Live for a portability check. For development of engine patches, follow [upstream.json](../upstream.json) and the [technical plan](design.zh-CN.md). Record format, macro tree, fonts and tool versions together. Keep toolchains and test output outside the tracked tree. Do not replace the system executable or write generated formats into a user's regular installation.
 
 The public Linux check uses a standard hosted runner with a read-only checkout and no persistent artifact uploads. A saved dev-container configuration is distinct from a running cloud machine. Check the chosen provider's billing settings before allocating compute.

@@ -18,6 +18,8 @@ EXPERIMENTS = {
                    files=("engine/novatex-format.inc",)),
     "tokens": dict(switch="NOVATEX_TOKENS", diff="patches/0004-tokens.patch",
                    files=("engine/novatex-tokens.inc",)),
+    "nodes": dict(switch="NOVATEX_NODES", diff="patches/0005-nodes.patch",
+                  files=("engine/novatex-nodes.inc",)),
 }
 
 

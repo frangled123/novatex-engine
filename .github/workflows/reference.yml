@@ -71,9 +71,17 @@ jobs:
           python3 tools/bench_experiment.py tokens --output out/token-controls
           python3 tools/bench_experiment.py tokens --case micro --output out/micro-smoke
           python3 tools/bench_experiment.py tokens --case survey --output out/survey-smoke
+      - name: Check callback mutations, line breaks and node identity
+        run: |
+          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/node_control.c -o out/node-control
+          NOVATEX_NODES=1 out/node-control
+          python3 tools/build_experiment.py nodes --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/check_nodes.py --output out/line-traces
+          python3 tools/bench_experiment.py nodes --output out/node-controls
+          python3 tools/bench_experiment.py nodes --case survey --output out/line-smoke
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens}/candidate/build.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done
