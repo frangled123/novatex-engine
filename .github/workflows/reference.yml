@@ -11,13 +11,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   pdf:
-    if: github.event.repository.private == false
+    if: github.repository == 'frangled123/novatex-engine' && github.event.repository.id == 1494887121 && github.event.repository.visibility == 'public' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Record public runner and billing policy for review
+        timeout-minutes: 2
+        run: python3 tools/runner_policy.py
       - name: Provision TeX Live and Poppler
         run: sudo sh tools/setup-linux.sh
       - name: Install PDF readers in the job workspace
