@@ -57,10 +57,12 @@ class Declined(Exception):
 
 
 class Session:
-    def __init__(self, manager, program, folder):
+    def __init__(self, manager, program, folder, *, project=None):
         self.folder = folder
+        self.project = project
         self.args = [manager, program]
         self.process = None
+        self.inflight = False
 
     def event(self, name, keys):
         fd = self.process.stdout.fileno()
@@ -82,8 +84,11 @@ class Session:
         return dict(zip(keys, map(int, fields[1:])))
 
     def start(self):
+        if self.process is not None:
+            raise Declined("already-started")
         start = time.perf_counter_ns()
-        self.process = subprocess.Popen(self.args, cwd=self.folder, env=bench.ENV,
+        self.environment = bench.ENV.copy()
+        self.process = subprocess.Popen(self.args, cwd=self.folder, env=self.environment,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         start_new_session=True, bufsize=0)
         row = self.event("ready", ("parent_peak_rss_kib", "open_files", "dependencies",
@@ -91,24 +96,36 @@ class Session:
         row["ms"] = elapsed(start)
         return row
 
-    def replay(self):
+    def submit(self):
         if self.process is None:
             raise Declined("no-worker")
-        start = time.perf_counter_ns()
+        if self.inflight:
+            raise Declined("busy")
+        if self.environment != bench.ENV:
+            raise Declined("environment-changed")
+        self.inflight = True
         try:
             self.process.stdin.write(b"run\n")
         except BrokenPipeError as exc:
             raise Declined("broken-pipe") from exc
+
+    def replay(self):
+        start = time.perf_counter_ns()
+        self.submit()
         row = self.event("done", ("peak_rss_kib", "minor_faults", "manager_peak_rss_kib"))
+        if self.environment != bench.ENV:
+            raise Declined("environment-changed")
         log = (self.folder / "main.log").read_text(errors="replace")
         if bench.REPEAT.search(log) or bench.BAD.search(log):
             raise Declined("diagnostic")
         row.update(aux=bench.auxiliary_state(self.folder), passes=1, ms=elapsed(start))
         row["passes_ms"] = [row["ms"]]
+        self.inflight = False
         return row
 
     def close(self):
         process, self.process = self.process, None
+        self.inflight = False
         if process is None:
             return
         process.stdin.close()

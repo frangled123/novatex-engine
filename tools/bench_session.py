@@ -97,17 +97,24 @@ def full(paths, folder, row, sources, *, cold=False, candidate=False):
     bench.compile_project(paths["candidate" if candidate else "reference"], folder, row, previous)
 
 
-def attempt(worker, paths, dest, row, sources):
-    stage(worker.folder, sources)
+def attempt(worker, paths, dest, row, sources, *, project=None):
+    if project == worker.project and not worker.inflight:
+        stage(worker.folder, sources)
     start = time.perf_counter_ns()
     try:
+        if project != worker.project:
+            raise session.Declined("project-changed")
+        if worker.inflight:
+            raise session.Declined("busy")
         row.update(worker.replay(), decision="hit")
         return worker.folder
     except session.Declined as exc:
         worker.close()
         row.update(decision="fallback", reason=str(exc), attempt_ms=session.elapsed(start))
-        full(paths, dest, row, sources, cold=True)
-        row.update(full_ms=row["ms"], ms=session.elapsed(start))
+        try:
+            full(paths, dest, row, sources, cold=True)
+        finally:
+            row.update(full_ms=row.get("ms"), ms=session.elapsed(start))
         return dest
 
 

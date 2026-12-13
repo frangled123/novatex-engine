@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
 
 const MAIN: &[u8] = include_bytes!("../benchmarks/session/main.tex");
+const OPTIONAL: &[u8] = include_bytes!("../benchmarks/session/optional.tex");
 const BODY: &str = include_str!("../benchmarks/session/body.tex");
 const LIMIT: u64 = 128 * 1024 * 1024;
 type Result<T> = std::result::Result<T, &'static str>;
@@ -19,7 +20,7 @@ fn supported_body(input: &str) -> bool {
         .replace("eight herons", "five herons") == BODY
 }
 
-fn check_project() -> Result<String> {
+fn check_project() -> Result<(Vec<u8>, String)> {
     for entry in fs::read_dir(".").map_err(|_| "project")? {
         let entry = entry.map_err(|_| "entry")?;
         let name = entry.file_name();
@@ -32,14 +33,15 @@ fn check_project() -> Result<String> {
             return Err("unsafe-file");
         }
     }
-    if fs::read("main.tex").map_err(|_| "main")? != MAIN {
+    let main = fs::read("main.tex").map_err(|_| "main")?;
+    if main != MAIN && main != OPTIONAL {
         return Err("prefix-changed");
     }
     let body = fs::read_to_string("body.tex").map_err(|_| "body")?;
     if !supported_body(&body) {
         return Err("unreviewed-body");
     }
-    Ok(body)
+    Ok((main, body))
 }
 
 struct Dependencies {
@@ -181,11 +183,14 @@ fn high_water_kib() -> Result<u64> {
 
 fn run() -> Result<()> {
     let launcher = PathBuf::from(env::args_os().nth(1).ok_or("launcher")?);
-    check_project()?;
+    let initial = check_project()?;
     let deps = Dependencies::capture(&launcher)?;
     let settled = auxiliary()?;
     let mut worker = Worker::start(&launcher)?;
     let (rss, fds) = worker.event("ready")?;
+    if check_project()? != initial {
+        return Err("input-race");
+    }
     deps.validate()?;
     let mut current_aux = auxiliary()?;
     println!("ready {rss} {fds} {} {} {}", deps.files.len(), deps.bytes, high_water_kib()?);
@@ -194,7 +199,10 @@ fn run() -> Result<()> {
         if command.map_err(|_| "command")? != "run" {
             break;
         }
-        let body = check_project()?;
+        let revision = check_project()?;
+        if revision.0 != initial.0 {
+            return Err("prefix-changed");
+        }
         if auxiliary()? != current_aux {
             return Err("aux-changed");
         }
@@ -204,7 +212,7 @@ fn run() -> Result<()> {
         }
         worker.child.stdin.as_mut().ok_or("stdin")?.write_all(b"R").map_err(|_| "request")?;
         let (rss, faults) = worker.event("done")?;
-        if check_project()? != body || !Path::new("main.pdf").is_file() {
+        if check_project()? != revision || !Path::new("main.pdf").is_file() {
             return Err("stale-output");
         }
         deps.validate()?;
