@@ -58,35 +58,44 @@ def auxiliary_state(folder):
 
 def compile_document(engine, source, folder):
     (folder / "main.tex").write_bytes(source)
+    result = {}
+    compile_project(engine, folder, result)
+    return result
+
+
+def compile_project(engine, folder, result, previous=None):
+    """Build staged sources. Keep timings even if a pass or validation fails."""
     args = [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
             "-no-shell-escape", "--nosocket", "-recorder", "main.tex"]
     elapsed = []
-    previous = {}
     start = time.perf_counter_ns()
     for index in range(1, MAX_PASSES + 1):
         before = time.perf_counter_ns()
-        pdf = folder / "main.pdf"
-        pdf.unlink(missing_ok=True)
-        (folder / "main.log").unlink(missing_ok=True)
-        run(args, folder)
-        log = (folder / "main.log").read_text(errors="replace")
-        if issue := BAD.search(log):
-            raise RuntimeError("Unexpected diagnostic: " + log[issue.start():].splitlines()[0])
-        current = auxiliary_state(folder)
-        needs_pass = bool(REPEAT.search(log)) or (index > 1 and previous != current)
-        if index == 1 and current.keys() - {".aux"}:
-            needs_pass = True
-        previous = current
-        elapsed.append(round((time.perf_counter_ns() - before) / 1e6, 3))
-        if not needs_pass:
-            if not pdf.is_file() or not pdf.stat().st_size:
-                raise RuntimeError("No PDF after successful exit")
-            return {"ms": round((time.perf_counter_ns() - start) / 1e6, 3),
-                    "passes": index, "passes_ms": elapsed, "aux": current}
+        try:
+            pdf = folder / "main.pdf"
+            pdf.unlink(missing_ok=True)
+            (folder / "main.log").unlink(missing_ok=True)
+            run(args, folder)
+            log = (folder / "main.log").read_text(errors="replace")
+            if issue := BAD.search(log):
+                raise RuntimeError("Unexpected diagnostic: " + log[issue.start():].splitlines()[0])
+            current = auxiliary_state(folder)
+            # On a retained tree even pass one can invalidate an existing label.
+            changed = previous != current if previous is not None else bool(current.keys() - {".aux"})
+            previous = current
+            if not changed and not REPEAT.search(log):
+                if not pdf.is_file() or not pdf.stat().st_size:
+                    raise RuntimeError("No PDF after successful exit")
+                result["aux"] = current
+                return
+        finally:
+            end = time.perf_counter_ns()
+            elapsed.append(round((end - before) / 1e6, 3))
+            result.update(ms=round((end - start) / 1e6, 3), passes=index, passes_ms=elapsed)
     raise RuntimeError(f"References did not converge in {MAX_PASSES} passes")
 
 
-def fingerprint(pdf, dpi):
+def fingerprint(pdf, dpi, *, include_words=False):
     directory = pdf.parent
     data = pdf.read_bytes()
     if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
@@ -108,9 +117,12 @@ def fingerprint(pdf, dpi):
         pixels = run(command, directory)
         if not pixels.startswith(b"P6"):
             raise RuntimeError(f"No RGB data for page {number}")
+        text = [w[0] for w in words]
         result.append({"size_pt": [page.get("width"), page.get("height")],
-                       "text": sha(json.dumps([w[0] for w in words]).encode()),
+                       "text": sha(json.dumps(text).encode()),
                        "positions": sha(json.dumps(words).encode()), "pixels": sha(pixels)})
+        if include_words:
+            result[-1]["words"] = text
     return {"pdf_sha256": sha(data), "pages": result}
 
 
@@ -163,11 +175,7 @@ def measure(case, engines, runs, warmups, dpi):
     return record
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--case", choices=NAMES + ["all"], default="core")
-    ap.add_argument("--reference", default="lualatex")
-    ap.add_argument("--candidate", help="Executable path or name, with the same CLI as lualatex")
+def parse_options(ap):
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--warmups", type=int, default=0)
     ap.add_argument("--dpi", type=int, default=120)
@@ -177,9 +185,10 @@ def main():
         ap.error("runs >= 1, warmups >= 0, 36 <= dpi <= 600")
     if a.output and a.output.exists():
         ap.error("output already exists")
-    engines = {"reference": executable(a.reference)}
-    if a.candidate:
-        engines["candidate"] = executable(a.candidate)
+    return a
+
+
+def report_header(engines, dpi, mode):
     versions = {}
     for name, binary in engines.items():
         versions[name] = {"name": Path(binary).name, "sha256": sha(Path(binary).read_bytes()),
@@ -187,20 +196,37 @@ def main():
     for tool in ("pdfinfo", "pdftotext", "pdftoppm"):
         executable(tool)
     poppler = subprocess.run(["pdfinfo", "-v"], capture_output=True, timeout=10, check=True)
-    report = {"schema": 1, "system": platform.system(), "arch": platform.machine(),
-              "engines": versions, "poppler": (poppler.stderr or poppler.stdout).decode().splitlines()[0],
-              "dpi": a.dpi, "mode": "fresh-project-process", "cases": []}
+    return {"schema": 1, "system": platform.system(), "arch": platform.machine(),
+            "engines": versions, "poppler": (poppler.stderr or poppler.stdout).decode().splitlines()[0],
+            "dpi": dpi, "mode": mode}
+
+
+def save_report(report, output):
+    if output:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open("x", encoding="utf-8") as f:
+            json.dump(report, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--case", choices=NAMES + ["all"], default="core")
+    ap.add_argument("--reference", default="lualatex")
+    ap.add_argument("--candidate", help="Executable path or name, with the same CLI as lualatex")
+    a = parse_options(ap)
+    engines = {"reference": executable(a.reference)}
+    if a.candidate:
+        engines["candidate"] = executable(a.candidate)
+    report = report_header(engines, a.dpi, "fresh-project-process")
+    report["cases"] = []
     for case in NAMES if a.case == "all" else [a.case]:
         print("Checking", case, file=sys.stderr, flush=True)
         entry = measure(case, engines, a.runs, a.warmups, a.dpi)
         report["cases"].append(entry)
         print(case, {name: r["p50_ms"] for name, r in entry["results"].items()},
               "ms", entry["failures"] or "OK", flush=True)
-    if a.output:
-        a.output.parent.mkdir(parents=True, exist_ok=True)
-        with a.output.open("x", encoding="utf-8") as f:
-            json.dump(report, f, indent=2, ensure_ascii=False)
-            f.write("\n")
+    save_report(report, a.output)
     return int(any(item["failures"] for item in report["cases"]))
 
 

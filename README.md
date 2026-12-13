@@ -20,6 +20,8 @@ python3 tools/bench.py --case refs --candidate lualatex --runs 1
 
 The last command is a self-comparison. It verifies the measurement pipeline. Pass a path to an experimental LuaLaTeX-compatible executable when one is available. See [benchmark protocol](benchmarks/README.md) for the full set of cases, limitations and the distinction between cold and repeat builds.
 
+To [replay five edits and an unchanged control](benchmarks/README.md#real-edits) with the installed LuaLaTeX, run `python3 tools/bench_edits.py --output out/edits.json`. Each step checks the complete PDF against a clean build of the same revision.
+
 ## 中文简介
 
 NovaTeX 是一个独立的开源 TeX 引擎研发项目。我们从 LuaHBTeX 出发，逐项改造运行状态、字体初始化、宏展开和排版数据结构。默认模式以原版 LuaLaTeX 为参照，优先生成完整、可打印的 PDF。已有源码不需要添加项目专用标记。
