@@ -147,10 +147,13 @@ def generated_difference(left, right):
 
 
 def recorded_cache(out, mode, expected):
-    cache = out / ("runtime-" + mode) / "cache"
+    relative = Path("runtime-" + mode) / "cache"
+    cache = out / relative
     path, = cache.rglob("xitsmath-regular.lua")
     events = (out / (mode + "-empty") / "main.fls").read_text().splitlines()
-    if (not path.resolve().is_relative_to(cache) or native.sha(path) != expected
+    # On macOS a temporary root under /var may resolve to /private/var.
+    # Resolve the trusted root, never a replacement cache tree below it.
+    if (not path.resolve().is_relative_to(out.resolve() / relative) or native.sha(path) != expected
             or events.index("OUTPUT " + str(path)) >= events.index("INPUT " + str(path))):
         raise RuntimeError("Not an output generated before its first read")
     return path

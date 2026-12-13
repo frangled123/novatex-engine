@@ -113,7 +113,12 @@ class Measurement(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             samples = []
             for size in (32, 1):
-                cmd = [sys.executable, "-c", f"print(len(bytearray({size} * 1024 * 1024)))"]
+                # Zero-filled virtual memory need not enter the working set.
+                # Dirty every page and keep the allocation alive until exit.
+                program = (f"data = bytearray({size} * 1024 * 1024)\n"
+                           "data[::4096] = b'x' * (len(data) // 4096)\n"
+                           "print(len(data))")
+                cmd = [sys.executable, "-c", program]
                 child = measurements.timed_process(cmd, temp, os.environ, samples)
                 self.assertEqual(int(child.stdout), size * 1024 * 1024)
             if measurements.RSS_SUPPORTED:
