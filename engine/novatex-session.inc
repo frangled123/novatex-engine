@@ -43,9 +43,10 @@ static int nv_identity(int fd, const char *path)
            S_ISREG(t.st_mode) && s.st_nlink == 1 && s.st_dev == t.st_dev && s.st_ino == t.st_ino;
 }
 
-static int nv_handles(struct nv_open_file *files)
+static int nv_handles(struct nv_open_file *files, int history)
 {
-    const char *names[] = {"main.tex", "main.aux", "main.log", "main.fls"};
+    const char *names[] = {"main.tex", "main.aux", "main.log", "main.fls", "main.toc", "main.pdf"};
+    const int expected = history ? 6 : 4;
     int count = 0, seen = 0;
     DIR *dir = opendir("/proc/self/fd");
     struct dirent *item;
@@ -55,10 +56,10 @@ static int nv_handles(struct nv_open_file *files)
         int i, flags, fd = atoi(item->d_name);
         if (fd < 3 || fd == dirfd(dir))
             continue;
-        for (i = 0; i < 4; i++)
+        for (i = 0; i < expected; i++)
             if (nv_identity(fd, names[i]))
                 break;
-        if (i == 4 || (seen & (1 << i)))
+        if (i == expected || (seen & (1 << i)))
             nv_stop("unexpected-handle");
         seen |= 1 << i;
         flags = fcntl(fd, F_GETFL);
@@ -73,7 +74,7 @@ static int nv_handles(struct nv_open_file *files)
         count++;
     }
     closedir(dir);
-    if (seen != 15)
+    if (seen != (1 << expected) - 1)
         nv_stop("missing-handle");
     return count;
 }
@@ -81,15 +82,16 @@ static int nv_handles(struct nv_open_file *files)
 static void nv_session_boundary(const char *filename)
 {
     static int entered;
-    struct nv_open_file files[4];
+    struct nv_open_file files[6];
     struct rusage usage;
-    int i, count;
+    int i, count, history;
     const char *setting;
     char request;
     if (entered || strcmp(filename, "body.tex") != 0)
         return;
     setting = getenv("NOVATEX_SESSION");
-    if (!setting || strcmp(setting, "1"))
+    history = setting && !strcmp(setting, "history");
+    if (!history && (!setting || strcmp(setting, "1")))
         return;
     entered = 1;
     if (lua_active || nest_ptr || cur_list.mode_field != vmode ||
@@ -97,7 +99,16 @@ static void nv_session_boundary(const char *filename)
         nv_stop("unsafe-boundary");
     if (fflush(NULL))
         nv_stop("flush");
-    count = nv_handles(files);
+    count = nv_handles(files, history);
+    if (history) {
+        /* The history fixture reaches this file only after 20 real shipouts.
+           Keep TeX's unflushed PDF buffer in the parent alongside its C state. */
+        if (total_pages != 20)
+            nv_stop("shipout-history");
+        for (i = 0; i < count; i++)
+            if (!strcmp(files[i].path, "main.pdf"))
+                fprintf(stderr, "\nNV6 history %d %ld\n", total_pages, (long)files[i].offset);
+    }
     if (getrusage(RUSAGE_SELF, &usage) || usage.ru_maxrss > 262144)
         nv_stop("memory-limit");
     fprintf(stderr, "\nNV6 ready %ld %d\n", usage.ru_maxrss, count);

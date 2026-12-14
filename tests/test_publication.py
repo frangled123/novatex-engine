@@ -50,6 +50,19 @@ class PublicationTest(unittest.TestCase):
         self.rejected("superseded")
         self.sink.commit(again, self.entry, self.folder)
 
+    def test_toc_requires_both_verified_hashes_and_unchanged_bytes(self):
+        toc = self.folder / "main.toc"
+        toc.write_bytes(b"page 22")
+        self.rejected("inputs-changed")
+        self.entry["builds"]["session"]["aux"] = bench.auxiliary_state(self.folder)
+        self.rejected("unverified")
+        self.entry["builds"]["clean"]["aux"] = bench.auxiliary_state(self.folder)
+        toc.write_bytes(b"page 23")
+        self.rejected("inputs-changed")
+        toc.write_bytes(b"page 22")
+        self.sink.commit(self.ticket, self.entry, self.folder)
+        self.assertEqual(self.sink.pdf.read_bytes(), self.payload)
+
     def test_cancel_during_write_keeps_last_success(self):
         with patch("tools.publication.os.fsync", side_effect=lambda _: self.sink.cancel(self.ticket)):
             self.rejected("superseded")

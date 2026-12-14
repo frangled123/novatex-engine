@@ -1,0 +1,33 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{report}
+\pdfvariable compresslevel=0
+\pdfvariable objcompresslevel=0
+\begin{document}
+\tableofcontents
+\chapter{Morning watch}
+\gdef\station{Copper Reach}
+We left \station{} with two charts.\footnote{Pencil marks record the tide.}
+The return sheet is section~\ref{terminal} on page~\pageref{terminal}.
+\begin{figure}[ht]
+  \centering\rule{75pt}{9pt}
+  \caption{Beacon at the north pier}
+\end{figure}
+\chapter{Channel survey}
+\newcount\leg
+\leg=1
+\loop
+  \section*{Transect \the\leg}
+  The boat left \station{} on a falling tide. We used the waterline
+  on the fourth stair as a local datum. At each bend the recorder drew
+  a short line across the sounding chart and marked the wind direction.
+  The second observer compared the bearing to the bell tower with the
+  previous reading before we moved on.
+  \par\medskip
+  \noindent Transect code \the\leg\qquad
+  Depth at the mooring \the\numexpr 73+3*\leg\relax{} cm.
+  \clearpage
+  \advance\leg by 1
+\ifnum\leg<19
+\repeat
+\input{body.tex}
+\end{document}

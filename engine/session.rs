@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! One Linux benchmark worker for the reviewed river survey. No snapshot import.
+//! One Linux benchmark worker for a reviewed survey. No snapshot import.
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -11,6 +11,8 @@ use std::process::{Child, ChildStderr, Command, Stdio};
 const MAIN: &[u8] = include_bytes!("../benchmarks/session/main.tex");
 const OPTIONAL: &[u8] = include_bytes!("../benchmarks/session/optional.tex");
 const BODY: &str = include_str!("../benchmarks/session/body.tex");
+const HISTORY_MAIN: &[u8] = include_bytes!("../benchmarks/history/main.tex");
+const TAIL: &str = include_str!("../benchmarks/history/body.tex");
 const LIMIT: u64 = 128 * 1024 * 1024;
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -20,12 +22,18 @@ fn supported_body(input: &str) -> bool {
         .replace("eight herons", "five herons") == BODY
 }
 
-fn check_project() -> Result<(Vec<u8>, String)> {
+fn supported_tail(body: &str) -> bool {
+    body == TAIL || body == TAIL.replace("seven charts", "eleven charts")
+        || body == TAIL.replace(r"\section{Return sheet}",
+                               "A delayed sounding required a separate sheet.\n\\clearpage\n\\section{Return sheet}")
+}
+
+fn check_project(history: bool) -> Result<(Vec<u8>, String)> {
     for entry in fs::read_dir(".").map_err(|_| "project")? {
         let entry = entry.map_err(|_| "entry")?;
         let name = entry.file_name();
-        if !matches!(name.to_str(), Some("main.tex" | "body.tex" | "main.log" | "main.aux"
-                                         | "main.fls" | "main.pdf")) {
+        if !(matches!(name.to_str(), Some("main.tex" | "body.tex" | "main.log" | "main.aux"
+                                         | "main.fls" | "main.pdf")) || history && name == "main.toc") {
             return Err("extra-file");
         }
         let meta = fs::symlink_metadata(entry.path()).map_err(|_| "metadata")?;
@@ -34,11 +42,12 @@ fn check_project() -> Result<(Vec<u8>, String)> {
         }
     }
     let main = fs::read("main.tex").map_err(|_| "main")?;
-    if main != MAIN && main != OPTIONAL {
+    if history && main != HISTORY_MAIN || !history && main != MAIN && main != OPTIONAL {
         return Err("prefix-changed");
     }
     let body = fs::read_to_string("body.tex").map_err(|_| "body")?;
-    if !supported_body(&body) {
+    let accepted = if history { supported_tail(&body) } else { supported_body(&body) };
+    if !accepted {
         return Err("unreviewed-body");
     }
     Ok((main, body))
@@ -68,14 +77,15 @@ impl Dependencies {
         Ok(())
     }
 
-    fn capture(launcher: &Path) -> Result<Self> {
+    fn capture(launcher: &Path, history: bool) -> Result<Self> {
         let mut deps = Self { files: BTreeMap::new(), bytes: 0 };
         deps.include(launcher)?;
         deps.include(&launcher.with_file_name("novatex"))?;
         let recorder = fs::read_to_string("main.fls").map_err(|_| "recorder")?;
         let mut format = false;
         for file in recorder.lines().filter_map(|line| line.strip_prefix("INPUT ")) {
-            if matches!(file.strip_prefix("./").unwrap_or(file), "main.tex" | "main.aux" | "body.tex") {
+            let local = file.strip_prefix("./").unwrap_or(file);
+            if matches!(local, "main.tex" | "main.aux" | "body.tex") || history && local == "main.toc" {
                 continue;
             }
             let path = Path::new(file);
@@ -126,11 +136,11 @@ impl Drop for Worker {
 }
 
 impl Worker {
-    fn start(program: &Path) -> Result<Self> {
+    fn start(program: &Path, history: bool) -> Result<Self> {
         let mut child = Command::new(program)
             .args(["-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
                    "-no-shell-escape", "--nosocket", "-recorder", "main.tex"])
-            .env("NOVATEX_SESSION", "1")
+            .env("NOVATEX_SESSION", if history { "history" } else { "1" })
             .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
             .spawn().map_err(|_| "launch")?;
         let events = BufReader::new(child.stderr.take().ok_or("stderr")?);
@@ -161,13 +171,49 @@ fn native_reason(reason: &str) -> &'static str {
     const REASONS: &[&str] = &[
         "proc-fd", "unexpected-handle", "handle-mode", "nonseekable", "missing-handle",
         "unsafe-boundary", "flush", "memory-limit", "thread-count", "descriptor-changed",
-        "fork", "child-error", "child-memory",
+        "fork", "child-error", "child-memory", "shipout-history",
     ];
     REASONS.iter().copied().find(|s| *s == reason).unwrap_or("native-declined")
 }
 
-fn auxiliary() -> Result<Vec<u8>> {
-    fs::read("main.aux").map_err(|_| "missing-aux")
+fn auxiliary(history: bool) -> Result<(Vec<u8>, Vec<u8>)> {
+    let aux = fs::read("main.aux").map_err(|_| "missing-aux")?;
+    let toc = if history { fs::read("main.toc").map_err(|_| "missing-toc")? } else { Vec::new() };
+    Ok((aux, toc))
+}
+
+// Only the reviewed chapter boundary can retain written output. Truncating
+// an fd to its old offset does not repair overwritten bytes before that point.
+struct Prefix(Vec<(&'static str, Vec<u8>)>);
+
+impl Prefix {
+    fn capture(pages: u64, pdf_offset: u64) -> Result<Self> {
+        let trace = fs::read_to_string("main.fls").map_err(|_| "recorder")?;
+        let inputs: Vec<_> = trace.lines().filter_map(|line| line.strip_prefix("INPUT "))
+            .map(|path| path.strip_prefix("./").unwrap_or(path))
+            .filter(|path| !Path::new(path).is_absolute()).collect();
+        if inputs != ["main.tex", "main.aux", "main.toc"] || pages != 20 || pdf_offset == 0 {
+            return Err("unexpected-history");
+        }
+        let mut files = Vec::new();
+        for name in ["main.pdf", "main.log", "main.fls", "main.aux", "main.toc"] {
+            let bytes = fs::read(name).map_err(|_| "prefix-read")?;
+            if name == "main.pdf" && (bytes.len() as u64 != pdf_offset || !bytes.starts_with(b"%PDF-")) {
+                return Err("pdf-offset");
+            }
+            files.push((name, bytes));
+        }
+        Ok(Self(files))
+    }
+
+    fn validate(&self) -> Result<()> {
+        for (name, prefix) in &self.0 {
+            if !fs::read(name).map_err(|_| "prefix-read")?.starts_with(prefix) {
+                return Err("output-prefix-changed");
+            }
+        }
+        Ok(())
+    }
 }
 
 fn high_water_kib() -> Result<u64> {
@@ -183,40 +229,50 @@ fn high_water_kib() -> Result<u64> {
 
 fn run() -> Result<()> {
     let launcher = PathBuf::from(env::args_os().nth(1).ok_or("launcher")?);
-    let initial = check_project()?;
-    let deps = Dependencies::capture(&launcher)?;
-    let settled = auxiliary()?;
-    let mut worker = Worker::start(&launcher)?;
+    let history = env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--history"));
+    let initial = check_project(history)?;
+    let deps = Dependencies::capture(&launcher, history)?;
+    let settled = auxiliary(history)?;
+    let mut worker = Worker::start(&launcher, history)?;
+    let (pages, pdf_offset) = if history { worker.event("history")? } else { (0, 0) };
     let (rss, fds) = worker.event("ready")?;
-    if check_project()? != initial {
+    if check_project(history)? != initial {
         return Err("input-race");
     }
+    let prefix = if history { Prefix::capture(pages, pdf_offset)? } else { Prefix(Vec::new()) };
     deps.validate()?;
-    let mut current_aux = auxiliary()?;
-    println!("ready {rss} {fds} {} {} {}", deps.files.len(), deps.bytes, high_water_kib()?);
+    let mut current_aux = auxiliary(history)?;
+    let evidence = if history { format!(" {pages} {pdf_offset}") } else { String::new() };
+    println!("ready {rss} {fds} {} {} {}{evidence}", deps.files.len(), deps.bytes, high_water_kib()?);
     io::stdout().flush().map_err(|_| "write")?;
     for command in io::stdin().lock().lines() {
         if command.map_err(|_| "command")? != "run" {
             break;
         }
-        let revision = check_project()?;
+        let revision = check_project(history)?;
         if revision.0 != initial.0 {
             return Err("prefix-changed");
         }
-        if auxiliary()? != current_aux {
+        let observed = auxiliary(history)?;
+        if observed.1 != current_aux.1 {
+            return Err("toc-changed");
+        }
+        if observed.0 != current_aux.0 {
             return Err("aux-changed");
         }
         deps.validate()?;
-        if Path::new("main.pdf").exists() {
+        prefix.validate()?;
+        if !history && Path::new("main.pdf").exists() {
             fs::remove_file("main.pdf").map_err(|_| "stale-pdf")?;
         }
         worker.child.stdin.as_mut().ok_or("stdin")?.write_all(b"R").map_err(|_| "request")?;
         let (rss, faults) = worker.event("done")?;
-        if check_project()? != revision || !Path::new("main.pdf").is_file() {
+        if check_project(history)? != revision || !Path::new("main.pdf").is_file() {
             return Err("stale-output");
         }
+        prefix.validate()?;
         deps.validate()?;
-        current_aux = auxiliary()?;
+        current_aux = auxiliary(history)?;
         if current_aux != settled {
             return Err("rerun-required");
         }
