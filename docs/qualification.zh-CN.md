@@ -2,6 +2,8 @@
 
 下表保留首次验收时的能力边界。Windows 11 ARM64 后续已通过[发行包实测](https://github.com/frangled123/novatex-engine/actions/runs/49187054922/job/151313288847)。该项使用同一份二进制内容，固定源码的原生双构建和同机模拟对照按[独立步骤](ci-platforms.zh-CN.md)另验，结论见对应 PR。
 
+[首次源码实测](https://github.com/frangled123/novatex-engine/actions/runs/49188360974/job/151317424899)中，Clang 23.1.7 分别构建的 ARM64 参照和候选通过 PDF、编辑、错误和回退检查。两者共核实 73 个计时引擎进程。四组同机对照另各核实 20 个原生和模拟进程。该作业中选择 Bash 的单测失败，作业整体记为失败。[后续复测](https://github.com/frangled123/novatex-engine/pull/31)以修正后的提交为准。
+
 对应 [#13](https://github.com/frangled123/novatex-engine/issues/13)，以 [#27 七平台日志](https://github.com/frangled123/novatex-engine/pull/27)为原生基线。表中通过仅限当次测试内容。平台名称、目标文件、实际进程架构、内存口径、跳过和回退都要分别核对。每次变更的逐平台复测与失败重试记录放在相应 PR。所有工作流继续适用[公开仓库免费边界](ci-platforms.zh-CN.md)。
 
 | 环境 | 已证实 | 回退、缺口或测试范围 |

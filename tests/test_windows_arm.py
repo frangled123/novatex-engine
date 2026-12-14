@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -67,6 +68,13 @@ class WindowsArm(unittest.TestCase):
             self.assertEqual(result.returncode == 0, token.startswith(b"done"))
 
     def test_compilers_and_matches(self):
+        # System32/bash.exe may be the WSL installer. Use the same interpreter
+        # as the Windows recipes or a Git for Windows shell, never that stub.
+        if sys.platform == "win32":
+            bash = next((p for p in (twins.MSYS / "usr/bin/bash.exe",
+                                      Path("C:/Program Files/Git/bin/bash.exe")) if p.is_file()), None)
+        else:
+            bash = shutil.which("bash")
         self.assertEqual(twins.commands(1, twins.ARM)[0][-2:],
                          twins.commands(1, twins.CONTROL_X64)[0][-2:])
         for target, host in [(twins.ARM, "aarch64"), (twins.CONTROL_X64, "x86_64"),
@@ -77,10 +85,12 @@ class WindowsArm(unittest.TestCase):
             self.assertIn("export CC=" + target.cc, script)
             self.assertNotIn("tar -x", script)
             self.assertIn("for role in reference;", script)
-            if shutil.which("bash"):
-                subprocess.run(["bash", "-n"], input=script.encode(), check=True, timeout=10)
+            if bash:
+                subprocess.run([bash, "-n"], input=script.encode(), check=True, timeout=10)
         with self.assertRaises(ValueError):
             twins.script(1, twins.ARM, role="../bad")
+        if not bash:
+            self.skipTest("No MSYS2, Git for Windows or POSIX Bash for shell syntax checks")
 
     def test_same_host_control_rejects_substitutes(self):
         def record(arch, mode):
@@ -101,8 +111,10 @@ class WindowsArm(unittest.TestCase):
         with self.assertRaises(RuntimeError), process.verify_passes({image: "arm64"}):
             pass
         sample = {}
-        with process.verify_passes({image: "arm64"}), patch.object(process, "inspect", return_value=123):
-            measurements.WINDOWS_OBSERVER.get()(object(), image, sample)
+        with patch("builtins.print"), patch.object(process, "inspect", return_value=123):
+            # A synthetic handle is not evidence about the machine running this test.
+            with process.verify_passes({image: "arm64"}):
+                measurements.WINDOWS_OBSERVER.get()(object(), image, sample)
         self.assertEqual(sample["process"], 123)
         self.assertIsNone(measurements.WINDOWS_OBSERVER.get())
 
