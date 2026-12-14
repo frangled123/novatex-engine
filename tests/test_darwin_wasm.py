@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+import errno
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,6 +9,25 @@ from tools import browser_host as host, build_wasm as build, check_wasm as check
 
 
 class DarwinHost(unittest.TestCase):
+    def test_transient_profile_cleanup_only_and_no_manual_profile(self):
+        with patch.object(host.tempfile, "TemporaryDirectory") as create, patch.object(host.time, "sleep"):
+            with host.disposable_profile(True) as profile:
+                self.assertIsNone(profile)
+            create.assert_not_called()
+            create.return_value.name = "temporary"
+            cleanup = create.return_value.cleanup
+            transient = OSError(errno.ENOTEMPTY, "writer")
+            cleanup.side_effect = [transient, None]
+            with host.disposable_profile(False):
+                pass
+            self.assertEqual(cleanup.call_count, 2)
+            for error, count in ((PermissionError(errno.EACCES, "denied"), 1), (transient, 6)):
+                cleanup.reset_mock()
+                cleanup.side_effect = error
+                with self.assertRaises(OSError), host.disposable_profile(False):
+                    pass
+                self.assertEqual(cleanup.call_count, count)
+
     def test_archive_tools_are_explicit_on_configure_and_every_recursive_make(self):
         steps = build.host_steps("arm64-apple-darwin26.1.0", 3, True)
         self.assertIn("--build=aarch64-apple-darwin26.1.0", steps[0])

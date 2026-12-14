@@ -2,6 +2,8 @@
 """Serve one private loopback manifest to a disposable profile or manual Safari."""
 
 from collections import Counter
+from contextlib import contextmanager
+import errno
 import http.server
 import json
 import os
@@ -129,14 +131,35 @@ def start(name, binary, url, profile, log):
                             stdout=log, stderr=log)
 
 
-def drive(server, url, folder, name, binary, monitor):
+@contextmanager
+def disposable_profile(manual):
+    if manual:
+        yield None
+        return
+    profile = tempfile.TemporaryDirectory(prefix="nv13-")
+    try:
+        yield Path(profile.name)
+    finally:
+        # Chromium helper processes may finish writing after the main process
+        # has exited. Close the server first. Never silently ignore debris.
+        for attempt in range(6):
+            try:
+                profile.cleanup()
+                break
+            except OSError as error:
+                if error.errno not in (errno.ENOTEMPTY, errno.EBUSY) or attempt == 5:
+                    raise
+                time.sleep(.1 * (attempt + 1))
+
+
+def drive(server, url, folder, name, binary, monitor, profile=None):
     if server.manual:
         print("Open once in a private window in local macOS Safari. Close the tab when done.", url, flush=True)
         if not server.done.wait(600):
             raise RuntimeError("Manual Safari timed out")
         return
-    with tempfile.TemporaryDirectory(prefix="nv13-") as profile, (folder / "browser.log").open("wb") as log:
-        with start(name, binary, url, Path(profile), log) as process:
+    with (folder / "browser.log").open("wb") as log:
+        with start(name, binary, url, profile, log) as process:
             deadline = time.monotonic() + (360 if "XITSMath-Regular.otf" in server.resources else 180)
             try:
                 while not server.done.wait(.2):
@@ -154,7 +177,8 @@ def drive(server, url, folder, name, binary, monitor):
 
 
 def exercise(folder, name, binary, content):
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with disposable_profile(name == "safari") as profile, \
+            http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         server.manual = name == "safari"
         server.prefix = "/" + os.urandom(16).hex() + "/"
         server.address = f"127.0.0.1:{server.server_port}"
@@ -166,7 +190,7 @@ def exercise(folder, name, binary, content):
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
-            drive(server, url, folder, name, binary, monitor)
+            drive(server, url, folder, name, binary, monitor, profile)
         finally:
             server.shutdown()
             thread.join()
