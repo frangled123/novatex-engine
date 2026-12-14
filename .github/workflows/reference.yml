@@ -69,6 +69,7 @@ jobs:
       - name: Check Linux preamble replay and full fallback
         run: |
           rustc --version
+          python3 tools/portable_session.py --output out/single-use
           python3 tools/build_session.py --archive out/texlive-source.tar.gz --jobs 4
           python3 tools/bench_session.py --output out/session-checks
       - name: Exercise trusted CJK math and TikZ projects and reject changed preamble inputs
