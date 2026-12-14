@@ -86,7 +86,9 @@ Run `python3 tools/bench_parallel.py --output out/parallel` after checking the n
 
 ## Public CI and cross-platform policy
 
-See the [platform matrix and reproduction guide](ci-platforms.zh-CN.md) for the reviewed labels, the free-use evidence and per-platform limitations.
+The [Protect main ruleset](https://github.com/frangled123/novatex-engine/rules/29441390) applies only to `main`. Use a PR for every change. Never push directly to `main`, force-push it or delete it. When retargeting a stacked PR to `main`, confirm that the GitHub Actions `pdf` job in `Reference PDF checks` passes for that PR against the new base. A result for the earlier base cannot establish that. The rule requires zero additional approvals. Keep each stage open for review. The portability matrix still runs according to scope and is not a required repository-wide check.
+
+See the [platform matrix and reproduction guide](ci-platforms.zh-CN.md) for the reviewed labels, the free-use evidence, per-platform limitations and separate Windows ARM64 source and package procedures.
 
 Apply this policy to every subsequent milestone, starting with the line breaking work. Keep the full Ubuntu 24.04 checks. Before scheduling any job, require the exact repository `frangled123/novatex-engine`, its numeric ID, public visibility and a false private flag in the event. Use literal, reviewed GitHub-hosted standard labels. Allow only read access to contents and disable credential persistence. Limit concurrency and job duration. Cancel superseded runs. Never enable larger runners, paid capacity, automatic top-ups, persistent Actions caches, artifact uploads, extra credentials or additional cloud resources.
 

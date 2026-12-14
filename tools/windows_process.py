@@ -2,16 +2,18 @@
 """Observe a live LuaHBTeX child on Windows, including its non-system DLLs."""
 
 import ctypes
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import subprocess
 import threading
 
 if __package__:
-    from . import build_twins as native, check_platform
+    from . import build_twins as native, check_platform, measurements
 else:
     import build_twins as native
     import check_platform
+    import measurements
 
 
 def check_identity(expected, host, machine, wow, requested, actual, modules, binary_dir):
@@ -32,7 +34,7 @@ def check_identity(expected, host, machine, wow, requested, actual, modules, bin
                 mode="native" if host == expected else "emulated")
 
 
-def inspect(child, image, arch, binary_dir):
+def inspect(child, image, arch, binary_dir=None):
     from ctypes import wintypes as w
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     handle = w.HANDLE(int(child._handle))
@@ -55,6 +57,13 @@ def inspect(child, image, arch, binary_dir):
         machine = check_platform.PE_ARCH[info[0]]
     else:
         machine = check_platform.PE_ARCH[wow.value or host.value]
+    if binary_dir is None:
+        # Recheck the direct process for every timed TeX pass. DLL enumeration
+        # happens only with the loader fully initialized at the Lua barrier.
+        if (not image.samefile(actual) or machine != arch or check_platform.pe_arch(actual) != arch
+                or (check_platform.PE_ARCH[host.value] == arch and wow.value != 0)):
+            raise RuntimeError("Wrong live TeX process")
+        return dict(pid=child.pid, image=actual.name, machine=machine, wow=wow.value)
     handles = (w.HMODULE * 1024)()
     size = w.DWORD()
     call("K32EnumProcessModulesEx", handles, ctypes.sizeof(handles), ctypes.byref(size), 3)
@@ -69,6 +78,27 @@ def inspect(child, image, arch, binary_dir):
             modules.append(path)
     return check_identity(arch, check_platform.PE_ARCH[host.value], machine, wow.value,
                           image.resolve(), actual, modules, binary_dir.resolve())
+
+
+@contextmanager
+def verify_passes(engines):
+    """Opt-in, scoped verification for direct PE commands only."""
+    counts = {image: 0 for image in engines}
+
+    def verify(child, path, sample):
+        if path not in engines:
+            raise RuntimeError("Unexpected timed child")
+        sample["process"] = inspect(child, path, engines[path])
+        counts[path] += 1
+
+    token = measurements.WINDOWS_OBSERVER.set(verify)
+    try:
+        yield
+        if not all(counts.values()):
+            raise RuntimeError("Missing engine process evidence")
+        print("Live TeX passes", [(p.name, engines[p], n) for p, n in counts.items()], flush=True)
+    finally:
+        measurements.WINDOWS_OBSERVER.reset(token)
 
 
 PROBE = 'io.write("NovaTeX ready\\n")\nio.flush()\nassert(io.read(4) == "done")\n'

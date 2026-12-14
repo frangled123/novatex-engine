@@ -27,7 +27,7 @@
 - 在当前平台运行单元测试、六份基础文档、PDF 语义用例及六对编辑。错误样例要求第 9 行未定义命令、嵌套调用和退出码都匹配。另在带空格的目录模拟无可用管理器，核对完整回退的两页、前向引用、输入顺序和逐页输出。保留最近核验的 PDF，拒绝取消的发布请求。在出错目录修正源文件并重编，与新目录逐项比较后才替换成品。
 - Linux 会话仍单独核验。非 Linux 的会话请求会在创建进程、访问 `/proc` 和服务管道之前返回 `linux-only`。Linux 上没有进程文件系统或管理器时记录不同原因。非 Linux 没有验证写时复制恢复。通用回退只运行原生完整编译。
 - POSIX 对指定子进程用 `wait4` 读峰值 RSS，macOS 从字节换算为 KiB。Windows CPython 在关闭句柄前用 `K32GetProcessMemoryInfo` 读取直接启动进程的峰值工作集。Windows 虚拟环境的 Python 启动器会另起进程，内存控制直接启动基础解释器，以进程编号和 32 MiB 驻留量下限核验测量对象。两种统计口径分别报告。超时终止直接启动的 Windows 进程，未验证任意进程树的回收。基准关闭 shell escape 和套接字。
-- 用 `upstream.json` 固定的归档 SHA-256 和 Git 提交验证源码。Unix 上两次独立构建并生成一个共用格式，macOS 选用 Clang。Windows x64 在已有 MSYS2 时用 UCRT64 工具链分别构建两个 PE，不复用其他平台的输出。Windows 直接传递程序名和格式参数，跳过只能在 POSIX 上执行的包装器单测。Windows ARM64 的原生上游构建保留为未支持，分开记录可运行的控制组。
+- 用 `upstream.json` 固定的归档 SHA-256 和 Git 提交验证源码。Unix 上两次独立构建并生成一个共用格式，macOS 选用 Clang。Windows x64 在已有 MSYS2 时用 UCRT64 工具链分别构建两个 PE，不复用其他平台的输出。Windows 直接传递程序名和格式参数，跳过只能在 POSIX 上执行的包装器单测。Windows ARM64 另行验证源码构建，单列可运行的控制组。
 
 ## Windows 11 ARM64 原生验收
 
@@ -36,6 +36,21 @@
 在一次性 Windows 11 ARM64 作业按 `tools/setup_portable.py` 准备共享只读 TeX 树和独立的 x64 对照后，执行 `python -u tools/windows_package.py`。脚本使用运行器 MSYS2，缺失时下载带日期的官方 x64 基础工具并验证 SHA-256。仅用 pacman 从 CLANGARM64 仓库安装[发行包](https://packages.msys2.org/packages/mingw-w64-clang-aarch64-texlive-bin)。核实 [MSYS2 ARM64 说明](https://www.msys2.org/docs/arm64/)及[构建配方](https://github.com/msys2/MINGW-packages/blob/master/mingw-w64-texlive-bin/PKGBUILD)。Bash、Python 和 Poppler 可以单独模拟，日志记录实际类型。
 
 使用绝对路径调用 `luahbtex.exe` 和 `lualatex.exe`。进程必须在自己的 Lua 解释器中应答，检查句柄对应的路径、`IsWow64Process2`、`ProcessMachineTypeInfo`、PE 机器码 `0xAA64` 和非系统 DLL 的来源与架构。单独生成格式和缓存，验证实际的字体、类文件及 Lua 模块。按 120 DPI 比较基础、引用、中文、XITS 和 TikZ，保留完整报告在 `out/arm-package/`，仅向日志打印脱敏摘要。发行包试验通过只说明该包可在此环境运行。
+
+### 固定源码与同机测量
+
+在同一台一次性 Windows 运行器上，完成便携发行版装配后执行：
+
+```powershell
+python tools/platform_ci.py --fetch-source
+python -u tools/windows_twins.py
+```
+
+`windows-2025` 保留 UCRT64 的 GCC 和 G++。`windows-11-arm` 使用 CLANGARM64，另选 CLANG64 的 x64 Clang 作同机模拟对照。三棵对象树只共享已核实的输入，分别配置、编译、链接和运行 zziplib 尺寸与读写检查。使用相同 `-O0` 和 GNU C17、C++17 模式。记录工具包版本、目标三元组、编译器及生成程序的 SHA-256。工具脚本可模拟执行，未经核实的程序不能作参照。
+
+在每种架构下用本次编译的程序生成独立格式及私有缓存。同架构两份程序共用这一格式。引擎只允许相应工具链目录与系统目录，调用绝对路径，禁止自动创建格式。每轮计时直接读取子进程的映像、机器类型和 PE。先核实两程序的解析、嵌入字体、完整文档、语义、六对编辑，再用候选进行 Linux 专用会话回退、错误位置和重试。失败应检查相应对象树下的 `build.log`。任何失败都要单列，模拟路径不能填补原生失败。
+
+同机对照仅使用两个架构的源码参照，四组中各先行两次。每组为每种架构建立新字体缓存，第一次完整编译三页原稿，接着在保留目录和全新目录分别完整编译同一末段修订。两种目录的先后次序在后两组交换。首次编译计入首次字体准备，未清空操作系统文件缓存，格式生成另列。每次检查实际格式路径、缓存来源、修订、轮数、输入和 PDF。除各自格式散列外，输入清单与读入顺序也须相同。`out/win/same-host.json` 和日志列出逐次轮数、完整与首轮毫秒、直接进程峰值工作集 KiB，以及中位数、最小值、最大值和绝对中位差。不同指令集、运行库和模拟开销不可分离，样本量也不足以推断稳定加速。
 
 ## 复测
 

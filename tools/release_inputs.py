@@ -37,8 +37,9 @@ def read_sums(path):
 def recipe_inputs(root):
     sums = read_sums(root / "release/inputs.sha256")
     expected = {"LICENSE", "upstream.json", "requirements-pdf.txt", "tools/setup-linux.sh",
-                "tools/setup_portable.py", "tools/windows_twins.py"}
-    for pattern in ("engine/**/*", "patches/**/*", "tools/build_*.py", "tools/browser/*.js"):
+                "tools/setup_portable.py"}
+    for pattern in ("engine/**/*", "patches/**/*", "tools/build_*.py", "tools/windows_*.py",
+                    "tools/browser/*.js"):
         expected.update(p.relative_to(root).as_posix() for p in root.glob(pattern) if not p.is_dir())
     require(set(sums) == expected, f"Review changed input set {sorted(set(sums) ^ expected)}")
     for name, digest in sums.items():
