@@ -43,13 +43,18 @@ def check_sample(name, row, enabled, case=None):
         if not enabled:
             continue
         marker, *values = records[0].split()
-        expected = {"format": 3, "tokens": 4, "nodes": 7, "dispatch": 5}[name]
+        expected = {"format": 3, "tokens": 4, "nodes": 7, "dispatch": 5, "readahead": 5}[name]
         if (marker != "NOVATEX_" + name.upper() + "_V1" or len(values) != expected
                 or not all(v.isascii() and v.isdigit() for v in values)):
             raise RuntimeError("Invalid experiment marker")
         counts = [int(v) for v in values]
         if name == "format" and not all(counts):
             raise RuntimeError("Did not exercise both widths and the original fallback")
+        if name == "readahead":
+            requests, fills, direct, copied, bypassed = counts
+            if (not all(counts) or fills + direct >= requests
+                    or copied > fills * 32768 or bypassed < direct * 32768):
+                raise RuntimeError("Invalid format read or byte counts")
         if name == "tokens" and not all(counts[:3]):
             raise RuntimeError("Missing token span reuse, recording or linked traversal")
         if name == "dispatch" and not (counts[0] and counts[1] and counts[3]):

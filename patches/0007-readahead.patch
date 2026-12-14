@@ -1,0 +1,26 @@
+--- a/texk/web2c/luatexdir/tex/texfileio.c
++++ b/texk/web2c/luatexdir/tex/texfileio.c
+@@ -1095,4 +1095,5 @@
+
+ static gzFile gz_fmtfile = NULL;
++#include "novatex-readahead.inc"
+
+ /*tex
+@@ -1237,5 +1238,5 @@
+     if (nitems == 0)
+         return;
+-    if (gzread(gz_fmtfile, (void *) p, (unsigned) (item_size * nitems)) <= 0) {
++    if (nv_read_items(gz_fmtfile, p, (unsigned) (item_size * nitems)) <= 0) {
+         fprintf(stderr, "Could not undump %d %d-byte item(s): %s.\n", nitems, item_size, gzerror(gz_fmtfile, &err));
+         uexit(1);
+@@ -1276,4 +1277,5 @@
+     if (res) {
+         gz_fmtfile = gzdopen(fileno(*f), "rb" COMPRESSION);
++        nv_read_start();
+     }
+     return res;
+@@ -1301,3 +1303,4 @@
+     (void) f;
+     gzclose(gz_fmtfile);
++    nv_read_end();
+ }

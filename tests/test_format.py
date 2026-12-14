@@ -10,6 +10,19 @@ from tools import bench_experiment as exp, check_startup as startup
 
 
 class StartupTests(unittest.TestCase):
+    def test_readahead_requires_real_batching_and_bounded_copies(self):
+        def check(fields, enabled=True):
+            proc = dict(tool="engine", experiments=["NOVATEX_READAHEAD_V1 " + fields])
+            exp.check_sample("readahead", dict(passes=1, processes=[proc]), enabled)
+
+        check("100 2 1 43000 65536")
+        with self.assertRaisesRegex(RuntimeError, "unsolicited"):
+            check("100 2 1 43000 65536", False)
+        for values in ("2 2 1 64 65536", "100 1 1 32769 65536", "100 2 2 64 65535",
+                       "100 0 2 64 65536", "100 1 1 64 65536 extra"):
+            with self.subTest(values=values), self.assertRaises(RuntimeError):
+                check(values)
+
     def test_opt_in_counts_for_every_pass(self):
         record = "NOVATEX_FORMAT_V1 2 3 4"
         row = {"passes": 1, "processes": [{"tool": "engine", "experiments": [record]}]}
