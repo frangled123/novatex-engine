@@ -4,13 +4,17 @@
 
 const files = new Map();
 let latexFormat;
+let program;
+let sequence = 0;
+const used = new WeakSet();
 
 async function digest(bytes) {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function prepare(manifest) {
+async function prepare(manifest, reuseModule) {
+  if (files.size) throw new Error("A Worker belongs to one project");
   const start = performance.now();
   const cache = await caches.open("novatex-" + new URL(".", location.href).pathname);
   let hits = 0, downloaded = 0, repaired = 0;
@@ -37,7 +41,13 @@ async function prepare(manifest) {
   } finally {
     URL.revokeObjectURL(url);
   }
-  return {hits, downloaded, repaired, prepare_ms: performance.now() - start};
+  // Only immutable code lives across runs. No Module or private source is
+  // posted to another Worker, saved in Cache Storage or written to the host.
+  const before = performance.now();
+  if (reuseModule) program = await WebAssembly.compile(files.get("engine.wasm"));
+  return {hits, downloaded, repaired, prepare_ms: performance.now() - start,
+          module_ms: program ? performance.now() - before : null,
+          compilations: program ? 1 : 0};
 }
 
 async function run(request) {
@@ -62,10 +72,19 @@ async function run(request) {
       postMessage({running: true});
     }
   }
+  let instantiated = 0;
+  const moduleOptions = program ? {
+    instantiateWasm(imports, receive) {
+      const instance = new WebAssembly.Instance(program, imports);
+      instantiated++;
+      receive(instance, program);
+      return instance.exports;
+    }
+  } : {wasmBinary: files.get("engine.wasm")};
   const engine = await createNovaTeX({
     thisProgram: "/bin/luahbtex",
     noInitialRun: true,
-    wasmBinary: files.get("engine.wasm"),
+    ...moduleOptions,
     wasmMemory: memory,
     preRun: [module => {
       // Constructors can read environ before the first call to main.
@@ -78,6 +97,11 @@ async function run(request) {
   const initialized = performance.now();
   if (engine.HEAPU8.buffer !== memory.buffer) throw new Error("Engine ignored the memory budget");
   const fs = engine.FS;
+  if (instantiated !== Number(!!program)) throw new Error("Missed module instantiation");
+  for (const state of [memory, memory.buffer, engine, fs]) {
+    if (used.has(state)) throw new Error("Mutable state reused");
+    used.add(state);
+  }
   // Kpathsea resolves argv[0] with lstat before reading texmf.cnf.
   fs.mkdirTree("/bin");
   // Emscripten 3.1.6 checks write access on a newly created node.
@@ -119,6 +143,7 @@ async function run(request) {
   }
   return {
     kind: request.kind, code, log, names, memory_bytes: memory.buffer.byteLength,
+    instance: ++sequence, from_module: instantiated === 1,
     growth_refused: refused, copy_bytes, copy_ms,
     fallback: (copy_bytes || request.article) ? null : "copy-budget",
     format_bytes: latexFormat?.byteLength, format_sha256: latexFormat && await digest(latexFormat),
@@ -129,7 +154,7 @@ async function run(request) {
 
 self.onmessage = async ({data}) => {
   try {
-    postMessage(data.manifest ? await prepare(data.manifest) : await run(data));
+    postMessage(data.manifest ? await prepare(data.manifest, data.reuseModule) : await run(data));
   } catch (error) {
     postMessage({error: String(error), stack: String(error.stack).slice(0, 800)});
   }

@@ -138,7 +138,7 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends emscripten
           python3 tools/build_wasm.py --archive out/texlive-source.tar.gz --jobs 4 --compact
-          python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --compact --output out/browser
+          python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --compact --floor --reuse-module --repeat --output out/browser
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
