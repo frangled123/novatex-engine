@@ -106,6 +106,8 @@ Report each platform separately in the PR, with the exact commit, commands, depe
 
 The [platform qualification report](qualification.zh-CN.md) distinguishes native hosts, emulated tools and actual headless browser tests.
 
+For opt-in trials, see [cold font discovery](font-index.zh-CN.md), [trusted chapter replay](session.zh-CN.md) and [native and browser memory measurements](memory.zh-CN.md). Report cold, general-cache and edit costs separately. Keep the Linux process-tree RSS samples, per-process peaks, WASM memory bounds and explicit copy counts separate. Failed low-memory trials require a verified full rebuild before reporting recovery.
+
 ## Release review
 
 For the [long-form projects](../benchmarks/large/README.md), run `python3 tools/check_large.py --twins out/twins --output out/large`. Keep the original inputs immutable. Record the measured page and write counts, changed references and the exact failing file and line in each PR. Test-only faults are inserted into separate working copies.

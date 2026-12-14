@@ -11,6 +11,28 @@ import tempfile
 import threading
 import time
 
+if __package__:
+    from . import live_rss
+else:
+    import live_rss
+
+
+class WorkerOOM(RuntimeError):
+    """Only the explicit Emscripten out-of-memory diagnostic permits a larger retry."""
+
+    def __init__(self, message, measurements):
+        super().__init__(message)
+        self.measurements = measurements
+
+
+def check_error(name, data):
+    if not data.get("error"):
+        return
+    if "Aborted(OOM)" in data["error"] and "abortOnCannotGrowMemory" in data.get("stack", "") + data["error"]:
+        raise WorkerOOM("Fixed survey limit exhausted", data.get("process_rss"))
+    raise RuntimeError(f"{name} worker failure {data['error']} {data.get('stack', '')}")
+
+
 SCRIPTS = Path(__file__).with_name("browser")
 
 
@@ -94,9 +116,11 @@ def exercise(folder, name, binary, content):
         thread.start()
         try:
             with start(name, binary, url, Path(profile), log) as process:
+                monitor = live_rss.Monitor()
                 deadline = time.monotonic() + (360 if "XITSMath-Regular.otf" in content else 180)
                 try:
                     while not server.done.wait(.2):
+                        monitor.sample(process)
                         if process.poll() is not None or time.monotonic() >= deadline:
                             raise RuntimeError(f"{name} stopped or timed out, requests {server.counts}")
                 finally:
@@ -111,7 +135,7 @@ def exercise(folder, name, binary, content):
             server.shutdown()
             thread.join()
     data = json.loads(server.result)
-    if data.get("error"):
-        raise RuntimeError(f"{name} worker failure {data['error']} {data.get('stack', '')}")
+    data["process_rss"] = monitor.report()
+    check_error(name, data)
     data["requests"] = dict(server.counts)
     return data

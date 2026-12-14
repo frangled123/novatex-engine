@@ -50,9 +50,11 @@ def recipe(host, jobs):
     ]
 
 
-def survey_link(article):
+def survey_link(article, mib=512):
     # Same objects. Keep the smaller INITEX and article limits unchanged.
-    return [part.replace("201326592", "536870912") for part in article]
+    if mib not in (320, 512):
+        raise ValueError("Unexpected survey memory")
+    return [part.replace("201326592", str(mib * 1024 * 1024)) for part in article]
 
 
 def link_modules(root, steps, env):
@@ -60,7 +62,7 @@ def link_modules(root, steps, env):
     work = root / "engine"
     directory = work / "texk/web2c"
     assets = {}
-    names = ("engine", "format", "survey") if len(steps) == 3 else ("engine", "format")
+    names = ("engine", "format", "survey", "compact")[:len(steps)]
     for prefix, args in zip(names, steps, strict=True):
         native.run_logged(args, work, env, root / "build.log")
         for suffix, source in ((".js", "luahbtex"), (".wasm", "luahbtex.wasm")):
@@ -92,7 +94,7 @@ def static_configure(source):
     return edits
 
 
-def build(archive, output, jobs):
+def build(archive, output, jobs, *, compact=False):
     if sys.platform != "linux" or not 1 <= jobs <= 8:
         raise ValueError("Use a Linux cross host and 1 to 8 jobs")
     pin = json.loads(native.PIN.read_text())
@@ -118,10 +120,13 @@ def build(archive, output, jobs):
     host = subprocess.check_output(["gcc", "-dumpmachine"], text=True).strip()
     steps = recipe(host, jobs)
     steps.append(survey_link(steps[-1]))
+    if compact:
+        steps.append(survey_link(steps[-2], 320))
+    links = 4 if compact else 3
     header = {"upstream": pin, "configure_changes": edits, "compiler": version.splitlines()[:3],
               "recipe": steps, "builder_sha256": native.sha(Path(__file__))}
     print("Cross compiler", header["compiler"], flush=True)
-    for args in steps[:-3]:
+    for args in steps[:-links]:
         native.run_logged(args, work, env, root / "build.log")
     directory = work / "texk/web2c"
     config = (directory / "w2c/c-auto.h").read_text()
@@ -131,7 +136,8 @@ def build(archive, output, jobs):
         raise RuntimeError("Kpathsea link probe failed")
     if not all("#define SIZEOF_" + key + " 4" in config for key in ("VOID_P", "INT", "LONG")):
         raise RuntimeError("Unexpected wasm32 C data model")
-    header["assets"] = link_modules(root, steps[-3:], env)
+    header["compact"] = compact
+    header["assets"] = link_modules(root, steps[-links:], env)
     (root / "wasm.json").write_text(json.dumps(header, indent=2) + "\n")
     print("Static Workers", header["assets"], flush=True)
 
@@ -141,9 +147,10 @@ def main():
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=native.ROOT / "out/wasm")
     parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--compact", action="store_true", help="Also link a separate 320 MiB survey Worker")
     args = parser.parse_args()
     try:
-        build(args.archive, args.output, args.jobs)
+        build(args.archive, args.output, args.jobs, compact=args.compact)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         sys.exit(f"Cross build failed. {exc}")
 

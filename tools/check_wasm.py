@@ -198,7 +198,8 @@ def check_memory(row):
                 math.isfinite(row["copy_ms"]) and row["copy_ms"] >= 0, "Incomplete memory-copy evidence")
 
 
-def verify_browser(folder, data, reference, assets, *, article=False, survey=False):
+def verify_browser(folder, data, reference, assets, *, article=False, survey=False, mib=512):
+    require(not survey or (article and mib in (192, 320, 512)), "Invalid survey limit")
     check_loads(data, assets, article, survey)
     expected = ["format", "first", "edit"] if article else list(CASES)
     if survey:
@@ -214,7 +215,7 @@ def verify_browser(folder, data, reference, assets, *, article=False, survey=Fal
                     "A cancelled worker completed")
             continue
         if article:
-            require(row["memory_bytes"] == LIMIT * (8 if survey else 3) and row["growth_refused"]
+            require(row["memory_bytes"] == (mib if survey else 192) * 1024**2 and row["growth_refused"]
                     and row["copy_bytes"] == 0,
                     "Unexpected article memory budget")
         if key == "format":
@@ -256,20 +257,24 @@ def validate_build(root):
     require(build["upstream"] == json.loads(native.PIN.read_text()), "Wrong WASM upstream")
     require(build["builder_sha256"] == native.sha(Path(__file__).with_name("build_wasm.py")),
             "Rebuild the Worker with this recipe")
-    assets = {name: (root / name).read_bytes() for name in
-              ("engine.js", "engine.wasm", "format.js", "format.wasm", "survey.js", "survey.wasm")}
+    names = ["engine.js", "engine.wasm", "format.js", "format.wasm", "survey.js", "survey.wasm"]
+    if build.get("compact"):
+        names.extend(("compact.js", "compact.wasm"))
+    assets = {name: (root / name).read_bytes() for name in names}
     require(build["assets"] == {name: bench.sha(data) for name, data in assets.items()},
             "Changed Worker bundle")
     return build, assets
 
 
 def exercise(root, report, args, case, programs, reference, files, changes):
-    article = case in ("article", "survey")
-    survey = case == "survey"
-    prefix = {"initex": "engine", "article": "format", "survey": "survey"}[case]
+    survey = case in ("survey", "compact", "floor")
+    article = case == "article" or survey
+    prefix = {"initex": "engine", "article": "format", "survey": "survey",
+              "compact": "compact", "floor": "format"}[case]
+    mib = {"compact": 320, "floor": 192}.get(case, 512)
     bundle = {**files, **{"engine." + ext: programs[prefix + "." + ext] for ext in ("js", "wasm")}}
     config = dict(manifest={k: bench.sha(v) for k, v in bundle.items()},
-                  args=ARTICLE_ARGS if article else ARGS, variants=changes, survey=survey)
+                  args=ARTICLE_ARGS if article else ARGS, variants=changes, survey=survey, surveyMiB=mib)
     if article:
         config["formatArgs"] = ["--utc", *native.FORMAT_ARGS]
     server = browser_host.resources(bundle, config)
@@ -290,14 +295,31 @@ def exercise(root, report, args, case, programs, reference, files, changes):
         folder = root / name
         folder.mkdir()
         row = record["browsers"][name] = dict(version=version, status="failed")
-        data = row["result"] = browser_host.exercise(folder, name, binary, server)
-        verify_browser(folder, data, reference, bundle, article=article, survey=survey)
+        try:
+            data = row["result"] = browser_host.exercise(folder, name, binary, server)
+        except browser_host.WorkerOOM as error:
+            if case not in ("floor", "compact"):
+                raise
+            row.update(status="oom", limit_mib=mib, retry="survey", process_rss=error.measurements)
+            print("Survey retry", name, mib, "OOM, requires a new 512 MiB Worker", flush=True)
+            continue
+        verify_browser(folder, data, reference, bundle, article=article, survey=survey, mib=mib)
         row.update(status="passed")
+        print("Browser sampled summed RSS KiB", case, name, data["process_rss"]["sampled_max_rss_sum_kib"],
+              flush=True)
         print("Browser assets", case, name, json.dumps(data["loads"]), flush=True)
         for sample in data["rows"]:
             print("Browser trial", case, name, sample["kind"],
                   json.dumps({key: value for key, value in sample.items()
                               if key not in ("names", "result", "revision")}), flush=True)
+
+
+def verify_recovery(report):
+    for case in ("floor", "compact"):
+        for name, row in report.get(case, {}).get("browsers", {}).items():
+            if row["status"] == "oom":
+                require(report["survey"]["browsers"][name]["status"] == "passed", "Missing OOM recovery")
+                row["recovered"] = True
 
 
 def run(args):
@@ -311,7 +333,8 @@ def run(args):
     changes = variants(files)
     report = bench.report_header({"reference": engine}, 120, "browser-wasm32")
     report.update(build=build, baseline=baseline, checked=False)
-    for p in (Path(__file__), Path(browser_host.__file__), browser_host.SCRIPTS / "client.js",
+    for p in (Path(__file__), Path(browser_host.__file__), Path(browser_host.live_rss.__file__),
+              browser_host.SCRIPTS / "client.js",
               browser_host.SCRIPTS / "worker.js"):
         report["runner_sha256"][p.name] = native.sha(p)
     try:
@@ -323,7 +346,15 @@ def run(args):
         exercise(article, report, args, "article", programs, refs, assets, changes)
         survey = root / "survey"
         refs, assets = article_case(survey, twins, launchers["reference"], files, changes, survey=True)
+        for case in ("floor", "compact"):
+            if getattr(args, case, False):
+                require(case != "compact" or build.get("compact"), "Rebuild with --compact first")
+                (root / case).mkdir()
+                exercise(root / case, report, args, case, programs, refs, assets, changes)
+        # Always repeat from a fresh profile at the established bound. Only
+        # this fully validated run can complete a failed lower-budget trial.
         exercise(survey, report, args, "survey", programs, refs, assets, changes)
+        verify_recovery(report)
         check_twins.verify_install(twins)
         report["checked"] = True
     finally:
@@ -337,6 +368,8 @@ def main():
     parser.add_argument("--twins", type=Path, default=native.ROOT / "out/twins")
     parser.add_argument("--chromium", help="Chromium or Chrome executable")
     parser.add_argument("--firefox", help="Firefox executable")
+    parser.add_argument("--compact", action="store_true", help="Also check the 320 MiB survey")
+    parser.add_argument("--floor", action="store_true", help="Try the survey at 192 MiB before the 512 MiB control")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not args.chromium and not args.firefox:
