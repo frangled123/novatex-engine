@@ -39,6 +39,9 @@ def check_error(name, data):
 
 
 SCRIPTS = Path(__file__).with_name("browser")
+CACHE_HINT = ("Private browsing or browser policy may isolate Cache Storage between Workers. "
+              "If this fails in Safari, retry in a separate regular window with a new --output directory. "
+              "Keep privacy settings unchanged.")
 
 
 def safari_version():
@@ -154,7 +157,10 @@ def disposable_profile(manual):
 
 def drive(server, url, folder, name, binary, monitor, profile=None):
     if server.manual:
-        print("Open once in a private window in local macOS Safari. Close the tab when done.", url, flush=True)
+        print("Open this local URL once in a separate regular Safari window. "
+              "A temporary regular profile is also suitable. Close the tab after the report is sent.",
+              url, sep="\n", flush=True)
+        print("This check requires cross-Worker cache sharing.", CACHE_HINT, flush=True)
         if not server.done.wait(600):
             raise RuntimeError("Manual Safari timed out")
         return

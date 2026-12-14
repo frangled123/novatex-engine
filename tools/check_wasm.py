@@ -188,6 +188,7 @@ def article_case(folder, twins, launcher, files, changes, *, survey=False, mac_r
 
 def check_loads(data, assets, article=False, survey=False):
     rows = data["loads"]
+    requests = data["requests"]
     count = len(assets)
     damaged = "XITSMath-Regular.otf" if survey else "station.tex"
     expected = [(0, sum(map(len, assets.values())), 0)]
@@ -196,11 +197,19 @@ def check_loads(data, assets, article=False, survey=False):
     if survey or not article:
         expected.append((count - 1, len(assets[damaged]), 1))
     observed = [(r["hits"], r["downloaded"], r["repaired"]) for r in rows]
-    require(observed == expected, "Unexpected network, cache or corruption recovery")
+    # Diagnose the observed transfers only. Never try to identify a browsing mode.
+    workers = len(expected)
+    if (workers > 1 and observed == [expected[0]] * workers and requests.get("worker.js") == workers
+            and all(requests.get(name) == workers for name in assets)):
+        raise RuntimeError(f"No cross-Worker cache reuse. All {workers} Workers downloaded "
+                           f"{expected[0][1]} bytes each with zero hits and zero repairs. "
+                           f"The server received {workers} requests per asset. {browser_host.CACHE_HINT}")
+    require(observed == expected, "Unexpected network, cache or corruption recovery. "
+            f"Expected (hits, downloaded, repaired) {expected}, observed {observed}")
     for name in assets:
-        require(data["requests"].get(name) == (2 if (survey or not article) and name == damaged else 1),
-                "Browser and server transfer counts disagree")
-    require(data["requests"].get("worker.js") == len(expected), "Wrong worker count")
+        require(requests.get(name) == (2 if (survey or not article) and name == damaged else 1),
+                f"Browser and server transfer counts disagree for {name}")
+    require(requests.get("worker.js") == workers, "Wrong worker count")
 
 
 def check_memory(row):
@@ -322,7 +331,11 @@ def exercise(root, report, args, case, programs, reference, files, changes):
             row.update(status="oom", limit_mib=mib, retry="survey", process_rss=error.measurements)
             print("Survey retry", name, mib, "OOM, requires a new 512 MiB Worker", flush=True)
             continue
-        verify_browser(folder, data, reference, bundle, article=article, survey=survey, mib=mib)
+        try:
+            verify_browser(folder, data, reference, bundle, article=article, survey=survey, mib=mib)
+        except RuntimeError as error:
+            row["error"] = str(error)
+            raise
         row.update(status="passed")
         print("Browser sampled summed RSS KiB", case, name, data["process_rss"]["sampled_max_rss_sum_kib"],
               flush=True)
@@ -389,7 +402,8 @@ def main():
     parser.add_argument("--twins", type=Path, default=native.ROOT / "out/twins")
     parser.add_argument("--chromium", help="Chromium or Chrome executable")
     parser.add_argument("--firefox", help="Firefox executable")
-    parser.add_argument("--safari", action="store_true", help="Open each printed loopback URL manually in Safari")
+    parser.add_argument("--safari", action="store_true",
+                        help="Open each printed loopback URL manually in a separate regular Safari window")
     parser.add_argument("--compact", action="store_true", help="Also check the 320 MiB survey")
     parser.add_argument("--floor", action="store_true", help="Try the survey at 192 MiB before the 512 MiB control")
     parser.add_argument("--output", type=Path, required=True)

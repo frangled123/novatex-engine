@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 import errno
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +11,17 @@ from tools import browser_host as host, build_wasm as build, check_wasm as check
 
 
 class DarwinHost(unittest.TestCase):
+    def test_manual_prompt_recommends_a_separate_regular_window(self):
+        server = Mock(manual=True)
+        url = "http://127.0.0.1:1234/random/"
+        with redirect_stdout(StringIO()) as printed:
+            host.drive(server, url, None, "safari", None, None)
+        text = printed.getvalue()
+        self.assertIn("separate regular Safari window", text)
+        self.assertNotIn("in a private window", text.lower())
+        self.assertEqual(text.count(url), 1)
+        server.done.wait.assert_called_once_with(600)
+
     def test_transient_profile_cleanup_only_and_no_manual_profile(self):
         with patch.object(host.tempfile, "TemporaryDirectory") as create, patch.object(host.time, "sleep"):
             with host.disposable_profile(True) as profile:
@@ -101,6 +114,61 @@ class DarwinHost(unittest.TestCase):
             handler.send_error.assert_called_with(400)
             handler.send_error.reset_mock()
         handler.rfile.read.assert_not_called()
+
+
+class WorkerCache(unittest.TestCase):
+    def setUp(self):
+        self.assets = {"engine.wasm": b"wasm", "engine.js": b"js", "station.tex": b"input"}
+        self.cold = dict(hits=0, downloaded=11, repaired=0)
+        self.warm = dict(hits=3, downloaded=0, repaired=0)
+        self.repair = dict(hits=2, downloaded=5, repaired=1)
+        self.requests = {"engine.wasm": 1, "engine.js": 1, "station.tex": 2, "worker.js": 3}
+
+    def test_three_full_downloads_fail_and_preserve_the_failed_report(self):
+        # The worker counters and the independent loopback log must agree.
+        result = dict(loads=[self.cold] * 3, requests=dict.fromkeys(self.requests, 3))
+        report = dict(checked=False)
+        with tempfile.TemporaryDirectory() as temp, patch.object(host, "safari_version", return_value="Safari"), \
+                patch.object(host, "exercise", return_value=result), redirect_stdout(StringIO()), \
+                self.assertRaisesRegex(RuntimeError, "No cross-Worker cache reuse"):
+            check.exercise(Path(temp), report, Mock(safari=True, chromium=None, firefox=None), "initex",
+                           self.assets, {}, {"station.tex": b"input"}, {})
+        row = report["initex"]["browsers"]["safari"]
+        self.assertFalse(report["checked"])
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["result"], result)
+        for part in ("3 Workers", "11 bytes", "3 requests per asset", "browser policy",
+                     "regular window", "new --output directory", "privacy settings unchanged"):
+            self.assertIn(part, row["error"])
+
+    def test_repeated_download_diagnosis_needs_server_confirmation(self):
+        for key in self.requests:
+            requests = dict.fromkeys(self.requests, 3)
+            requests[key] = 2
+            with self.subTest(key=key), self.assertRaisesRegex(RuntimeError, "Unexpected network"):
+                check.check_loads(dict(loads=[self.cold] * 3, requests=requests), self.assets)
+
+    def test_real_corruption_or_unexpected_repair_is_not_a_cache_isolation_hint(self):
+        with self.assertRaisesRegex(RuntimeError, "Resource changed station.tex") as failure:
+            host.check_error("safari", {"error": "Resource changed station.tex"})
+        self.assertNotIn("Private browsing", str(failure.exception))
+        bad = dict(hits=0, downloaded=11, repaired=3)
+        with self.assertRaisesRegex(RuntimeError, "corruption recovery"):
+            check.check_loads(dict(loads=[self.cold, bad, bad], requests=dict.fromkeys(self.requests, 3)),
+                              self.assets)
+        wrong = {**self.requests, "engine.js": 2, "station.tex": 1}
+        with self.assertRaisesRegex(RuntimeError, "counts disagree"):
+            check.check_loads(dict(loads=[self.cold, self.warm, self.repair], requests=wrong), self.assets)
+
+    def test_valid_cross_worker_cache_and_single_worker_cold_load(self):
+        check.check_loads(dict(loads=[self.cold, self.warm, self.repair], requests=self.requests), self.assets)
+        check.check_loads(dict(loads=[self.cold], requests=dict.fromkeys(self.requests, 1)),
+                          self.assets, article=True)
+        mixed = {**self.assets, "XITSMath-Regular.otf": b"font"}
+        cold = dict(self.cold, downloaded=15)
+        transfers = dict.fromkeys([*mixed, "worker.js"], 2)
+        with self.assertRaisesRegex(RuntimeError, "2 Workers"):
+            check.check_loads(dict(loads=[cold, cold], requests=transfers), mixed, article=True, survey=True)
 
 
 class ResourcePolicy(unittest.TestCase):
