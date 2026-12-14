@@ -31,7 +31,7 @@ Choose a different output path on the next run. A successful check reports six c
 | Disposable Ubuntu 24.04 | Inspect `tools/setup-linux.sh` and run `sudo sh tools/setup-linux.sh` once. It installs system packages and obtains checksum-pinned XITS fonts and their OFL notice if needed. |
 | Dev Containers | The [container configuration](../.devcontainer/devcontainer.json) provisions Ubuntu and creates `.venv`. Activate it before testing. |
 | Codex Cloud | With preinstalled TeX, source the environment's activation script first. In the NovaTeX cloud layout run `. ../.novatex/activate.sh` from the checkout. Check `kpsewhich XITSMath-Regular.otf` and `pdfinfo -v`. The virtual environment needs no root access. With the pinned readers already available you can use that Python directly. |
-| Windows | Use Python 3.10+, TeX Live and Poppler on PATH. Replace `python3` with `py -3` as needed. Windows qualification remains open. |
+| Windows | Use Python 3.10+, TeX Live and Poppler on PATH. Replace `python3` with `py -3` as needed. The [platform report](qualification.zh-CN.md) covers native x64 and the x64 tools under ARM64 emulation. |
 
 Font provisioning uses the [upstream XITS revision](https://github.com/aliftype/xits/tree/e2c551983514dfb5e95cf5e6e5754ba9bae4a367). System package installation needs access to the configured Ubuntu repositories, and the font download uses raw.githubusercontent.com. Run only reviewed setup scripts with elevated privileges in a fresh workspace. The fixture run itself needs no network. No background provisioning or paid service is required to use a local installation.
 
@@ -99,3 +99,7 @@ Report each platform separately in the PR, with the exact commit, commands, depe
 ## Platform qualification
 
 The [platform qualification report](qualification.zh-CN.md) distinguishes native hosts, emulated tools and actual headless browser tests.
+
+## Release review
+
+Use a clean Linux checkout and the verified native build. Run `python3 tools/check_release.py --archive out/texlive-source.tar.gz --output out/review`. The [release checklist](release.zh-CN.md) includes the exact prerequisites, paired measurements, known differences, migration and rollback. Keep the [notice review](third-party.zh-CN.md) current. Review any change to the inputs or checksums in a separate PR. Recheck the final revision and all platform logs before making a release decision. Passing this command never tags, publishes or approves a release.

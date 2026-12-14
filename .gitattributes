@@ -11,3 +11,7 @@
 *.rs text eol=lf
 *.js text eol=lf
 *.cnf text eol=lf
+*.sha256 text eol=lf
+LICENSE text eol=lf
+upstream.json text eol=lf
+requirements-pdf.txt text eol=lf

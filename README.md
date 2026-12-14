@@ -10,6 +10,8 @@ NovaTeX aims to let authors keep their existing LuaLaTeX projects, fonts, packag
 
 An optional [phase profiler](docs/profiling.md) builds a third executable to measure per-pass engine costs. Timing is disabled by default. The unpatched pair remains available for control runs.
 
+The [release review](docs/release.zh-CN.md) records reproducibility checks, local measurements, known differences and rollback steps. The [third-party inventory](docs/third-party.zh-CN.md) lists outstanding redistribution questions. No stable release has been approved.
+
 ## Try the baseline
 
 Use Python 3.10+, LuaLaTeX from TeX Live and Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`). Install the [PDF reader dependencies](docs/development.md#start-here) in a virtual environment. Run from the checkout root.
