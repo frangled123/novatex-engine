@@ -68,6 +68,8 @@ After verifying the unpatched pair, use the [phase timing procedure](profiling.m
 
 The [Linux session experiment](session.zh-CN.md) for issue #6 builds a separate candidate from the same pin. Its disposable worker accepts only the reviewed two-file project. Run it with a Rust compiler and the same TeX environment as the verified native pair.
 
+For [invalidation and publication checks](session.zh-CN.md#失效与成品保护), use the same verified builds and run `python3 tools/check_isolation.py --output out/isolation`. This command intentionally causes a TeX error and a nonconverging reference. Both must preserve the last verified result.
+
 The CI workflow uses the Ubuntu distribution's TeX Live for a portability check. For development of engine patches, follow [upstream.json](../upstream.json) and the [technical plan](design.zh-CN.md). Record format, macro tree, fonts and tool versions together. Keep toolchains and test output outside the tracked tree. Do not replace the system executable or write generated formats into a user's regular installation.
 
 The public Linux check uses a standard hosted runner with a read-only checkout and no persistent artifact uploads. A saved dev-container configuration is distinct from a running cloud machine. Check the chosen provider's billing settings before allocating compute.

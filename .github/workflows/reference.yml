@@ -52,6 +52,8 @@ jobs:
           rustc --version
           python3 tools/build_session.py --archive out/texlive-source.tar.gz --jobs 4
           python3 tools/bench_session.py --output out/session-checks
+      - name: Reject stale sessions and protect the last successful PDF
+        run: python3 tools/check_isolation.py --output out/isolation
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
