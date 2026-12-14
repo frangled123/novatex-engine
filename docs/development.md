@@ -45,6 +45,17 @@ python3 tools/bench_edits.py --runs 1 --output out/edits.json
 
 Expect one seed build and six matching pairs. Inspect the middle edit for a two-to-three-page transition and the updated forward reference on page one. The [edit protocol](../benchmarks/README.md#real-edits) describes revision IDs, timings and preserved failure inputs. The original `--case all` command still covers the six fresh-project cases.
 
+## Reproducibility checks
+
+For [issue 3](https://github.com/frangled123/novatex-engine/issues/3), verify that `bibtex --version` and `kpsewhich plain.bst` work in the same shell. Use the same Python environment and TeX tree throughout. The default Linux setup supplies both tools.
+
+```sh
+python3 tools/bench.py --case extended --candidate lualatex --output out/extended.json
+python3 tools/bench_edits.py --only last --warmups 1 --runs 30 --dpi 120 --output out/last-30.json
+```
+
+The first command is also a CI correctness check. The second belongs on a quiet machine. It measures one defined edit repeatedly. Keep the environment header, manifest IDs, raw pairs and warmup separate from the summary. Before sharing any excerpts, follow the [interpretation and privacy notes](../benchmarks/README.md#reproducing-a-measurement).
+
 ## PDF diagnostics
 
 The [semantic controls](../benchmarks/semantics/README.md) run in the normal unittest suite. They include a second-page mathematical symbol change, identical ink with different Unicode, navigation-only changes and cross-page table rows. A successful suite has no skips. Compare PDFs within the same renderer and font environment.

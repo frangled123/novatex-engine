@@ -1,0 +1,23 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\begin{document}
+\newcount\station
+\newcount\reading
+\station=1
+\loop
+  \section{Station \the\station}
+  \ifnum\station=1
+    The closing station is on page~\pageref{end:station}.
+  \fi
+  \ifnum\station=24 \label{end:station}\fi
+  \reading=1
+  {\loop
+    \par\noindent Reading \the\reading. The staff gauge was read twice before
+    the observer crossed the bank to check the second scale.
+    The corrected level was $h_{\the\reading}=(a+b)/2$.
+    \advance\reading by 1
+  \ifnum\reading<10 \repeat}
+  \newpage
+  \advance\station by 1
+\ifnum\station<25 \repeat
+\end{document}

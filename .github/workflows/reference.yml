@@ -31,3 +31,5 @@ jobs:
         run: python3 tools/bench.py --case all --candidate lualatex --output out/reference.json
       - name: Check retained and clean builds after edits
         run: python3 tools/bench_edits.py --output out/edits.json
+      - name: Check pagination, BibTeX and Lua writes
+        run: python3 tools/bench.py --case extended --candidate lualatex --output out/extended.json

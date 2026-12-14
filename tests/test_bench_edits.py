@@ -66,7 +66,7 @@ class EditControls(unittest.TestCase):
         self.assertEqual(len(edits.check_build(row, "abc", [2, 2])), 3)
 
     def test_silent_change_to_retained_aux_forces_rerun(self):
-        def run(cmd, folder):
+        def run(cmd, folder, samples=None):
             (folder / "main.log").write_text("OK")
             (folder / "main.pdf").write_bytes(b"new")
             (folder / "main.aux").write_text("new label")

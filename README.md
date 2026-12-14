@@ -24,6 +24,8 @@ To [replay five edits and an unchanged control](benchmarks/README.md#real-edits)
 
 Both benchmarks check symbols, fonts, bookmarks, links and document structure. To inspect two existing, trusted PDFs, run `python3 tools/compare_pdf.py reference.pdf candidate.pdf`. See the [minimal reproductions and coordinate conventions](benchmarks/semantics/README.md).
 
+Run `python3 tools/bench.py --case extended --candidate lualatex` for the 24-page document, BibTeX and Lua file writes. The [measurement guide](benchmarks/README.md#reproducing-a-measurement) covers dependency fingerprints, RSS and 30-pair runs.
+
 ## 中文简介
 
 NovaTeX 是一个独立的开源 TeX 引擎研发项目。我们从 LuaHBTeX 出发，逐项改造运行状态、字体初始化、宏展开和排版数据结构。默认模式以原版 LuaLaTeX 为参照，优先生成完整、可打印的 PDF。已有源码不需要添加项目专用标记。

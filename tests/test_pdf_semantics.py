@@ -184,6 +184,9 @@ class Semantics(unittest.TestCase):
 
     def test_benchmark_reports_invisible_link_change(self):
         def compile_pdf(engine, source, folder):
+            (folder / "main.log").write_text("")
+            (folder / "main.fls").write_text("INPUT ./main.tex")
+            (folder / "main.tex").write_bytes(source)
             (folder / "main.pdf").write_bytes(specimen(dest=int(engine == "reference")))
             return {"aux": {}, "ms": 1, "passes": 1}
 
@@ -213,7 +216,10 @@ class TypesetPairs(unittest.TestCase):
         result = bench.compile_document(self.engine, source, folder)
         if case == "math":
             # Check the actual loaded font, not just the TeX command or subset name.
-            result["font"] = bench_edits.tex_inputs(folder)["XITSMath-Regular.otf"]
+            files = bench_edits.tex_inputs(folder)["files"]
+            fonts = [f["sha256"] for f in files if f["name"] == "XITSMath-Regular.otf"]
+            self.assertEqual(len(fonts), 1)
+            result["font"] = fonts[0]
         else:
             self.assertGreaterEqual(result["passes"], 2)
             self.assertNotIn("Rerun LaTeX", (folder / "main.log").read_text(errors="replace"))
