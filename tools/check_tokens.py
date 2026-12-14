@@ -54,7 +54,8 @@ def check_error(out, launcher, mode):
     folder = out / ("error-" + mode)
     folder.mkdir()
     (folder / "main.tex").write_bytes(source)
-    result = subprocess.run([launcher, "-interaction=nonstopmode", "-halt-on-error",
+    command = launcher if isinstance(launcher, tuple) else (launcher,)
+    result = subprocess.run([*command, "-interaction=nonstopmode", "-halt-on-error",
                              "-file-line-error", "-no-shell-escape", "--nosocket", "-recorder",
                              "main.tex"], cwd=folder, env=bench.ENV, stdin=subprocess.DEVNULL,
                             capture_output=True, timeout=120, text=True)

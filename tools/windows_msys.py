@@ -48,6 +48,9 @@ def install_base(root):
     msys = Path("C:/msys64")
     if (msys / "usr/bin/bash.exe").is_file() and (msys / "usr/bin/pacman.exe").is_file():
         return msys
+    dest = Path(os.environ["RUNNER_TEMP"]) / "novatex-msys"
+    if (dest / "msys64/usr/bin/pacman.exe").is_file():
+        return dest / "msys64"
     index = root / "base.html"
     setup_portable.fetch(BASE, index)
     name = base_name(index.read_text())
@@ -60,7 +63,6 @@ def install_base(root):
         raise RuntimeError("MSYS2 base digest mismatch")
     print("MSYS2 base", name, expected, flush=True)
     # A fresh runner-local tree, never added to the workflow PATH.
-    dest = Path(os.environ["RUNNER_TEMP"]) / "novatex-msys"
     dest.mkdir()
     subprocess.run([archive, "-y", "-o" + str(dest)], cwd=root, check=True, timeout=180)
     return dest / "msys64"

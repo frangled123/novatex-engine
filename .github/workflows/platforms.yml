@@ -112,7 +112,7 @@ jobs:
         # Neither failure is ignored, and cancelled builds do no further work.
         if: >-
           (runner.os != 'Windows' && success()) ||
-          (matrix.label == 'windows-2025' && !cancelled() && steps.provision.outcome == 'success')
+          (runner.os == 'Windows' && !cancelled() && steps.provision.outcome == 'success')
         run: python tools/platform_ci.py --fetch-source
       - name: Compare pristine native builds on Unix
         if: runner.os != 'Windows'
@@ -126,6 +126,9 @@ jobs:
         if: matrix.label == 'windows-11-arm' && !cancelled() && steps.provision.outcome == 'success'
         timeout-minutes: 23
         run: python -u tools/windows_package.py
+      - name: Compare independent ARM64 source builds and a same-host x64 build
+        if: matrix.label == 'windows-11-arm' && !cancelled() && steps.archive.outcome == 'success'
+        run: python -u tools/windows_twins.py
       - name: Show native diagnostics
         if: failure() && runner.os != 'Windows'
         run: |

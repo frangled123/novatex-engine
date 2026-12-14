@@ -2,6 +2,7 @@
 """Host, input provenance, child resource usage and paired observations."""
 
 from collections import defaultdict
+from contextvars import ContextVar
 import hashlib
 import json
 import math
@@ -115,6 +116,7 @@ LAUNCHER = Path(__file__).with_name("child_rss.py").resolve()
 POSIX_RSS = (hasattr(os, "wait4") and hasattr(os, "posix_spawn")
              and sys.platform in {"linux", "darwin"})
 WINDOWS_RSS = sys.platform == "win32" and sys.implementation.name == "cpython"
+WINDOWS_OBSERVER = ContextVar("windows_engine_observer", default=None)
 RSS_SUPPORTED = POSIX_RSS or WINDOWS_RSS
 RSS_SCOPE = ("child PeakWorkingSetSize in KiB" if WINDOWS_RSS else
              "max child ru_maxrss in KiB" if POSIX_RSS else "unavailable")
@@ -187,8 +189,11 @@ def timed_process(cmd, cwd, env, samples, timeout=120, *, pid_fd=None):
             with subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
                 try:
+                    observer = WINDOWS_OBSERVER.get()
+                    if observer is not None:
+                        observer(child, Path(cmd[0]), sample)
                     stdout, stderr = child.communicate(timeout=timeout)
-                except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                except BaseException:
                     child.kill()
                     child.communicate()
                     raise

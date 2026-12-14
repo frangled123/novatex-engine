@@ -1,5 +1,7 @@
 # 原生与浏览器兼容矩阵
 
+下表保留首次验收时的能力边界。Windows 11 ARM64 后续已通过[发行包实测](https://github.com/frangled123/novatex-engine/actions/runs/49187054922/job/151313288847)。该项使用同一份二进制内容，固定源码的原生双构建和同机模拟对照按[独立步骤](ci-platforms.zh-CN.md)另验，结论见对应 PR。
+
 对应 [#13](https://github.com/frangled123/novatex-engine/issues/13)，以 [#27 七平台日志](https://github.com/frangled123/novatex-engine/pull/27)为原生基线。表中通过仅限当次测试内容。平台名称、目标文件、实际进程架构、内存口径、跳过和回退都要分别核对。每次变更的逐平台复测与失败重试记录放在相应 PR。所有工作流继续适用[公开仓库免费边界](ci-platforms.zh-CN.md)。
 
 | 环境 | 已证实 | 回退、缺口或测试范围 |
