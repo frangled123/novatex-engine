@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Experimental Linux backend for the fixed two-file session in this tree.
+/* Experimental Linux backend for the reviewed sessions in this tree.
    The supervisor freezes the inputs. No snapshots leave this process. */
 #include <dirent.h>
 #include <errno.h>
@@ -85,13 +85,16 @@ static void nv_session_boundary(const char *filename)
     struct nv_open_file files[6];
     struct rusage usage;
     int i, count, history;
+    long limit_kib = 262144;
     const char *setting;
     char request;
     if (entered || strcmp(filename, "body.tex") != 0)
         return;
     setting = getenv("NOVATEX_SESSION");
     history = setting && !strcmp(setting, "history");
-    if (!history && (!setting || strcmp(setting, "1")))
+    if (setting && !strcmp(setting, "field-cjk"))
+        limit_kib = 524288; /* Explicit four-file CJK experiment only. */
+    else if (!history && (!setting || strcmp(setting, "1")))
         return;
     entered = 1;
     if (lua_active || nest_ptr || cur_list.mode_field != vmode ||
@@ -109,7 +112,7 @@ static void nv_session_boundary(const char *filename)
             if (!strcmp(files[i].path, "main.pdf"))
                 fprintf(stderr, "\nNV6 history %d %ld\n", total_pages, (long)files[i].offset);
     }
-    if (getrusage(RUSAGE_SELF, &usage) || usage.ru_maxrss > 262144)
+    if (getrusage(RUSAGE_SELF, &usage) || usage.ru_maxrss > limit_kib)
         nv_stop("memory-limit");
     fprintf(stderr, "\nNV6 ready %ld %d\n", usage.ru_maxrss, count);
     fflush(stderr);
@@ -137,7 +140,7 @@ static void nv_session_boundary(const char *filename)
         } while (completed < 0 && errno == EINTR);
         if (completed != pid || !WIFEXITED(code) || WEXITSTATUS(code) != 0)
             nv_stop("child-error");
-        if (usage.ru_maxrss > 262144)
+        if (usage.ru_maxrss > limit_kib)
             nv_stop("child-memory");
         fprintf(stderr, "\nNV6 done %ld %ld\n", usage.ru_maxrss, usage.ru_minflt);
         fflush(stderr);

@@ -67,13 +67,13 @@ def check_content(pages, aux, sources):
         raise RuntimeError("Missing printed forward reference or target")
 
 
-def inspect(folder, row, sources, report, evidence):
+def inspect(folder, row, sources, report, evidence, *, validate=check_content):
     if any((folder / key).read_bytes() != data for key, data in sources.items()):
         raise RuntimeError("Edited source changed during build")
     row["manifest_sha256"] = bench.measurements.register_inputs(folder, report["manifests"])
     row.update(bench.fingerprint(folder / "main.pdf", report["dpi"],
                                  include_words=True, evidence=evidence))
-    check_content(row["pages"], (folder / "main.aux").read_bytes(), sources)
+    validate(row["pages"], (folder / "main.aux").read_bytes(), sources)
     for page in row["pages"]:
         del page["words"]
 
