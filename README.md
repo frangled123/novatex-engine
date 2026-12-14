@@ -6,7 +6,7 @@
 
 NovaTeX aims to let authors keep their existing LuaLaTeX projects, fonts, packages and Lua code. Our first performance metric is time to a correct, complete PDF after a real edit. A quick paragraph preview, a cache hit on an identical file and a build with unresolved references have separate meanings.
 
-**Status · research bootstrap.** Today the repository contains the project plan, original test documents and a reference runner. The optimized engine is under development. No replacement binary or end-to-end speedup is claimed.
+**Status · research baseline.** The [native build recipe](docs/native-build.md) builds the pinned LuaHBTeX twice and tests the independent NovaTeX invocation against the pristine reference. Both builds have the same unmodified source. Engine optimization remains experimental. No end-to-end speedup is claimed.
 
 ## Try the baseline
 
@@ -18,7 +18,7 @@ python3 tools/bench.py --case core --runs 3
 python3 tools/bench.py --case refs --candidate lualatex --runs 1
 ```
 
-The last command is a self-comparison. It verifies the measurement pipeline. Pass a path to an experimental LuaLaTeX-compatible executable when one is available. See [benchmark protocol](benchmarks/README.md) for the full set of cases, limitations and the distinction between cold and repeat builds.
+The last command is a self-comparison. It verifies the measurement pipeline. The [benchmark protocol](benchmarks/README.md) covers the full set of cases, limitations and the distinction between cold and repeat builds. For an independent executable, first follow the [native build and verification steps](docs/native-build.md).
 
 To [replay five edits and an unchanged control](benchmarks/README.md#real-edits) with the installed LuaLaTeX, run `python3 tools/bench_edits.py --output out/edits.json`. Each step checks the complete PDF against a clean build of the same revision.
 

@@ -27,6 +27,8 @@ The candidate must support the lualatex command line and generate main.pdf, main
 | bibliography | Two fictional entries, one BibTeX invocation after pass one, stable `.bbl` and resolved citations | BibTeX, kpsewhich and plain.bst |
 | effects | A Lua append on every pass, exactly one line per pass across the build, plus a page reference | LuaLaTeX |
 
+`--case semantics` compares the original [symbol and longtable documents](semantics/README.md) between engines. Their individual case names are `symbols` and `table`. The unittest suite covers deliberately altered versions.
+
 ## What is measured
 
 Each fresh sample uses a new temporary directory and a new process per pass. Source staging precedes the timer. Elapsed time includes process launch, format and document processing, all required passes for these fixtures, auxiliary checks and writing the PDF. The bibliography case charges BibTeX to the first pass and records it separately in `processes`. Post-build fingerprinting, manifest hashing and verification of Lua events run outside the timer. System and font caches can be warm. The runner leaves them intact. This measures fresh project builds. Snapshots, resident sessions, aggregate process-tree RSS and browser startup remain outside the protocol.
@@ -44,6 +46,8 @@ python3 tools/bench_edits.py --warmups 1 --runs 2 --output out/edits.json
 ```
 
 This separate command uses the installed `lualatex` on both sides. The original [main.tex](edits/main.tex) reads [tide.tex](edits/tide.tex) with `\input`. Each trace starts in a new directory. A complete `seed` build resolves a forward reference and establishes the initial auxiliary files. The six steps then accumulate in order.
+
+With [native twins](../docs/native-build.md), pass `--reference out/twins/bin/reference-lualatex --candidate out/twins/bin/candidate-lualatex` to either runner. The edit runner uses the candidate for the seed and retained tree and the reference for the clean tree. Omitting `--candidate` uses the selected reference throughout. An edit pair with different auxiliary states cannot isolate the cost of an engine change. Use fresh builds under equivalent conditions to compare the executables.
 
 | Step | Change from the previous revision |
 | --- | --- |

@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Build a pristine LuaHBTeX and an independently named, unpatched candidate."""
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PIN = ROOT / "upstream.json"
+CONFIGURE = ("--without-x", "--disable-shared", "--disable-all-pkgs", "--enable-luahbtex",
+             "--disable-xetex", "--enable-missing", "-C", "CFLAGS=-O0", "CXXFLAGS=-O0")
+LIBS = "zlib lua53 libpng zziplib graphite2 harfbuzz pplib"
+PROGRAMS = {"reference": "luahbtex", "candidate": "novatex"}
+FORMAT_ARGS = ("--ini", "--progname=lualatex", "--jobname=lualatex", "--no-shell-escape",
+               "--nosocket", "-recorder", "-interaction=nonstopmode", "-halt-on-error", "lualatex.ini")
+
+
+def sha(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify(archive, pin):
+    if pin["patches"] != [] or pin["format"] != "lualatex" or pin["engine"] != "LuaHBTeX":
+        raise ValueError("Twin baseline requires unmodified LuaHBTeX and lualatex")
+    if sha(archive) != pin["archive_sha256"]:
+        raise ValueError("Upstream archive SHA-256 mismatch")
+    with gzip.open(archive, "rb") as stream:
+        commit = subprocess.check_output(["git", "get-tar-commit-id"], input=stream.read(10240))
+    if commit.decode().strip() != pin["commit"]:
+        raise ValueError("Upstream archive Git commit mismatch")
+
+
+def destination(path):
+    output = path.resolve()
+    if not output.is_relative_to(ROOT / "out") or output == ROOT / "out":
+        raise ValueError("Use a new directory below out/")
+    if any(c.isspace() for c in str(output)):
+        raise ValueError("Use a build path without spaces for TeX Live makefiles")
+    output.mkdir(parents=True, exist_ok=False)
+    return output
+
+
+def run_logged(args, cwd, env, log):
+    print(cwd.name, shlex.join(args), flush=True)
+    with log.open("ab") as stream:
+        code = subprocess.call(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                               stdout=stream, stderr=subprocess.STDOUT)
+    if code:
+        raise RuntimeError(f"{args[0]} exited {code}, inspect {log}")
+
+
+def recipe(jobs):
+    make = ["make", f"-j{jobs}"]
+    # Use upstream's recursive configure rules for just the dependencies of
+    # this engine. Build the static libraries before parallel web2c compilation.
+    return [
+        ["../source/configure", *CONFIGURE],
+        ["make", "recurse", "CONF_SUBDIRS=texk/kpathsea"],
+        ["make", "-C", "libs", "recurse", f"CONF_SUBDIRS={LIBS}"],
+        ["make", "-C", "texk", "recurse", "CONF_SUBDIRS=web2c"],
+        *([*make, "-C", f"libs/{lib}", "all"] for lib in LIBS.split()),
+        [*make, "-C", "texk/web2c", "luahbtex"],
+    ]
+
+
+def compile_native(root, role, pin, jobs, env):
+    directory = root / role
+    directory.mkdir()
+    for args in recipe(jobs):
+        run_logged(args, directory, env, directory / "build.log")
+    binary = root / "bin" / PROGRAMS[role]
+    shutil.copy(directory / "texk/web2c/luahbtex", binary)
+    version = subprocess.check_output([binary, "--version"], env=env, text=True).splitlines()[0]
+    if f'LuaHBTeX, Version {pin["version"]} (' not in version:
+        raise RuntimeError(f"Unexpected engine version {version}")
+    return {"name": binary.name, "sha256": sha(binary), "version": version}
+
+
+def runtime(root):
+    # An independently located binary has a different SELFAUTOPARENT. Resolve
+    # the active distribution's search roots before moving into the scratch tree.
+    config = subprocess.check_output(["kpsewhich", "--all", "texmf.cnf"], text=True).splitlines()
+    if not config or not all(Path(p).is_absolute() and Path(p).is_file() for p in config):
+        raise ValueError("No absolute TeX Live configuration found")
+    env = {"TEXMFCNF": os.pathsep.join(str(Path(p).parent) for p in config)}
+    for key in ("TEXMFROOT", "TEXMFDIST", "TEXMFLOCAL", "TEXMFSYSVAR", "TEXMFSYSCONFIG"):
+        env[key] = subprocess.check_output(["kpsewhich", "-var-value=" + key], text=True).strip()
+    for directory in ("formats", "cache", "config", "home"):
+        (root / directory).mkdir()
+    env.update(TEXFORMATS=str(root / "formats"), TEXMFVAR=str(root / "cache"),
+               TEXMFCONFIG=str(root / "config"), TEXMFCACHE=str(root / "cache"),
+               XDG_CACHE_HOME=str(root / "cache"), HOME=str(root / "home"))
+    return env, [sha(Path(p)) for p in config]
+
+
+def wrapper(root, role, settings):
+    # Quoted local paths stay in the ignored launcher. Execution goes directly
+    # to the independently compiled binary, even with lualatex absent from PATH.
+    script = root / "bin" / (role + "-lualatex")
+    binary = root / "bin" / PROGRAMS[role]
+    lines = ["#!/bin/sh", "set -eu"]
+    lines.extend(f"export {key}={shlex.quote(value)}" for key, value in sorted(settings.items()))
+    command = shlex.join([str(binary), "--progname=lualatex", "--fmt=lualatex"])
+    lines.append(f'exec {command} "$@"')
+    script.write_text("\n".join(lines) + "\n")
+    script.chmod(0o700)
+    return script
+
+
+def build(archive, output, jobs):
+    pin = json.loads(PIN.read_text())
+    verify(archive, pin)
+    root = destination(output)
+    settings, configs = runtime(root)
+    (root / "source").mkdir()
+    (root / "bin").mkdir()
+    subprocess.run(["tar", "-xzf", archive.resolve(), "--strip-components=1", "--no-same-owner",
+                    "-C", root / "source"], check=True)
+    source = root / "source" / pin["directory"] / "luatex.c"
+    if f'luatex_version_string = "{pin["version"]}"' not in source.read_text():
+        raise ValueError("LuaHBTeX source version mismatch")
+    # Do not inherit user compiler overrides or paths into the native builds.
+    env = dict(PATH=os.environ["PATH"], HOME=settings["HOME"], TZ="UTC", LC_ALL="C",
+               SOURCE_DATE_EPOCH="1735689600", CC="gcc", CXX="g++")
+    tools = {}
+    for name in ("gcc", "g++", "make", "kpsewhich", "git"):
+        binary = shutil.which(name)
+        if not binary:
+            raise ValueError(f"Missing tool {name}")
+        version = subprocess.check_output([binary, "--version"], text=True).splitlines()[0]
+        tools[name] = {"version": version, "sha256": sha(Path(binary))}
+    record = {"upstream": pin, "system": platform.system(), "arch": platform.machine(),
+              "recipe": recipe(jobs), "format_args": FORMAT_ARGS, "toolchain": tools,
+              "build_env": {k: v for k, v in env.items() if k not in {"PATH", "HOME"}},
+              "texmf_cnf_sha256": configs, "binaries": {}, "builder_sha256": sha(Path(__file__))}
+    for role in PROGRAMS:
+        item = record["binaries"][role] = compile_native(root, role, pin, jobs, env)
+        if role == "reference":
+            # Generate the shared format once. Never reuse an installed .fmt
+            # built by a possibly incompatible version of the system engine.
+            texenv = dict(os.environ, **settings, TZ="UTC", SOURCE_DATE_EPOCH="1735689600",
+                          FORCE_SOURCE_DATE="1")
+            run_logged(["../bin/luahbtex", *FORMAT_ARGS], root / "formats", texenv,
+                       root / "formats" / "init.log")
+            record["format_sha256"] = sha(root / "formats/lualatex.fmt")
+        item["launcher_sha256"] = sha(wrapper(root, role, settings))
+    (root / "build.json").write_text(json.dumps(record, indent=2) + "\n")
+    print("Built both engines in", root)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--output", type=Path, default=ROOT / "out/twins")
+    parser.add_argument("--jobs", type=int, default=2)
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    try:
+        build(args.archive, args.output, args.jobs)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Build failed. {exc}")
+
+
+if __name__ == "__main__":
+    main()
