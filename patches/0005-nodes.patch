@@ -1,0 +1,67 @@
+--- a/texk/web2c/luatexdir/tex/linebreak.h
++++ b/texk/web2c/luatexdir/tex/linebreak.h
+@@ -29,4 +29,5 @@
+
+ extern void initialize_active(void);
++extern void nv_nodes_init(void);
+
+ extern void ext_do_line_break(int paragraph_dir,
+--- a/texk/web2c/luatexdir/tex/mainbody.c
++++ b/texk/web2c/luatexdir/tex/mainbody.c
+@@ -588,4 +588,5 @@
+     synctexinitcommand();
+     /*tex Come to life. */
++    nv_nodes_init();
+     main_control();
+     flush_node(text_dir_ptr);
+--- a/texk/web2c/luatexdir/tex/linebreak.c
++++ b/texk/web2c/luatexdir/tex/linebreak.c
+@@ -21,4 +21,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-nodes.inc"
+
+ /*tex
+@@ -1945,4 +1946,7 @@
+     halfword cur_p, q, r, s;
+     int line_break_dir = paragraph_dir;
++    struct nv_view view;
++    if (nv_enabled)
++        ++nv_paragraphs;
+     /*tex Get ready to start */
+     minimum_demerits = awful_bad;
+@@ -2092,4 +2096,6 @@
+         auto_breaking = true;
+         cur_p = vlink(temp_head);
++        if (nv_enabled)
++            nv_build(&view, cur_p);
+         /*tex Initialize with first |local_paragraph| node. */
+         if ((cur_p != null) && (type(cur_p) == local_par_node)) {
+@@ -2130,5 +2136,5 @@
+
+             */
+-            while (is_char_node(cur_p)) {
++            while (nv_enabled ? (cur_p != null && nv_kind(&view, cur_p) == glyph_node) : is_char_node(cur_p)) {
+                 /*tex
+
+@@ -2151,5 +2157,5 @@
+                     add_char_shrink(active_width[9], cur_p);
+                 }
+-                cur_p = vlink(cur_p);
++                cur_p = nv_enabled ? nv_next(&view, cur_p) : vlink(cur_p);
+                 while (cur_p == null && nest_index > 0) {
+                     cur_p = nest_stack[--nest_index];
+@@ -2169,5 +2175,5 @@
+
+             */
+-            switch (type(cur_p)) {
++            switch (nv_enabled ? nv_kind(&view, cur_p) : type(cur_p)) {
+                 case hlist_node:
+                 case vlist_node:
+@@ -2381,5 +2387,5 @@
+                     formatted_error("parbuilder","weird node %d in paragraph",type(cur_p));
+             }
+-            cur_p = vlink(cur_p);
++            cur_p = nv_enabled ? nv_next(&view, cur_p) : vlink(cur_p);
+             while (cur_p == null && nest_index > 0) {
+                 cur_p = nest_stack[--nest_index];

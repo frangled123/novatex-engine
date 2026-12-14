@@ -1,0 +1,20 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\usepackage{fontspec}
+\newfontfamily\river{FandolSong-Regular.otf}
+\newcommand{\note}{AV gauges at the upper bridge measure the water
+  near a fast bend. Our field office checks the western bank each week.\par}
+\begin{document}
+\parindent=0pt
+\pretolerance=-1 \tolerance=6000 \emergencystretch=9pt
+\hsize=133.33333pt
+\directlua{dofile("observe.lua")}
+\note
+\note
+{\hsize=39pt \rightskip=0pt plus 1fil
+hydro\-logical observations\par}
+{\hsize=164.12345pt
+  {\river 水位观测} at the café. {\textdir TRT 93}\kern.12345pt m,
+  then {\textdir TLT 39} at the eastern pier.\par}
+\directlua{finish_observation()}
+\end{document}

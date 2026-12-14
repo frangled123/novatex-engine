@@ -11,13 +11,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   pdf:
-    if: github.event.repository.private == false
+    if: github.repository == 'frangled123/novatex-engine' && github.event.repository.id == 1494887121 && github.event.repository.visibility == 'public' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Record public runner and billing policy for review
+        timeout-minutes: 2
+        run: python3 tools/runner_policy.py
       - name: Provision TeX Live and Poppler
         run: sudo sh tools/setup-linux.sh
       - name: Install PDF readers in the job workspace
@@ -71,9 +74,17 @@ jobs:
           python3 tools/bench_experiment.py tokens --output out/token-controls
           python3 tools/bench_experiment.py tokens --case micro --output out/micro-smoke
           python3 tools/bench_experiment.py tokens --case survey --output out/survey-smoke
+      - name: Check callback mutations, line breaks and node identity
+        run: |
+          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/node_control.c -o out/node-control
+          NOVATEX_NODES=1 out/node-control
+          python3 tools/build_experiment.py nodes --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/check_nodes.py --output out/line-traces
+          python3 tools/bench_experiment.py nodes --output out/node-controls
+          python3 tools/bench_experiment.py nodes --case survey --output out/line-smoke
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens}/candidate/build.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done

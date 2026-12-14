@@ -74,6 +74,16 @@ The [startup experiment](startup.zh-CN.md) for issue #8 uses a fresh copy of the
 
 The [macro scanner experiment](macro-tokens.zh-CN.md) for issue #9 has its own build and switches. Compare the expansion log and the deliberate error before measuring a short macro loop and a complete survey report.
 
+The [line breaking experiment](linebreak.zh-CN.md) for issue #10 checks Lua callback mutations, node identity, breakpoints and rounded spacing. Measure all scans of a paragraph, including any rebuilds, in the full report trial.
+
 The CI workflow uses the Ubuntu distribution's TeX Live for a portability check. For development of engine patches, follow [upstream.json](../upstream.json) and the [technical plan](design.zh-CN.md). Record format, macro tree, fonts and tool versions together. Keep toolchains and test output outside the tracked tree. Do not replace the system executable or write generated formats into a user's regular installation.
 
-The public Linux check uses a standard hosted runner with a read-only checkout and no persistent artifact uploads. A saved dev-container configuration is distinct from a running cloud machine. Check the chosen provider's billing settings before allocating compute.
+## Public CI and cross-platform policy
+
+Apply this policy to every subsequent milestone, starting with the line breaking work. Keep the full Ubuntu 24.04 checks. Before scheduling any job, require the exact repository `frangled123/novatex-engine`, its numeric ID, public visibility and a false private flag in the event. Use literal, reviewed GitHub-hosted standard labels. Allow only read access to contents and disable credential persistence. Limit concurrency and job duration. Cancel superseded runs. Never enable larger runners, paid capacity, automatic top-ups, persistent Actions caches, artifact uploads, extra credentials or additional cloud resources.
+
+Check [GitHub's public standard label table](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) and [billing rules](https://docs.github.com/en/billing/concepts/product-billing/github-actions) before adding a label. The existing Ubuntu job records dated log evidence via `tools/runner_policy.py`. Read the actual public section and billing clause together. A keyword match alone does not authorize a runner. Skip any unconfirmed label, document the reason and continue the confirmed free checks.
+
+For relevant PRs, prioritize macOS 15 on Apple Silicon and Windows Server 2025 on x64. Expand to Ubuntu 24.04 ARM64, macOS 15 Intel, Windows 11 ARM64 and macOS 26 as the change warrants and availability permits. Confirm the actual OS, process architecture, compiler, TeX and PDF reader versions. Compare within each platform. Exercise Chinese, math, TikZ, structure, references, edited projects and diagnostic locations. Test the pinned, unmodified native reference and candidate early. Guard Linux-only process recovery and verify the complete-build fallback elsewhere.
+
+Report each platform separately in the PR, with the exact commit, commands, dependencies and observed pass, failure, skip, unsupported feature or fallback. Shared runner elapsed times are operational evidence only. Keep each stage on its own unmerged PR for independent review. The broad 0.9 matrix still needs real OS and browser results.

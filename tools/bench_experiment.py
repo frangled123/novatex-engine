@@ -32,7 +32,7 @@ def engines(twins, root, name):
     return profile_engine.engines(twins, root, name=name, diff=spec["diff"], files=spec["files"])
 
 
-def check_sample(name, row, enabled):
+def check_sample(name, row, enabled, case=None):
     processes = [p for p in row["processes"] if p["tool"] != "bibtex"]
     if len(processes) != row["passes"] or not processes:
         raise RuntimeError("Incomplete pass record")
@@ -43,7 +43,7 @@ def check_sample(name, row, enabled):
         if not enabled:
             continue
         marker, *values = records[0].split()
-        expected = {"format": 3, "tokens": 4}[name]
+        expected = {"format": 3, "tokens": 4, "nodes": 7}[name]
         if (marker != "NOVATEX_" + name.upper() + "_V1" or len(values) != expected
                 or not all(v.isascii() and v.isdigit() for v in values)):
             raise RuntimeError("Invalid experiment marker")
@@ -52,6 +52,11 @@ def check_sample(name, row, enabled):
             raise RuntimeError("Did not exercise both widths and the original fallback")
         if name == "tokens" and not all(counts[:3]):
             raise RuntimeError("Missing token span reuse, recording or linked traversal")
+        if name == "nodes" and (case != "table" or any(counts)):
+            paragraphs, scans, copied, served, linked, invalid, ns = counts
+            if (not 0 < paragraphs <= scans <= copied <= 256 * scans
+                    or not 0 < served <= copied or invalid > min(scans, linked) or not ns):
+                raise RuntimeError("Invalid paragraph scan, copy, fallback or clock counters")
 
 
 def ratio(pairs):
@@ -92,7 +97,7 @@ def measure(report, name, paths, fmt, case, runs, warmups):
         if report["source_sha256"] != trial["source_sha256"]:
             raise RuntimeError("Source changed during measurement")
         for mode, row in rows.items():
-            check_sample(name, row, mode == "on")
+            check_sample(name, row, mode == "on", case)
             if bench.differences(initial, row):
                 raise RuntimeError(f"Output changed between repetitions for {mode}")
             check_twins.check_pair(rows["reference"], row, report["manifests"], fmt, case)
@@ -120,7 +125,7 @@ def main():
         out = native.destination(args.output)
         if not args.case:
             check_twins.check(twins, out / "on", candidate=paths["on"],
-                              check_sample=lambda row, enabled, _: check_sample(name, row, enabled))
+                              check_sample=lambda row, enabled, case: check_sample(name, row, enabled, case))
             engines(twins, root, name)
             return
         report = bench.report_header(paths, 120, name)
