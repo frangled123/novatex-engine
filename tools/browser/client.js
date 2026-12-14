@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+"use strict";
+
+function dispatch(worker, command) {
+  const start = performance.now();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      worker.terminate();
+      reject(new Error("Worker timeout"));
+    }, 60000);
+    worker.onerror = error => {
+      clearTimeout(timer);
+      reject(new Error(error.message));
+    };
+    worker.onmessage = ({data}) => {
+      clearTimeout(timer);
+      if (data.running) {
+        worker.terminate();
+        if (command.kind !== "cancel") return reject(new Error("Unexpected cancellation"));
+        data.kind = command.kind;
+        data.cancelled = true;
+      }
+      if (data.error) return reject(new Error(data.error + "\n" + data.stack));
+      resolve({...data, elapsed_ms: performance.now() - start});
+    };
+    worker.postMessage(command);
+  });
+}
+
+async function check() {
+  const {manifest, args, variants, formatArgs} = await (await fetch("config.json")).json();
+  const rows = [], loads = [];
+  let worker;
+  async function open() {
+    worker = new Worker("worker.js");
+    loads.push(await dispatch(worker, {manifest}));
+  }
+  async function run(kind, copyBudget = 64 * 1024 * 1024) {
+    const result = await dispatch(worker, {kind, args: kind === "format" ? formatArgs : args,
+                                           article: !!formatArgs, station: variants[kind], copyBudget});
+    if (kind === "cancel" && !result.cancelled) throw new Error("Missed cancellation");
+    rows.push(result);
+  }
+  try {
+    await open();
+    if (formatArgs) {
+      await run("format");
+      await run("first");
+      await run("edit");
+      return {loads, rows};
+    }
+    await run("first");
+    await run("edit");
+    await run("error");
+    await run("retry", 0);
+    await run("cancel");
+    await open();
+    await run("cached");
+    worker.terminate();
+    // The final Worker must reject this single stale resource and fetch it again.
+    const cache = await caches.open("novatex-qualification");
+    await cache.put(new URL("station.tex", location.href), new Response("invalid"));
+    await open();
+    await run("repaired");
+    return {loads, rows};
+  } finally {
+    if (worker) worker.terminate();
+    await caches.delete("novatex-qualification");
+  }
+}
+
+check().catch(error => ({error: String(error), stack: String(error.stack)}))
+  .then(data => fetch("result", {method: "POST", body: JSON.stringify(data)}));

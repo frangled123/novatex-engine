@@ -94,4 +94,8 @@ Check [GitHub's public standard label table](https://docs.github.com/en/actions/
 
 For relevant PRs, prioritize macOS 15 on Apple Silicon and Windows Server 2025 on x64. Expand to Ubuntu 24.04 ARM64, macOS 15 Intel, Windows 11 ARM64 and macOS 26 as the change warrants and availability permits. Confirm the actual OS, process architecture, compiler, TeX and PDF reader versions. Compare within each platform. Exercise Chinese, math, TikZ, structure, references, edited projects and diagnostic locations. Test the pinned, unmodified native reference and candidate early. Guard Linux-only process recovery and verify the complete-build fallback elsewhere.
 
-Report each platform separately in the PR, with the exact commit, commands, dependencies and observed pass, failure, skip, unsupported feature or fallback. Shared runner elapsed times are operational evidence only. Keep each stage on its own unmerged PR for independent review. The broad 0.9 matrix still needs real OS and browser results.
+Report each platform separately in the PR, with the exact commit, commands, dependencies and observed pass, failure, skip, unsupported feature or fallback. Shared runner elapsed times are operational evidence only. Keep each stage on its own unmerged PR for independent review.
+
+## Platform qualification
+
+The [platform qualification report](qualification.zh-CN.md) distinguishes native hosts, emulated tools and actual headless browser tests.

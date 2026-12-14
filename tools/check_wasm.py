@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Compare browser INITEX and LuaLaTeX with fresh same-host native references."""
+
+import argparse
+import base64
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+if __package__:
+    from . import bench, bench_edits, browser_host, build_twins as native, check_twins
+else:
+    import bench
+    import bench_edits
+    import browser_host
+    import build_twins as native
+    import check_twins
+
+FIXTURE = native.ROOT / "benchmarks/wasm"
+ARGS = ["--ini", "--utc", "--no-shell-escape", "--nosocket", "-recorder", "-halt-on-error",
+        "-file-line-error", "-interaction=nonstopmode", "main.tex"]
+CASES = ("first", "edit", "error", "retry", "cancel", "cached", "repaired")
+LIMIT = 64 * 1024 * 1024
+ARTICLE_ARGS = ["--utc", "--progname=lualatex", "--fmt=lualatex", *ARGS[2:]]
+ERROR = "./station.tex:2: Undefined control sequence."
+CONTEXT = r"l.2 \UnknownStation"
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def inputs():
+    files = {name: (FIXTURE / name).read_bytes() for name in ("main.tex", "station.tex", "texmf.cnf")}
+    for name in ("cmr10.tfm", "cmr10.pfb"):
+        path = Path(subprocess.check_output(["kpsewhich", name], text=True, timeout=15).strip())
+        require(path.name == name and path.is_file(), f"Missing font {name}")
+        files[name] = path.read_bytes()
+    files["pdftex.map"] = b"cmr10 CMR10 <cmr10.pfb\n"
+    return files
+
+
+def variants(files):
+    original = files["station.tex"].decode()
+    require(original.count("{64}") == 1, "Missing station reading")
+    edited = original.replace("{64}", "{71}")
+    return dict(edit=edited, retry=edited, error=original + "\\UnknownStation\n",
+                cancel=original + r'''\directlua{
+  texio.write_nl("term and log", "NV13-CANCEL")
+  texio.write_nl("term and log", "waiting")
+  local deadline = os.clock() + 10
+  while os.clock() < deadline do end
+}
+''')
+
+
+def inspect(folder, kind, code, log, *, article=False):
+    pdf = folder / "main.pdf"
+    require("LuaHBTeX, Version 1.24.0" in log and ("LaTeX2e" if article else "(INITEX)") in log,
+            "Wrong engine banner")
+    if kind == "error":
+        require(code == 1 and not pdf.exists() and log.count(ERROR) == 1 and log.count(CONTEXT) == 1,
+                "Incorrect external-file failure")
+        return dict(diagnostic=ERROR, context=CONTEXT, exit=code)
+    markers = ("article.cls", "lmroman10-regular.otf") if article else ("NV13-START-Brook", "NV13-DONE-Brook")
+    require(code == 0 and all(mark in log for mark in markers) and
+            (article or all(log.count(mark) == 1 for mark in markers)) and
+            log.index(markers[0]) < log.rindex(markers[1]) and "reverting to OT1" not in log and
+            not bench.BAD.search(log) and not bench.REPEAT.search(log),
+            f"Incomplete Lua or TeX output for {kind}")
+    result = bench.fingerprint(pdf, 120, include_words=True)
+    words = [" ".join(page.pop("words")) for page in result["pages"]]
+    reading = 71 if kind in ("edit", "retry") else 64
+    expected = [f"The gauge at Brook reads {reading} centimetres.", "Second reading for Brook confirmed."]
+    if article:
+        expected = [text + " " + str(page) for page, text in enumerate(expected, 1)]
+    require(words == expected, "Wrong station revision or printed page number")
+    return dict(result, exit=code)
+
+
+def references(root, engine, files, changes):
+    rows = {}
+    for key in ("first", "edit", "error"):
+        folder = root / key
+        folder.mkdir()
+        sources = dict(files)
+        if key in changes:
+            sources["station.tex"] = changes[key].encode()
+        for name, data in sources.items():
+            (folder / name).write_bytes(data)
+        times = []
+        result = bench.measurements.timed_process([engine, *ARGS], folder,
+                                                  dict(bench.ENV, TEXMFCNF="."), times)
+        log = (folder / "main.log").read_text(errors="replace")
+        row = inspect(folder, key, result.returncode, log)
+        rows[key] = dict(row, process=times[0], **bench_edits.identify(sources))
+    return rows
+
+
+def format_resources(recorders):
+    # Only the installed, public TeX trees. Never serve a directory, compiled
+    # Lua cache, native .fmt, user input path or an arbitrary recorder entry.
+    resources = {}
+    for recorder in recorders:
+        for line in recorder.read_text().splitlines():
+            if not line.startswith("INPUT "):
+                continue
+            path = Path(line[6:])
+            if not path.is_absolute() or ".." in path.parts:
+                continue
+            if not ("texmf-dist" in path.parts or {"texmf", "lib"} <= set(path.parts)
+                    or {"texmf", "share"} <= set(path.parts)):
+                continue
+            if not re.fullmatch(r"[\w.+-]+\.(?:ini|tex|ltx|cfg|fd|tfm|txt|dat|def|lua|clo|cls|sty)", path.name):
+                continue
+            require(path.stat().st_size <= 16 * 1024 * 1024, "Unexpectedly large TeX resource")
+            content = path.read_bytes()
+            require(resources.setdefault(path.name, content) == content, "Ambiguous TeX input basename")
+    for style in ("regular", "bold", "italic"):
+        name = f"lmroman10-{style}.otf"
+        path = Path(subprocess.check_output(["kpsewhich", name], text=True, timeout=15).strip())
+        require(path.name == name and path.is_file(), f"Missing Latin Modern {style}")
+        resources[name] = path.read_bytes()
+    require({"lualatex.ini", "latex.ltx", "article.cls", "luaotfload-main.lua"} <= resources.keys(),
+            "Incomplete format inputs")
+    return resources
+
+
+def article_case(folder, twins, launcher, files, changes):
+    folder.mkdir()
+    source = (FIXTURE / "article.tex").read_bytes()
+    refs = {}
+    for key in ("first", "edit"):
+        dest = folder / key
+        dest.mkdir()
+        station = changes[key].encode() if key in changes else files["station.tex"]
+        sources = {"main.tex": source, "station.tex": station}
+        for name, data in sources.items():
+            (dest / name).write_bytes(data)
+        samples = []
+        result = bench.measurements.timed_process([launcher, "--utc", *ARGS[2:]], dest, bench.ENV, samples)
+        row = inspect(dest, key, result.returncode, (dest / "main.log").read_text(), article=True)
+        refs[key] = dict(row, process=samples[0], **bench_edits.identify(sources))
+    resources = format_resources([twins / "formats/lualatex.fls", folder / "first/main.fls"])
+    require(not {"main.tex", "station.tex", "texmf.cnf", "lualatex.fmt"} & resources.keys(),
+            "Resource conflicts with a project file")
+    files = dict(files, **resources)
+    files["main.tex"] = source
+    files["texmf.cnf"] += (FIXTURE / "format.cnf").read_bytes()
+    return refs, files
+
+
+def check_loads(data, assets, article=False):
+    rows = data["loads"]
+    count = len(assets)
+    expected = [(0, sum(map(len, assets.values())), 0), (count, 0, 0), (count - 1, len(assets["station.tex"]), 1)]
+    observed = [(r["hits"], r["downloaded"], r["repaired"]) for r in rows]
+    require(observed == (expected[:1] if article else expected), "Unexpected network, cache or corruption recovery")
+    for name in assets:
+        require(data["requests"].get(name) == (2 if not article and name == "station.tex" else 1),
+                "Browser and server transfer counts disagree")
+    require(data["requests"].get("worker.js") == (1 if article else 3), "Wrong worker count")
+
+
+def check_memory(row):
+    require(row["memory_bytes"] == LIMIT and row["growth_refused"] is True, "Wrong linear memory limit")
+    if row["kind"] == "retry":
+        require(row["copy_bytes"] == 0 and row["copy_ms"] is None and row["fallback"] == "copy-budget",
+                "Expected full rebuild without copying")
+    else:
+        require(row["copy_bytes"] == LIMIT and row["fallback"] is None and
+                math.isfinite(row["copy_ms"]) and row["copy_ms"] >= 0, "Incomplete memory-copy evidence")
+
+
+def verify_browser(folder, data, reference, assets, *, article=False):
+    check_loads(data, assets, article)
+    expected = ["format", "first", "edit"] if article else list(CASES)
+    require([row["kind"] for row in data["rows"]] == expected, "Wrong worker sequence")
+    files = sorted(name for name in assets if not name.startswith("engine."))
+    earlier = {}
+    for row in data["rows"]:
+        key = row["kind"]
+        if key == "cancel":
+            require(row.get("running") and row.get("cancelled") and not row.get("pdf"),
+                    "A cancelled worker completed")
+            continue
+        if article:
+            require(row["memory_bytes"] == LIMIT * 3 and row["growth_refused"] and row["copy_bytes"] == 0,
+                    "Unexpected article memory budget")
+        else:
+            check_memory(row)
+        require(row["names"] == files, "Virtual filesystem leaked between builds")
+        dest = folder / key
+        dest.mkdir()
+        encoded = row.pop("pdf")
+        if encoded:
+            (dest / "main.pdf").write_bytes(base64.b64decode(encoded, validate=True))
+        log = row.pop("log")
+        (dest / "main.log").write_text(log)
+        if key == "format":
+            require(row["code"] == 0 and not encoded and row["format_bytes"] > 0 and
+                    "Beginning to dump on file lualatex.fmt" in log, "Missing browser format")
+            files = sorted([*files, "lualatex.fmt"])
+            continue
+        if article:
+            require(row["format_sha256"] == data["rows"][0]["format_sha256"], "Browser format changed")
+        result = inspect(dest, key, row["code"], log, article=article)
+        ref = reference[{"retry": "edit", "cached": "first", "repaired": "first"}.get(key, key)]
+        row.update(result=result, revision=ref["revision"])
+        if key == "error":
+            require(result["diagnostic"] == ref["diagnostic"], "Changed diagnostic")
+            continue
+        row["differences"] = bench.differences(ref, result)
+        row["same_bytes"] = ref["pdf_sha256"] == result["pdf_sha256"]
+        require(not row["differences"], f"Browser PDF mismatch {key} {row['differences']}")
+        require(earlier.setdefault(row["revision"], result["pdf_sha256"]) == result["pdf_sha256"],
+                "Browser output changed on repeated revision")
+
+
+def validate_build(root):
+    build = json.loads((root / "wasm.json").read_text())
+    require(build["upstream"] == json.loads(native.PIN.read_text()), "Wrong WASM upstream")
+    require(build["builder_sha256"] == native.sha(Path(__file__).with_name("build_wasm.py")),
+            "Rebuild the Worker with this recipe")
+    assets = {name: (root / name).read_bytes() for name in ("engine.js", "engine.wasm", "format.js", "format.wasm")}
+    require(build["assets"] == {name: bench.sha(data) for name, data in assets.items()},
+            "Changed Worker bundle")
+    return build, assets
+
+
+def exercise(root, report, args, case, programs, reference, files, changes):
+    article = case == "article"
+    prefix = "format" if article else "engine"
+    bundle = {**files, **{"engine." + ext: programs[prefix + "." + ext] for ext in ("js", "wasm")}}
+    config = dict(manifest={k: bench.sha(v) for k, v in bundle.items()},
+                  args=ARTICLE_ARGS if article else ARGS, variants=changes)
+    if article:
+        config["formatArgs"] = ["--utc", *native.FORMAT_ARGS]
+    server = browser_host.resources(bundle, config)
+    record = report[case] = dict(reference=reference, browsers={}, args=config["args"],
+                                 format_args=config.get("formatArgs"),
+                                 resources={k: dict(bytes=len(v), sha256=bench.sha(v))
+                                            for k, v in bundle.items()})
+    print("Native", case, [(k, r["process"]["ms"], r["process"]["peak_rss_kib"])
+                          for k, r in reference.items()], flush=True)
+    for name in ("chromium", "firefox"):
+        requested = getattr(args, name)
+        if not requested:
+            record["browsers"][name] = {"status": "not-requested"}
+            continue
+        binary = bench.executable(requested)
+        version = subprocess.check_output([binary, "--version"], text=True, timeout=15).strip()
+        print("Browser", case, name, version, flush=True)
+        folder = root / name
+        folder.mkdir()
+        row = record["browsers"][name] = dict(version=version, status="failed")
+        data = row["result"] = browser_host.exercise(folder, name, binary, server)
+        verify_browser(folder, data, reference, bundle, article=article)
+        row.update(status="passed")
+        print("Browser assets", case, name, json.dumps(data["loads"]), flush=True)
+        for sample in data["rows"]:
+            print("Browser trial", case, name, sample["kind"],
+                  json.dumps({key: value for key, value in sample.items()
+                              if key not in ("names", "result", "revision")}), flush=True)
+
+
+def run(args):
+    wasm = args.wasm.resolve()
+    twins = args.twins.resolve()
+    launchers, baseline = check_twins.verify_install(twins)
+    engine = str(twins / "bin/luahbtex")
+    build, programs = validate_build(wasm)
+    root = native.destination(args.output)
+    files = inputs()
+    changes = variants(files)
+    report = bench.report_header({"reference": engine}, 120, "browser-wasm32")
+    report.update(build=build, baseline=baseline, checked=False)
+    for p in (Path(__file__), Path(browser_host.__file__), browser_host.SCRIPTS / "client.js",
+              browser_host.SCRIPTS / "worker.js"):
+        report["runner_sha256"][p.name] = native.sha(p)
+    try:
+        simple, article = root / "initex", root / "article"
+        simple.mkdir()
+        reference = references(simple, engine, files, changes)
+        exercise(simple, report, args, "initex", programs, reference, files, changes)
+        refs, assets = article_case(article, twins, launchers["reference"], files, changes)
+        exercise(article, report, args, "article", programs, refs, assets, changes)
+        check_twins.verify_install(twins)
+        report["checked"] = True
+    finally:
+        bench.save_report(report, root / "browser.json")
+    print("Verified browser INITEX and local LuaLaTeX format. Session restore unsupported.", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wasm", type=Path, default=native.ROOT / "out/wasm")
+    parser.add_argument("--twins", type=Path, default=native.ROOT / "out/twins")
+    parser.add_argument("--chromium", help="Chromium or Chrome executable")
+    parser.add_argument("--firefox", help="Firefox executable")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if not args.chromium and not args.firefox:
+        parser.error("Specify at least one local browser executable")
+    try:
+        run(args)
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Browser qualification failed. {exc}")
+
+
+if __name__ == "__main__":
+    main()

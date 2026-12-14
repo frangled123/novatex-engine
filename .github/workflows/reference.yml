@@ -13,7 +13,10 @@ jobs:
   pdf:
     if: github.repository == 'frangled123/novatex-engine' && github.event.repository.id == 1494887121 && github.event.repository.visibility == 'public' && github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
+    env:
+      PIP_NO_CACHE_DIR: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,7 +40,7 @@ jobs:
       - name: Check pagination, BibTeX and Lua writes
         run: python3 tools/bench.py --case extended --candidate lualatex --output out/extended.json
       - name: Check a full rebuild without the manager and correct a failed project
-        run: python3 tools/check_platform.py --output out/portability --snapshot-catalog
+        run: python3 tools/check_platform.py --output out/portability --snapshot-catalog --limits
       - name: Build pinned LuaHBTeX and the independently named candidate
         run: |
           commit=$(python3 -c 'import json; print(json.load(open("upstream.json"))["commit"])')
@@ -88,9 +91,22 @@ jobs:
           python3 tools/check_nodes.py --output out/line-traces
           python3 tools/bench_experiment.py nodes --output out/node-controls
           python3 tools/bench_experiment.py nodes --case survey --output out/line-smoke
+      - name: Cross-compile the pinned source and check disposable browser profiles
+        timeout-minutes: 22
+        run: |
+          sudo apt-get install -y --no-install-recommends emscripten
+          python3 tools/build_wasm.py --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --output out/browser
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
           for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
+          done
+          if test -f out/wasm/build.log; then
+            grep -E 'error:|not found|undefined symbol|\*\*\*' out/wasm/build.log | tail -n 12 || true
+            tail -n 12 out/wasm/build.log
+          fi
+          for file in out/browser/*/*/browser.log; do
+            if test -f "$file"; then tail -n 12 "$file"; fi
           done

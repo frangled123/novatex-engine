@@ -1,0 +1,15 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\catcode123=1 \catcode125=2 \catcode35=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\outputmode=1
+\input station.tex
+\pdfvariable suppressoptionalinfo=767
+\pdfvariable objcompresslevel=0
+\pagewidth=360pt \pageheight=200pt
+\font\reading=cmr10 at 14pt
+\reading
+\directlua{texio.write_nl("term and log","NV13-START-\station")}
+\shipout\vbox{\hbox{The gauge at \station{} reads \level{} centimetres.}}
+\shipout\vbox{\hbox{Second reading for \station{} confirmed.}}
+\directlua{texio.write_nl("term and log","NV13-DONE-\station")}
+\end

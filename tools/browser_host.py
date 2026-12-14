@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Serve an in-memory fixture on loopback for one disposable headless profile."""
+
+from collections import Counter
+import http.server
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+import time
+
+SCRIPTS = Path(__file__).with_name("browser")
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def route(self):
+        if (self.headers.get("Host") == self.server.address and
+                self.path.startswith(self.server.prefix)):
+            return self.path[len(self.server.prefix):]
+        return None
+
+    def do_GET(self):
+        name = self.route()
+        if name not in self.server.resources:
+            self.send_error(404)
+            return
+        data = self.server.resources[name]
+        mime = {"": "text/html", "client.js": "text/javascript", "worker.js": "text/javascript",
+                "config.json": "application/json"}.get(name, "application/octet-stream")
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; "
+                         "worker-src 'self'; connect-src 'self'")
+        self.end_headers()
+        self.server.counts[name] += 1
+        self.wfile.write(data)
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        if (self.route() != "result" or self.headers.get("Origin") != "http://" + self.server.address
+                or self.server.done.is_set() or not 0 < length <= 512 * 1024):
+            self.send_error(400)
+            return
+        self.server.result = self.rfile.read(length)
+        self.send_response(204)
+        self.end_headers()
+        self.server.done.set()
+
+
+def resources(assets, config):
+    scripts = {name: (SCRIPTS / name).read_bytes() for name in ("client.js", "worker.js")}
+    return {"": b'<!doctype html><meta charset="utf-8"><script src="client.js"></script>',
+            **scripts, "config.json": json.dumps(config).encode(), **assets}
+
+
+def start(name, binary, url, profile, log):
+    env = dict(os.environ, HOME=str(profile), XDG_CACHE_HOME=str(profile / "cache"),
+               XDG_CONFIG_HOME=str(profile / "config"), TMPDIR=str(profile))
+    if name == "firefox":
+        flags = ["--headless", "--no-remote", "--profile", str(profile)]
+        (profile / "user.js").write_text(
+            'user_pref("datareporting.healthreport.uploadEnabled", false);' + "\n"
+            'user_pref("toolkit.telemetry.enabled", false);' + "\n"
+            'user_pref("app.update.auto", false);' + "\n"
+            'user_pref("network.captive-portal-service.enabled", false);' + "\n")
+    elif name == "chromium":
+        flags = ["--headless", "--no-first-run", "--disable-default-apps", "--disable-extensions",
+                 "--disable-background-networking", "--disable-sync", "--disable-component-update",
+                 "--user-data-dir=" + str(profile)]
+    else:
+        raise ValueError("Unsupported browser")
+    return subprocess.Popen([binary, *flags, url], cwd=profile, env=env, stdin=subprocess.DEVNULL,
+                            stdout=log, stderr=log)
+
+
+def exercise(folder, name, binary, content):
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server, \
+            tempfile.TemporaryDirectory(prefix="nv13-") as profile, (folder / "browser.log").open("wb") as log:
+        server.prefix = "/" + os.urandom(16).hex() + "/"
+        server.address = f"127.0.0.1:{server.server_port}"
+        server.resources = content
+        server.counts = Counter()
+        server.done = threading.Event()
+        url = "http://" + server.address + server.prefix
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            with start(name, binary, url, Path(profile), log) as process:
+                deadline = time.monotonic() + 180
+                try:
+                    while not server.done.wait(.2):
+                        if process.poll() is not None or time.monotonic() >= deadline:
+                            raise RuntimeError(f"{name} stopped or timed out, requests {server.counts}")
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+                        try:
+                            process.wait(timeout=10)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait(timeout=10)
+        finally:
+            server.shutdown()
+            thread.join()
+    data = json.loads(server.result)
+    if data.get("error"):
+        raise RuntimeError(f"{name} worker failure {data['error']} {data.get('stack', '')}")
+    data["requests"] = dict(server.counts)
+    return data

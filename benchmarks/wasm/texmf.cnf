@@ -1,0 +1,13 @@
+TEXMFROOT = .
+TEXMFDIST = .
+TEXMF = .
+TEXINPUTS = .
+TFMFONTS = .
+T1FONTS = .
+TEXFONTMAPS = .
+VFFONTS = .
+TEXMFCNF = .
+openin_any = p
+openout_any = p
+shell_escape = f
+parse_first_line = f

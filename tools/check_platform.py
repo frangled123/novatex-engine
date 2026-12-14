@@ -14,11 +14,12 @@ import sys
 import tempfile
 
 if __package__:
-    from . import bench, bench_edits, bench_session as replay, check_tokens, publication, session
+    from . import bench, bench_edits, bench_session as replay, check_limits, check_tokens, publication, session
 else:
     import bench
     import bench_edits
     import bench_session as replay
+    import check_limits
     import check_tokens
     import publication
     import session
@@ -126,7 +127,7 @@ def verify(entry, clean, cold, sources, report):
         row["status"] = "verified"
 
 
-def check_fallback(root, report, engine):
+def check_fallback(root, report, engine, *, limits=False):
     sources = replay.edit(replay.original(), "last")
     clean, cold = root / "clean project", root / "fallback project"
     rows = {"clean": {}, "session": {}}
@@ -178,11 +179,14 @@ def check_fallback(root, report, engine):
     print("Fallback", expected, "verified", len(rows["session"]["pages"]), "pages",
           rows["session"]["passes"], "passes", rows["session"]["peak_rss_kib"], "KiB")
     print("Diagnostic", report["error"]["context"].splitlines()[0], "cancellation and retry passed")
+    if limits:
+        check_limits.exercise(root, report, engine, publisher, verify)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--limits", action="store_true", help="Interrupt live TeX and exhaust a small input buffer")
     parser.add_argument("--snapshot-catalog", action="store_true",
                         help="Check CTAN and TeX Live for the Linux snapshot comparison")
     args = parser.parse_args()
@@ -197,7 +201,9 @@ def main():
     try:
         if args.snapshot_catalog:
             report["tenkana"] = snapshot_catalog()
-        check_fallback(root, report, engine)
+        if args.limits:
+            report["runner_sha256"]["check_limits.py"] = bench.sha(Path(check_limits.__file__).read_bytes())
+        check_fallback(root, report, engine, limits=args.limits)
         report["checked"] = True
     finally:
         bench.save_report(report, root / "platform.json")
