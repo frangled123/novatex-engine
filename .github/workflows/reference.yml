@@ -49,6 +49,9 @@ jobs:
           python3 tools/build_twins.py --archive out/texlive-source.tar.gz --jobs 4
       - name: Verify identical lookups and compare complete native PDFs
         run: python3 tools/check_twins.py
+      - name: Compare the lecture, atlas and multi-file book after external edits
+        timeout-minutes: 9
+        run: python3 tools/check_large.py --twins out/twins --output out/large
       - name: Audit pristine sources and redump a separate LuaLaTeX format
         timeout-minutes: 8
         run: python3 tools/check_release.py --archive out/texlive-source.tar.gz --output out/review

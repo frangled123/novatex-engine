@@ -1,0 +1,41 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math}
+\setmathfont{XITSMath-Regular.otf}
+\newwrite\cards
+\immediate\openout\cards=main.cards
+\newcommand{\topic}[4]{%
+  \clearpage\section{#1}\label{topic:\thesection}
+  \immediate\write\cards{card-\thesection}%
+  #2\par\medskip
+  \begin{equation}#3\end{equation}
+  \subsection*{观测手记}#4
+  \par\medskip
+  \textbf{现场练习}\quad 取本节编号为 $k=\thesection$。甲、乙两组在等距的五根水尺上
+  读数，先把厘米换算成米，再计算差分。沿岸方向与测线相反时，哪个量会改变符号？
+  写出误差来源，并说明所用的单位。
+  \[
+    \begin{pmatrix}u_0\\u_1\\u_2\\u_3\\u_4\end{pmatrix}
+    =\frac1{100}
+    \begin{pmatrix}150+k\\151+2k\\153+3k\\157+4k\\162+5k\end{pmatrix},
+    \qquad
+    D_h u_j=\frac{u_{j+1}-u_{j-1}}{2h},\quad h=\range .
+  \]
+  \par\textbf{复核}\quad 若各点误差都不超过 $\epsilon$，中点斜率的读数误差至多
+  为 $\epsilon/h$。把两端误差分别取为 $\epsilon$ 和 $-\epsilon$，检查这个界能否达到。
+  \[
+    \left|\delta D_h u_2\right|
+      \leq \frac{|\delta u_3|+|\delta u_1|}{2h}
+      \leq \frac{\epsilon}{h}.
+  \]
+  读数区间的端点要保留到最后一步。回到第~\ref{topic:1}~节的基准，核对高程的零点。
+  \par\smallskip\noindent Transect \thesection.\quad Step \range.\par
+}
+\begin{document}
+\noindent Final page \pageref{terminal}.\par
+\tableofcontents
+\input{notes.tex}
+\label{terminal}
+\noindent Terminal marker.
+\immediate\closeout\cards
+\end{document}
