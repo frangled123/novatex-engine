@@ -52,6 +52,9 @@ jobs:
       - name: Audit pristine sources and redump a separate LuaLaTeX format
         timeout-minutes: 8
         run: python3 tools/check_release.py --archive out/texlive-source.tar.gz --output out/review
+      - name: Validate the paired benchmark on the unoptimized correctness build
+        timeout-minutes: 5
+        run: python3 tools/bench_optimized.py --twins out/twins --output out/matched
       - name: Check 1, 2 and 4 workers against serial native builds
         run: python3 tools/bench_parallel.py --output out/parallel
       - name: Compile the opt-in timing patch separately

@@ -21,6 +21,7 @@ PIN = ROOT / "upstream.json"
 CONFIGURE = ("--without-x", "--disable-shared", "--disable-all-pkgs", "--enable-luahbtex",
              "--disable-xetex", "--enable-missing", "-C", "CFLAGS=-O0", "CXXFLAGS=-O0")
 LIBS = "zlib lua53 libpng zziplib graphite2 harfbuzz pplib"
+OPTIMIZATIONS = {"O0": "-O0", "O2": "-O2", "O3": "-O3", "O3-lto": "-O3 -flto=2"}
 PROGRAMS = {"reference": "luahbtex", "candidate": "novatex"}
 CC, CXX = ("clang", "clang++") if sys.platform == "darwin" else ("gcc", "g++")
 FORMAT_ARGS = ("--ini", "--progname=lualatex", "--jobname=lualatex", "--no-shell-escape",
@@ -139,12 +140,16 @@ def run_logged(args, cwd, env, log):
         raise RuntimeError(f"{args[0]} exited {code}, inspect {log}")
 
 
-def recipe(jobs):
+def recipe(jobs, optimization="O0"):
+    flags = OPTIMIZATIONS[optimization]
+    configure = [arg.replace("=-O0", "=" + flags) for arg in CONFIGURE]
+    if optimization == "O3-lto":
+        configure.append("LDFLAGS=-flto=2")
     make = ["make", f"-j{jobs}"]
     # Use upstream's recursive configure rules for just the dependencies of
     # this engine. Build the static libraries before parallel web2c compilation.
     return [
-        ["../source/configure", *CONFIGURE],
+        ["../source/configure", *configure],
         ["make", "recurse", "CONF_SUBDIRS=texk/kpathsea"],
         ["make", "-C", "libs", "recurse", f"CONF_SUBDIRS={LIBS}"],
         ["make", "-C", "texk", "recurse", "CONF_SUBDIRS=web2c"],
@@ -153,10 +158,10 @@ def recipe(jobs):
     ]
 
 
-def compile_native(root, role, pin, jobs, env):
+def compile_native(root, role, pin, jobs, env, optimization="O0"):
     directory = root / role
     directory.mkdir()
-    for args in recipe(jobs):
+    for args in recipe(jobs, optimization):
         run_logged(args, directory, env, directory / "build.log")
     binary = root / "bin" / PROGRAMS[role]
     shutil.copy(directory / "texk/web2c/luahbtex", binary)
@@ -200,7 +205,9 @@ def wrapper(root, role, settings, *, binary_root=None):
     return script
 
 
-def build(archive, output, jobs):
+def build(archive, output, jobs, optimization="O0"):
+    if optimization != "O0" and sys.platform != "linux":
+        raise ValueError("Optimization experiments currently require Linux GCC")
     pin = json.loads(PIN.read_text())
     verify(archive, pin)
     root = destination(output)
@@ -225,11 +232,13 @@ def build(archive, output, jobs):
         version = subprocess.check_output([binary, "--version"], text=True).splitlines()[0]
         tools[name] = {"version": version, "sha256": sha(Path(binary))}
     record = {"upstream": pin, "system": platform.system(), "arch": platform.machine(),
-              "recipe": recipe(jobs), "format_args": FORMAT_ARGS, "toolchain": tools,
+              "recipe": recipe(jobs, optimization), "format_args": FORMAT_ARGS, "toolchain": tools,
               "build_env": {k: v for k, v in env.items() if k not in {"PATH", "HOME"}},
               "texmf_cnf_sha256": configs, "binaries": {}, "builder_sha256": sha(Path(__file__))}
+    if optimization != "O0":
+        record["optimization"] = optimization
     for role in PROGRAMS:
-        item = record["binaries"][role] = compile_native(root, role, pin, jobs, env)
+        item = record["binaries"][role] = compile_native(root, role, pin, jobs, env, optimization)
         if role == "reference":
             # Generate the shared format once. Never reuse an installed .fmt
             # built by a possibly incompatible version of the system engine.
@@ -268,11 +277,13 @@ def main():
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "out/twins")
     parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--optimization", choices=OPTIMIZATIONS, default="O0",
+                        help="Opt-in Linux GCC experiments. Use O0 for release checks.")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     try:
-        build(args.archive, args.output, args.jobs)
+        build(args.archive, args.output, args.jobs, args.optimization)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         sys.exit(f"Build failed. {exc}")
 

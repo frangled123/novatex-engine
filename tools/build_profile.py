@@ -48,9 +48,12 @@ def build_variant(archive, twins, target, jobs, diff, files):
         binary = shutil.which(tool)
         if not binary or native.sha(Path(binary)) != baseline["toolchain"][tool]["sha256"]:
             raise ValueError(f"Different {tool} from reference build")
+    optimization = baseline.get("optimization", "O0")
+    if baseline["recipe"][0] != native.recipe(jobs, optimization)[0]:
+        raise ValueError("Inconsistent reference optimization")
     record = {"baseline_sha256": native.sha(twins / "build.json"), "upstream": pin,
-              "patches": patch_series(diff, files), "recipe": native.recipe(jobs), "launchers": {}}
-    record["binary"] = native.compile_native(root, "candidate", pin, jobs, env)
+              "patches": patch_series(diff, files), "recipe": native.recipe(jobs, optimization), "launchers": {}}
+    record["binary"] = native.compile_native(root, "candidate", pin, jobs, env, optimization)
     return root, settings, record
 
 
