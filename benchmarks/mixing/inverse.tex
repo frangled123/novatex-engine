@@ -1,0 +1,15 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\lesson{6}{由读数反推比例}
+观察到 $d_0=u$，$d_1=v$，当 $u\ne0$ 时，
+$\hat p=(1-v/u)/2$。对增量 $\alpha,\beta$ 直接通分，
+\[
+ \hat p(u+\alpha,v+\beta)-\hat p(u,v)
+ =\frac{v\alpha-u\beta}{2u(u+\alpha)}.
+\]
+若 $|\alpha|,|\beta|\le e<|u|$，绝对误差至多为
+$e(|v|+|u|)/(2|u|(|u|-e))$。两杯越接近，分母越小，
+同一台仪器反推出来的比例就越不稳定。\par
+\medskip\textbf{一个选择}\quad 对比 $u=6,v=3$ 与 $u=0.6,v=0.3$。
+两组给出相同的比例。取 $e=0.1$ 时，
+上式分别给出 $3/236$ 和 $3/20$。若能安排初始浓度，
+应在安全范围内拉开差距，然后记录相邻两步。

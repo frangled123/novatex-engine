@@ -110,6 +110,8 @@ For opt-in trials, see [cold font discovery](font-index.zh-CN.md), [trusted chap
 
 ## Release review
 
+For the [Chinese mathematics course](mixing.zh-CN.md), run `python3 tools/check_mixing.py --twins out/twins --output out/course`. The short two-section edition runs in CI. Use `--size stress` manually to add 96 parameterized worksheets. Report the authored notes and generated stress expansion separately.
+
 For the [long-form projects](../benchmarks/large/README.md), run `python3 tools/check_large.py --twins out/twins --output out/large`. Keep the original inputs immutable. Record the measured page and write counts, changed references and the exact failing file and line in each PR. Test-only faults are inserted into separate working copies.
 
 Use a clean Linux checkout and the verified native build. Run `python3 tools/check_release.py --archive out/texlive-source.tar.gz --output out/review`. The [release checklist](release.zh-CN.md) includes the exact prerequisites, paired measurements, known differences, migration and rollback. Keep the [notice review](third-party.zh-CN.md) current. Review any change to the inputs or checksums in a separate PR. Recheck the final revision and all platform logs before making a release decision. Passing this command never tags, publishes or approves a release.

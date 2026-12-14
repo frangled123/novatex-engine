@@ -1,0 +1,65 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math,tikz}
+\setmathfont{XITSMath-Regular.otf}
+\usepackage[colorlinks=true,linkcolor=teal]{hyperref}
+\input{parameters.tex}
+\newwrite\cards
+\immediate\openout\cards=main.cards
+\newcommand{\lesson}[2]{%
+  \clearpage\section{#2}\label{unit:#1}
+  \immediate\write\cards{unit-#1-\thepage}%
+  \noindent Unit #1. Final page \pageref{terminal}.\par\medskip}
+\newcommand{\sheet}[3]{%
+  \clearpage\noindent{\Large 计算附页}\quad Set #1.#2.\par
+  \immediate\write\cards{set-#1-#2-\thepage}%
+  本页取两只相同的量杯。左杯溶质浓度为 $#3$，右杯为零。
+  倒出两杯各自体积的四分之一并交换，搅匀后重复。
+  第~\ref{unit:1}~节的守恒式给出了校验列。\par
+  \[
+    L_n=\frac{#3}{2}(1+2^{-n}),\quad R_n=\frac{#3}{2}(1-2^{-n}),
+    \qquad \lim_{n\to\infty} L_n=\frac{#3}{2}.
+  \]
+  \begin{center}
+  \begin{tabular}{r|ccc}
+    次数 & 左杯 & 右杯 & 总和\\\hline
+    0 & $#3$ & 0 & $#3$\\
+    1 & $\number\numexpr3*#3\relax/4$ & $#3/4$ & $#3$\\
+    2 & $\number\numexpr5*#3\relax/8$ & $\number\numexpr3*#3\relax/8$ & $#3$\\
+    3 & $\number\numexpr9*#3\relax/16$ & $\number\numexpr7*#3\relax/16$ & $#3$
+  \end{tabular}\par\medskip
+  \begin{tikzpicture}[x=1.25cm,y=2.2cm]
+    \draw[->] (0,0)--(5,0) node[right] {$n$};
+    \draw[->] (0,0)--(0,1.2) node[above] {$L_n/#3$};
+    \draw[dashed] (0,.5)--(4.4,.5);
+    \draw[thick,teal] (0,1)--(1,.75)--(2,.625)--(3,.5625)--(4,.53125);
+    \foreach \n in {0,...,4}{
+      \draw (\n,0) node[below] {\n};
+      \fill[teal] (\n,{.5+.5*2^(-\n)}) circle (1.6pt);}
+  \end{tikzpicture}
+  \end{center}
+  \noindent\textbf{数值核查}\quad 令 $d_n=L_n-R_n$。图中每个点到虚线的高度
+  恰好为 $d_n/(2\cdot #3)$。若两杯的实际读数各有 $0.1$ 的偏差，
+  求仍能可靠识别浓度差符号的最大交换次数。\par
+  \smallskip\noindent\textbf{解}\quad 最坏情形中，两个偏差的方向相反。
+  由 $#3/2^n>0.2$ 得 $n_{\max}=\lceil\log_2(5\cdot #3)\rceil-1$。
+  严格不等号排除了读数相等的边界。\par
+  \smallskip\noindent Sample #3. Final page \pageref{terminal}.}
+\begin{document}
+\begin{center}{\LARGE 两杯之间}\par\smallskip 守恒、收敛与测量误差\end{center}
+两种浓度接近以后，还能从读数推回交换比例吗？
+以下从一次交换的账目出发，逐步说明这个问题何时有解。
+各节使用同一对量杯，最后给出一组可以手算的反例。\par
+\noindent Final page \pageref{terminal}.\par
+\tableofcontents
+\input{balance.tex}
+\input{modes.tex}
+\input{energy.tex}
+\input{choices.tex}
+\input{noise.tex}
+\input{inverse.tex}
+\input{network.tex}
+\input{check.tex}
+\par\phantomsection\label{terminal}
+\immediate\closeout\cards
+\end{document}
