@@ -100,6 +100,14 @@ jobs:
           python3 tools/check_nodes.py --output out/line-traces
           python3 tools/bench_experiment.py nodes --output out/node-controls
           python3 tools/bench_experiment.py nodes --case survey --output out/line-smoke
+      - name: Check the opt-in single-token decoder without the span patch
+        timeout-minutes: 9
+        run: |
+          python3 tools/build_experiment.py dispatch --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/check_tokens.py --experiment dispatch --output out/decoder-traces
+          python3 tools/bench_experiment.py dispatch --output out/decoder-controls
+          python3 tools/bench_experiment.py dispatch --case math --output out/decoder-math
+          python3 tools/bench_experiment.py dispatch --case cjk --output out/decoder-cjk
       - name: Cross-compile the pinned source and check disposable browser profiles
         timeout-minutes: 22
         run: |
@@ -109,7 +117,7 @@ jobs:
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes}/candidate/build.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes,dispatch}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done
           if test -f out/wasm/build.log; then

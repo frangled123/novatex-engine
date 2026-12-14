@@ -76,6 +76,8 @@ The [startup experiment](startup.zh-CN.md) for issue #8 uses a fresh copy of the
 
 The [macro scanner experiment](macro-tokens.zh-CN.md) for issue #9 has its own build and switches. Compare the expansion log and the deliberate error before measuring a short macro loop and a complete survey report.
 
+For the independent [single-token decoder](dispatch.zh-CN.md), start with the same Linux reference and GNU gprof. Reproduce its link before sampling. Build only the dispatch patch for the timed comparison. Keep profiling and the span experiment disabled, and report the reference, disabled switch and enabled switch separately.
+
 The [line breaking experiment](linebreak.zh-CN.md) for issue #10 checks Lua callback mutations, node identity, breakpoints and rounded spacing. Measure all scans of a paragraph, including any rebuilds, in the full report trial.
 
 The [history experiment](history.zh-CN.md) for issue #11 reuses a verified Linux session boundary after 20 shipped pages. Rebuild the optional session engine, then run `python3 tools/check_history.py --output out/history`. A change in the final section's page must propagate back to the contents and the first chapter. Every revision is checked against a fresh full build.

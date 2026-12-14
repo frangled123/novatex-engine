@@ -41,3 +41,18 @@ l.9 \dispatch{2}
                        "NOVATEX_TOKENS_V1 10 20 0 1", "NOVATEX_FORMAT_V1 10 20 30 1"):
             with self.assertRaises(RuntimeError):
                 check(marker)
+
+    def test_direct_reads_must_keep_the_scanner_fallback(self):
+        def check(records, enabled=True):
+            proc = dict(tool="engine", experiments=records)
+            bench_experiment.check_sample("dispatch", dict(passes=1, processes=[proc]), enabled)
+        marker = "NOVATEX_DISPATCH_V1 7 4 3 1 0"
+        check([marker])
+        check([], False)
+        for data in [[], [marker, marker], ["NOVATEX_TOKENS_V1 7 4 3 1"],
+                     ["NOVATEX_DISPATCH_V1 0 4 3 1 0"], ["NOVATEX_DISPATCH_V1 7 0 3 1 0"],
+                     ["NOVATEX_DISPATCH_V1 7 4 3 0 0"], ["NOVATEX_DISPATCH_V1 7 4 3 1 -1"]]:
+            with self.assertRaises(RuntimeError):
+                check(data)
+        with self.assertRaises(RuntimeError):
+            check([marker], False)

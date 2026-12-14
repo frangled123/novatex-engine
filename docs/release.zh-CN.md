@@ -21,7 +21,7 @@ sha256sum out/twins/bin/luahbtex out/twins/bin/novatex out/twins/formats/lualate
   out/review/formats/lualatex.fmt out/twin-checks/verified.json out/review/review.json
 ```
 
-- 核对 [upstream.json](../upstream.json) 中的提交 `6a300188053b8f2ded89dbd52293732a706b9c0e`、归档 SHA-256 `ab72044ed1abd9866d3e3899941cf5e66b0f22f889c749ce606d8c4cf571872b` 和空补丁列表。审核脚本逐文件对照归档内容和源树，检查链接目标、遗漏与额外文件。五个实验补丁分别在同一干净源码树上检查可应用性，不叠加。
+- 核对 [upstream.json](../upstream.json) 中的提交 `6a300188053b8f2ded89dbd52293732a706b9c0e`、归档 SHA-256 `ab72044ed1abd9866d3e3899941cf5e66b0f22f889c749ce606d8c4cf571872b` 和空补丁列表。审核脚本逐文件对照归档内容和源树，检查链接目标、遗漏与额外文件。#29 当时有五个实验补丁。加入[逐记号实验](dispatch.zh-CN.md)后共六个，分别在同一干净源码树上检查可应用性，不叠加。
 - [#29 的 26 个构建输入](https://github.com/frangled123/novatex-engine/blob/aeb08e89034aa3b6be2eb2d3abcd7a52c2229b00/release/inputs.sha256)清单 SHA-256 为 `3ed3876c3181e8b02cf0054a58e3412b38e50e3cb73d7adbb775df92a21ce265`。后续[构建输入](../release/inputs.sha256)纳入全部 Windows 配套脚本，按实际提交运行 `sha256sum release/inputs.sha256` 并在各 PR 记录新摘要。[27 份上游材料](../release/notices.sha256)清单 SHA-256 为 `b22b2ede78480d73300e8a938c6f707e2c40f62e8e2ad7dbacf023bb4328e55d`。以受审提交为信任起点。清单不能替代来源认证、许可判断或签名。
 - 双构建各用单独的对象树。审核要求 Linux 上二者为不同文件、字节相同，且构建脚本、命令、格式、实际装载文件、启动器和四份报告可核验。原生两次独立双构建见 [#18](https://github.com/frangled123/novatex-engine/pull/18) 和 [#28](https://github.com/frangled123/novatex-engine/pull/28)。本机 GCC 14.2、`-O0` 的四个程序均为 `64446ab9c60ffaaa9e45d1998b752c1cf9538d20a4ad597979d04d69f3d5abdd`。不要求其他编译器或系统产生同样的散列。
 - 先用共享格式完成双构建验证。再在独立目录生成第二份格式，验证两个程序各自加载预期的真实路径及散列。除格式散列外，要求输入摘要、内容和读取顺序一致。覆盖 6 个基础、3 个扩展、2 个语义文档和双文件初稿及 6 个后续状态。候选连续保留编辑辅助文件，参照每次从空目录排版。逐页检查像素、文字、坐标、页数、语义、引用、辅助输出和 Lua 写入。
