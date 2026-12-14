@@ -110,11 +110,11 @@ def runtime(root, create=True):
     return env, [sha(Path(p)) for p in config]
 
 
-def wrapper(root, role, settings):
+def wrapper(root, role, settings, *, binary_root=None):
     # Quoted local paths stay in the ignored launcher. Execution goes directly
     # to the independently compiled binary, even with lualatex absent from PATH.
     script = root / "bin" / (role + "-lualatex")
-    binary = root / "bin" / PROGRAMS[role]
+    binary = (binary_root or root) / "bin" / PROGRAMS[role]
     lines = ["#!/bin/sh", "set -eu"]
     lines.extend(f"export {key}={shlex.quote(value)}" for key, value in sorted(settings.items()))
     command = shlex.join([str(binary), "--progname=lualatex", "--fmt=lualatex"])

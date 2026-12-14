@@ -54,15 +54,16 @@ def build_variant(archive, twins, target, jobs, diff, files):
     return root, settings, record
 
 
-def build(archive, twins, target, jobs):
-    root, settings, record = build_variant(archive, twins, target, jobs, PATCH, FILES)
+def build(archive, twins, target, jobs, *, name="profile", switch="NOVATEX_PROFILE",
+          diff=PATCH, files=FILES):
+    root, settings, record = build_variant(archive, twins, target, jobs, diff, files)
     for mode, value in (("off", "0"), ("on", "1"), ("default", None)):
-        options = settings if value is None else dict(settings, NOVATEX_PROFILE=value)
+        options = settings if value is None else {**settings, switch: value}
         path = native.wrapper(root, "candidate", options)
         path = path.rename(path.with_name(mode + "-lualatex"))
         record["launchers"][mode] = native.sha(path)
-    (root / "profile.json").write_text(json.dumps(record, indent=2) + "\n")
-    print("Built switchable profiling engine in", root)
+    (root / (name + ".json")).write_text(json.dumps(record, indent=2) + "\n")
+    print("Built switchable", "profiling" if name == "profile" else name, "engine in", root)
 
 
 def main():

@@ -1,0 +1,10 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\ExplSyntaxOn
+\cs_new_eq:NN \nova_saved_table: \__um_input_math_symbol_table:
+\cs_set_protected:Npn \__um_input_math_symbol_table:
+  {
+    \directlua{novaprobe.begin("symbols")}
+    \nova_saved_table:
+    \directlua{novaprobe.finish("symbols")}
+  }
+\ExplSyntaxOff

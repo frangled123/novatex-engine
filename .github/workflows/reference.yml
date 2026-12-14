@@ -13,7 +13,7 @@ jobs:
   pdf:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,9 +54,17 @@ jobs:
           python3 tools/bench_session.py --output out/session-checks
       - name: Reject stale sessions and protect the last successful PDF
         run: python3 tools/check_isolation.py --output out/isolation
+      - name: Check format decoding and first-use math and font controls
+        run: |
+          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/format_control.c -o out/format-control
+          NOVATEX_FORMAT=1 out/format-control
+          python3 tools/build_experiment.py format --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/check_startup.py --output out/startup
+          python3 tools/bench_experiment.py format --output out/format-controls
+          python3 tools/bench_experiment.py format --case math --output out/format-smoke
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session}/candidate/build.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done

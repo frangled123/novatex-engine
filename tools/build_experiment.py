@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Build one switchable experiment from the verified archive, without other patches."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+if __package__:
+    from . import build_profile, build_twins as native
+else:
+    import build_profile
+    import build_twins as native
+
+EXPERIMENTS = {
+    "format": dict(switch="NOVATEX_FORMAT", diff="patches/0003-format.patch",
+                   files=("engine/novatex-format.inc",)),
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("experiment", choices=EXPERIMENTS)
+    parser.add_argument("--archive", required=True, type=Path)
+    parser.add_argument("--twins", type=Path, default=native.ROOT / "out/twins")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--jobs", type=int, default=2)
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    try:
+        target = args.output or native.ROOT / "out" / args.experiment
+        build_profile.build(args.archive, args.twins.resolve(), target, args.jobs,
+                            name=args.experiment, **EXPERIMENTS[args.experiment])
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Experiment build failed. {exc}")
+
+
+if __name__ == "__main__":
+    main()
