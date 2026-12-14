@@ -7,7 +7,7 @@ function dispatch(worker, command) {
     const timer = setTimeout(() => {
       worker.terminate();
       reject(new Error("Worker timeout"));
-    }, 60000);
+    }, command.survey ? 120000 : 60000);
     worker.onerror = error => {
       clearTimeout(timer);
       reject(new Error(error.message));
@@ -28,16 +28,16 @@ function dispatch(worker, command) {
 }
 
 async function check() {
-  const {manifest, args, variants, formatArgs} = await (await fetch("config.json")).json();
+  const {manifest, args, variants, formatArgs, survey} = await (await fetch("config.json")).json();
   const rows = [], loads = [];
   let worker;
   async function open() {
     worker = new Worker("worker.js");
-    loads.push(await dispatch(worker, {manifest}));
+    loads.push(await dispatch(worker, {manifest, survey}));
   }
   async function run(kind, copyBudget = 64 * 1024 * 1024) {
     const result = await dispatch(worker, {kind, args: kind === "format" ? formatArgs : args,
-                                           article: !!formatArgs, station: variants[kind], copyBudget});
+                                           article: !!formatArgs, survey, station: variants[kind], copyBudget});
     if (kind === "cancel" && !result.cancelled) throw new Error("Missed cancellation");
     rows.push(result);
   }
@@ -47,6 +47,14 @@ async function check() {
       await run("format");
       await run("first");
       await run("edit");
+      if (survey) {
+        await run("cancel");
+        const cache = await caches.open("novatex-qualification");
+        await cache.put(new URL("XITSMath-Regular.otf", location.href), new Response("damaged"));
+        await open();
+        await run("format");
+        await run("repaired");
+      }
       return {loads, rows};
     }
     await run("first");

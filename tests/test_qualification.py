@@ -61,6 +61,9 @@ class BrowserQualification(unittest.TestCase):
         small, large = steps[-2:]
         self.assertIn("-sINITIAL_MEMORY=67108864", " ".join(small))
         self.assertIn("-sINITIAL_MEMORY=201326592", " ".join(large))
+        survey = build_wasm.survey_link(large)
+        self.assertIn("-sINITIAL_MEMORY=536870912", " ".join(survey))
+        self.assertEqual(" ".join(survey).replace("536870912", "201326592"), " ".join(large))
         self.assertIn("-W", large)
         self.assertEqual(small[-1], large[-1])
         for step in (small, large):
@@ -151,16 +154,31 @@ class BrowserQualification(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             resources = {}
-            for name in ("engine.js", "engine.wasm", "format.js", "format.wasm"):
+            for name in ("engine.js", "engine.wasm", "format.js", "format.wasm", "survey.js", "survey.wasm"):
                 (root / name).write_bytes(name.encode())
                 resources[name] = bench.sha(name.encode())
             header = dict(upstream=json.loads(wasm.native.PIN.read_text()),
                           builder_sha256=wasm.native.sha(Path(build_wasm.__file__)), assets=resources)
             (root / "wasm.json").write_text(json.dumps(header))
             wasm.validate_build(root)
-            (root / "format.wasm").write_bytes(b"other")
-            with self.assertRaisesRegex(RuntimeError, "Changed Worker"):
-                wasm.validate_build(root)
+            for name in resources:
+                (root / name).write_bytes(b"other")
+                with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "Changed Worker"):
+                    wasm.validate_build(root)
+                (root / name).write_bytes(name.encode())
+
+    def test_survey_reloads_only_the_corrupted_font(self):
+        assets = {"engine.wasm": b"wasm", "XITSMath-Regular.otf": b"font", "station.tex": b"data"}
+        requests = {"worker.js": 2, "XITSMath-Regular.otf": 2, "engine.wasm": 1, "station.tex": 1}
+        loads = [dict(hits=0, downloaded=12, repaired=0), dict(hits=2, downloaded=4, repaired=1)]
+        wasm.check_loads(dict(loads=loads, requests=requests), assets, article=True, survey=True)
+        for wrong in ({"worker.js": 1}, {"engine.wasm": 2}, {"XITSMath-Regular.otf": 1}):
+            with self.assertRaisesRegex(RuntimeError, "counts|worker"):
+                wasm.check_loads(dict(loads=loads, requests={**requests, **wrong}), assets,
+                                 article=True, survey=True)
+        loads[-1]["repaired"] = 0
+        with self.assertRaisesRegex(RuntimeError, "corruption"):
+            wasm.check_loads(dict(loads=loads, requests=requests), assets, article=True, survey=True)
 
     def test_cross_compile_only_configure_edit_fails_closed(self):
         with tempfile.TemporaryDirectory() as temp:

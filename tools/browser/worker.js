@@ -42,7 +42,7 @@ async function prepare(manifest) {
 
 async function run(request) {
   const start = performance.now();
-  const memoryBytes = (request.article ? 192 : 64) * 1024 * 1024;
+  const memoryBytes = (request.survey ? 512 : request.article ? 192 : 64) * 1024 * 1024;
   const pages = memoryBytes / 65536;
   const memory = new WebAssembly.Memory({initial: pages, maximum: pages});
   let refused = false;
