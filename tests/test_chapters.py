@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tools import chapter_replay as replay, check_chapters as controls
+
+
+class Chapters(unittest.TestCase):
+    def setUp(self):
+        self.seed = controls.article({"clay.tex": b"One.\n", "salt-5.tex": b"Two.\n"})
+
+    def test_new_project_is_not_a_fixture_hash(self):
+        self.assertEqual(replay.graph(self.seed), ["clay.tex", "salt-5.tex"])
+        self.assertIsNone(replay.decline(self.seed, {**self.seed, "clay.tex": b"Unseen.\n\nDawn."}))
+        for text in (b"^^5c", b"x%y", b"~", b"x\ry", br"\directlua{}", br"\time", b""):
+            with self.subTest(text=text):
+                late = {**self.seed, "clay.tex": text}
+                self.assertEqual(replay.decline(self.seed, late), "outside-grammar")
+                self.assertEqual(replay.decline(late, self.seed), "outside-grammar")
+
+    def test_graph_and_lookup_order(self):
+        self.assertEqual(replay.decline(self.seed, {**self.seed, "ifthen.sty": b"x"}), "lookup-set-changed")
+        changed = controls.article({"salt-5.tex": b"Two.\n", "clay.tex": b"One.\n"})
+        self.assertEqual(replay.decline(self.seed, changed), "input-order-changed")
+        self.assertIsNone(replay.graph({**self.seed, "body.tex": self.seed["body.tex"] * 2}))
+        for name in ("../bad.tex", "a/b.tex", ".tex", "bad.tex\n", "main.aux"):
+            with self.assertRaisesRegex(ValueError, "flat"):
+                replay.graph({**self.seed, name: b"unexpected"})
+
+    def test_unknown_aux_and_reordered_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            replay.replay.stage(root, self.seed)
+            tape = "INPUT ./main.tex\nINPUT main.aux\nINPUT body.tex\nINPUT clay.tex\nINPUT salt-5.tex\nINPUT main.aux"
+            (root / "main.fls").write_text(tape)
+            (root / "main.aux").write_bytes(b"\\relax \n\\gdef \\@abspage@last{2}\n")
+            self.assertTrue(replay.trusted_seed(root, self.seed))
+            (root / "main.fls").write_text(tape.replace("salt-5", "clay"))
+            self.assertFalse(replay.trusted_seed(root, self.seed))
+            (root / "main.fls").write_text(tape)
+            (root / "main.aux").write_bytes(b"\\input{salt-5.tex}")
+            self.assertFalse(replay.trusted_seed(root, self.seed))
+
+    def test_unseen_effects_require_full_rebuild(self):
+        seed = controls.notebook()
+        changes = list(controls.revisions(seed, True))
+        for label, files in changes[:4]:
+            with self.subTest(label=label):
+                self.assertIsNone(replay.decline(seed, files))
+        for label, files in changes[4:]:
+            with self.subTest(label=label):
+                self.assertIsNotNone(replay.decline(seed, files))
+
+    def test_linux_guards_apply_before_any_request(self):
+        worker = replay.session.Session("stub", "test", None, chapters=True)
+        self.assertEqual(worker.args[-1], "--chapters")
+        with self.assertRaises(ValueError):
+            replay.session.Session("stub", "test", None, chapters=True, field="plot")
+        with patch.object(replay.session, "require_worker"):
+            worker.process = object()
+            worker.environment = {**replay.bench.ENV, "PROJECT_TEST": "stale"}
+            with self.assertRaisesRegex(replay.session.Declined, "environment-changed"):
+                worker.submit()
+            worker.inflight = True
+            with self.assertRaisesRegex(replay.session.Declined, "busy"):
+                worker.submit()

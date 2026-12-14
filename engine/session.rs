@@ -8,6 +8,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
 
+mod chapters;
+
 const MAIN: &[u8] = include_bytes!("../benchmarks/session/main.tex");
 const OPTIONAL: &[u8] = include_bytes!("../benchmarks/session/optional.tex");
 const BODY: &str = include_str!("../benchmarks/session/body.tex");
@@ -19,7 +21,7 @@ const LIMIT: u64 = 128 * 1024 * 1024;
 type Result<T> = std::result::Result<T, &'static str>;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind { Basic, History, Cjk, Plot }
+enum Kind { Basic, History, Cjk, Plot, Chapters }
 
 impl Kind {
     fn field(self) -> bool { matches!(self, Kind::Cjk | Kind::Plot) }
@@ -32,6 +34,7 @@ impl Kind {
                            include_str!("../benchmarks/field/plot-body.tex")),
             Kind::History => (HISTORY_MAIN, TAIL),
             Kind::Basic => (MAIN, BODY),
+            Kind::Chapters => unreachable!("dynamic chapter graph"),
         }
     }
 }
@@ -72,6 +75,7 @@ fn supported_tail(body: &str) -> bool {
 }
 
 fn check_project(kind: Kind) -> Result<(Vec<u8>, String, String)> {
+    if kind == Kind::Chapters { return chapters::project(); }
     for entry in fs::read_dir(".").map_err(|_| "project")? {
         let entry = entry.map_err(|_| "entry")?;
         let name = entry.file_name();
@@ -136,10 +140,15 @@ impl Dependencies {
         deps.include(launcher)?;
         deps.include(&launcher.with_file_name("novatex"))?;
         let recorder = fs::read_to_string("main.fls").map_err(|_| "recorder")?;
+        let index = if kind == Kind::Chapters { chapters::project()?.1 } else { String::new() };
+        let names = if kind == Kind::Chapters {
+            chapters::validate_seed(&index, &recorder, &auxiliary(false)?.0)?;
+            chapters::names(&index)?
+        } else { Vec::new() };
         let mut format = false;
         for file in recorder.lines().filter_map(|line| line.strip_prefix("INPUT ")) {
             let local = file.strip_prefix("./").unwrap_or(file);
-            if matches!(local, "main.tex" | "main.aux" | "body.tex")
+            if matches!(local, "main.tex" | "main.aux" | "body.tex") || names.contains(&local)
                 || kind == Kind::History && local == "main.toc"
                 || kind.field() && matches!(local, "station.tex" | "data.tex") {
                 continue;
@@ -296,6 +305,7 @@ fn run() -> Result<()> {
         Some(arg) if arg == "--history" => Kind::History,
         Some(arg) if arg == "--field-cjk" => Kind::Cjk,
         Some(arg) if arg == "--field-plot" => Kind::Plot,
+        Some(arg) if arg == "--chapters" => Kind::Chapters,
         _ => return Err("unknown-mode"),
     };
     let history = kind == Kind::History;
@@ -320,6 +330,7 @@ fn run() -> Result<()> {
             break;
         }
         let revision = check_project(kind)?;
+        if kind == Kind::Chapters && revision.1 != initial.1 { return Err("index-changed"); }
         if revision.0 != initial.0 {
             return Err("prefix-changed");
         }

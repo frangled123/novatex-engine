@@ -67,6 +67,17 @@ class PublicationTest(unittest.TestCase):
         with patch("tools.publication.os.fsync", side_effect=lambda _: self.sink.cancel(self.ticket)):
             self.rejected("superseded")
 
+    def test_lua_receipt_requires_both_runs_and_unchanged_bytes(self):
+        receipt = self.folder / "main.events"
+        receipt.write_bytes(b"wrong")
+        self.entry["builds"]["session"]["events"] = "expected"
+        self.rejected("events-changed")
+        self.entry["builds"]["clean"]["events"] = "expected"
+        self.rejected("events-changed")
+        receipt.write_bytes(b"expected")
+        self.sink.commit(self.ticket, self.entry, self.folder)
+        self.assertEqual(self.sink.pdf.read_bytes(), self.payload)
+
     def test_cross_project_ticket_never_transfers(self):
         self.ticket = publication.Publication(self.folder.parent / "other").begin(self.sources)
         self.rejected("superseded")

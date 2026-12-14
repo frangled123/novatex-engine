@@ -46,7 +46,8 @@ def build_manager(out):
     subprocess.run([rustc, *flags, MANAGER, "-o", binary], check=True, timeout=120)
     return binary, {"version": subprocess.check_output([rustc, "--version"], text=True).strip(),
                     "compiler_sha256": native.sha(Path(rustc)), "flags": flags,
-                    "source_sha256": native.sha(MANAGER), "sha256": native.sha(binary)}
+                    "source_sha256": native.sha(MANAGER), "chapters_sha256": native.sha(MANAGER.with_name("chapters.rs")),
+                    "sha256": native.sha(binary)}
 
 
 def elapsed(start):
@@ -67,11 +68,15 @@ def require_worker(manager):
 
 
 class Session:
-    def __init__(self, manager, program, folder, *, project=None, history=False, field=None):
+    def __init__(self, manager, program, folder, *, project=None, history=False, field=None, chapters=False):
         self.folder = folder
         self.project = project
         self.args = [manager, program]
         self.history = history
+        if chapters:
+            if field is not None or history:
+                raise ValueError("Mixed session modes")
+            self.args.append("--chapters")
         if field is not None:
             if history or field not in {"cjk", "plot"}:
                 raise ValueError("Unknown or mixed session modes")
