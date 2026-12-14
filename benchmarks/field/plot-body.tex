@@ -1,0 +1,19 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\section*{Morning at \place}
+At dawn we counted seven sandpipers by the landing.
+The evening ledger is on page~\pageref{ledger}.
+
+\input{data.tex}
+\begin{center}
+\begin{tikzpicture}[x=8mm,y=6mm]
+  \draw[->] (0,0) -- (7,0) node[right] {hours};
+  \draw[->] (0,0) -- (0,4) node[above] {height};
+  \draw[blue,thick] plot[smooth] coordinates {(0,1) (2,2) (4,3) (6,1)};
+  \draw[dotted] (4,0) -- (4,3) node[above] {high water};
+\end{tikzpicture}
+\end{center}
+Field note: The marker is upright.
+\newpage
+\section{Evening ledger}\label{ledger}
+Our crew returned to \place{} at low tide.
+Near the footbridge we counted five herons.

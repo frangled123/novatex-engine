@@ -66,7 +66,9 @@ Use the [native twin build](native-build.md) for issue #4. It creates a pristine
 
 After verifying the unpatched pair, use the [phase timing procedure](profiling.md) for issue #5. It includes separate checks for default, disabled and enabled timing and measures overhead across balanced orders.
 
-The [Linux session experiment](session.zh-CN.md) for issue #6 builds a separate candidate from the same pin. Its disposable worker accepts only the reviewed two-file project. Run it with a Rust compiler and the same TeX environment as the verified native pair.
+The [Linux session experiment](session.zh-CN.md) for issue #6 builds a separate candidate from the same pin. Its default worker mode accepts only the reviewed two-file project. Run it with a Rust compiler and the same TeX environment as the verified native pair.
+
+Use `python3 tools/bench_field.py --output out/field` for the separate [four-file checks](session.zh-CN.md#中文数学与-tikz-的四文件实验). Rebuild the session candidate for the current source and keep the manager disabled for unreviewed projects. Record session creation, actual body edits, late data edits and early dependency fallback separately.
 
 For [invalidation and publication checks](session.zh-CN.md#失效与成品保护), use the same verified builds and run `python3 tools/check_isolation.py --output out/isolation`. This command intentionally causes a TeX error and a nonconverging reference. Both must preserve the last verified result.
 

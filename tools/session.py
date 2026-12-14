@@ -67,11 +67,15 @@ def require_worker(manager):
 
 
 class Session:
-    def __init__(self, manager, program, folder, *, project=None, history=False):
+    def __init__(self, manager, program, folder, *, project=None, history=False, field=None):
         self.folder = folder
         self.project = project
         self.args = [manager, program]
         self.history = history
+        if field is not None:
+            if history or field not in {"cjk", "plot"}:
+                raise ValueError("Unknown or mixed session modes")
+            self.args.append("--field-" + field)
         if history:
             self.args.append("--history")
         self.process = None
