@@ -25,6 +25,8 @@
 
 ## 版本路线
 
+从 0.6 起，将[跨平台检查和免费运行器约束](ci-platforms.zh-CN.md)贯穿后续 PR。保留 Linux 完整回归，同步核验 Apple Silicon 与 Windows x64。涉及平台、依赖、引擎或里程碑时扩大到 Linux ARM64、macOS Intel、Windows ARM64 与新版 macOS。各平台独立记录实测、模拟、回退、失败、跳过及未支持项。0.9 集中评审发行能力和浏览器路径。
+
 | 里程碑 | 主要工作 | 进入下一阶段的条件 |
 | --- | --- | --- |
 | [0.1](https://github.com/frangled123/novatex-engine/milestone/1) 测试台 | 对照、语料、报告、错误路径 | 自比较稳定。能抓到刻意注入的文字、字形和分页差异 |

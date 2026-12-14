@@ -112,8 +112,33 @@ def host():
 
 
 LAUNCHER = Path(__file__).with_name("child_rss.py").resolve()
-RSS_SUPPORTED = (hasattr(os, "wait4") and hasattr(os, "posix_spawn")
-                 and sys.platform in {"linux", "darwin"})
+POSIX_RSS = (hasattr(os, "wait4") and hasattr(os, "posix_spawn")
+             and sys.platform in {"linux", "darwin"})
+WINDOWS_RSS = sys.platform == "win32" and sys.implementation.name == "cpython"
+RSS_SUPPORTED = POSIX_RSS or WINDOWS_RSS
+RSS_SCOPE = ("child PeakWorkingSetSize in KiB" if WINDOWS_RSS else
+             "max child ru_maxrss in KiB" if POSIX_RSS else "unavailable")
+
+
+def windows_peak_kib(child):
+    """Read the specific child's peak while CPython still owns the process handle."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD),
+                    ("peak", ctypes.c_size_t), ("rest", ctypes.c_size_t * 7)]
+
+    counters = Counters()
+    counters.cb = ctypes.sizeof(counters)
+    query = ctypes.WinDLL("kernel32", use_last_error=True).K32GetProcessMemoryInfo
+    query.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+    query.restype = wintypes.BOOL
+    if not query(int(child._handle), ctypes.byref(counters), counters.cb):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not counters.peak:
+        raise RuntimeError("Empty PeakWorkingSetSize")
+    return math.ceil(counters.peak / 1024)
 
 PROFILE_PREFIX = b"NOVATEX_PROFILE_V1 "
 PROFILE_FUNCTIONS = ("lua_initialize", "load_fmt_file", "main_control", "start_input",
@@ -158,6 +183,17 @@ def timed_process(cmd, cwd, env, samples, timeout=120):
     samples.append(sample)
     start = time.monotonic()
     try:
+        if WINDOWS_RSS:
+            with subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+                try:
+                    stdout, stderr = child.communicate(timeout=timeout)
+                except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                    child.kill()
+                    child.communicate()
+                    raise
+                sample["peak_rss_kib"] = windows_peak_kib(child)
+                return subprocess.CompletedProcess(cmd, child.returncode, stdout, stderr)
         if not RSS_SUPPORTED:
             return subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                   capture_output=True, timeout=timeout)

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Negative controls for the startup probe and the single-variable experiment."""
 
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -82,3 +83,22 @@ class StartupTests(unittest.TestCase):
             file.write_bytes(b"altered")
             with self.assertRaises(RuntimeError):
                 startup.recorded_cache(root, "on", digest)
+
+    def test_cache_accepts_an_alias_of_the_job_root_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "alias").mkdir()
+            root = base / "alias" / ".." / "job"
+            path = root / "runtime-on/cache/xitsmath-regular.lua"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"fixture")
+            digest = startup.native.sha(path)
+            recorder = root / "on-empty/main.fls"
+            recorder.parent.mkdir()
+            recorder.write_text(f"OUTPUT {path}\nINPUT {path}\n")
+            self.assertEqual(startup.recorded_cache(root, "on", digest), path)
+            if os.name == "posix":
+                path.parent.rename(base / "outside")
+                path.parent.symlink_to(base / "outside", target_is_directory=True)
+                with self.assertRaises(RuntimeError):
+                    startup.recorded_cache(root, "on", digest)

@@ -44,7 +44,7 @@ def build_variant(archive, twins, target, jobs, diff, files):
     for path in files:
         shutil.copyfile(native.ROOT / path, src / pin["directory"] / Path(path).name)
     env = dict(baseline["build_env"], PATH=os.environ["PATH"], HOME=settings["HOME"])
-    for tool in ("gcc", "g++", "make"):
+    for tool in (native.CC, native.CXX, "make"):
         binary = shutil.which(tool)
         if not binary or native.sha(Path(binary)) != baseline["toolchain"][tool]["sha256"]:
             raise ValueError(f"Different {tool} from reference build")

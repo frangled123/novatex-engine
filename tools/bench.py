@@ -85,7 +85,9 @@ def compile_document(engine, source, folder):
 
 def compile_project(engine, folder, result, previous=None):
     """Build staged sources. Keep timings even if a pass or validation fails."""
-    args = [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
+    # The native Windows pair passes a fixed argv directly, without a shell wrapper.
+    command = engine if isinstance(engine, tuple) else (engine,)
+    args = [*command, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
             "-no-shell-escape", "--nosocket", "-recorder", "main.tex"]
     elapsed = []
     processes = result["processes"] = []
@@ -294,7 +296,7 @@ def report_header(engines, dpi, mode, extra_tools=()):
                        "version": (version.stdout or version.stderr).decode().splitlines()[0]}
     return {"schema": 3, "system": platform.system(), "arch": platform.machine(),
             "host": measurements.host(), "tools": tools, "source_date_epoch": ENV["SOURCE_DATE_EPOCH"],
-            "rss_scope": ("max child ru_maxrss in KiB" if measurements.RSS_SUPPORTED else "unavailable"),
+            "rss_scope": measurements.RSS_SCOPE,
             "runner_sha256": {p.name: sha(p.read_bytes()) for p in
                               (Path(__file__), Path(measurements.__file__), measurements.LAUNCHER,
                                Path(pdf_semantics.__file__))},
