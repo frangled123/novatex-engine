@@ -1,0 +1,28 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{report}
+\pdfvariable compresslevel=0
+\pdfvariable objcompresslevel=0
+\begin{document}
+\pdfextension dest name{guide} xyz
+\pdfextension outline goto name{guide} {Guide}
+\tableofcontents
+\noindent The final sample is on page~\pageref{sample}.
+\pdfextension startlink goto name{sample} Open the sample.\pdfextension endlink
+\chapter{A week of runoff}
+\newcount\basin
+\basin=1
+\loop
+  \section*{Basin \the\basin}
+  Runoff on the eastern slope joins a stone channel after each storm.
+  One day after the rain we weigh the sediment left in a clean tray.
+  For each basin the control tray stays under cover.
+  \par\medskip
+  \noindent Sample number \the\basin.
+  Dry residue \the\numexpr 4*\basin+11\relax{} grams.
+  \[ r=\frac{m_{\rm dry}-m_{\rm tray}}{A} \]
+  \clearpage
+  \advance\basin by 1
+\ifnum\basin<20
+\repeat
+\input{body.tex}
+\end{document}
