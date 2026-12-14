@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 "use strict";
 
+const cacheId = "novatex-" + new URL(".", location.href).pathname;
+
 function dispatch(worker, command) {
   const start = performance.now();
   return new Promise((resolve, reject) => {
@@ -49,7 +51,7 @@ async function check() {
       await run("edit");
       if (survey) {
         await run("cancel");
-        const cache = await caches.open("novatex-qualification");
+        const cache = await caches.open(cacheId);
         await cache.put(new URL("XITSMath-Regular.otf", location.href), new Response("damaged"));
         await open();
         await run("format");
@@ -66,16 +68,22 @@ async function check() {
     await run("cached");
     worker.terminate();
     // The final Worker must reject this single stale resource and fetch it again.
-    const cache = await caches.open("novatex-qualification");
+    const cache = await caches.open(cacheId);
     await cache.put(new URL("station.tex", location.href), new Response("invalid"));
     await open();
     await run("repaired");
     return {loads, rows};
   } finally {
     if (worker) worker.terminate();
-    await caches.delete("novatex-qualification");
+    await caches.delete(cacheId);
   }
 }
 
 check().catch(error => ({error: String(error), stack: String(error.stack)}))
-  .then(data => fetch("result", {method: "POST", body: JSON.stringify(data)}));
+  .then(async data => {
+    const result = await fetch("result", {method: "POST", body: JSON.stringify(data)});
+    if (!result.ok) throw new Error("Local report rejected");
+    document.body.textContent = "Report sent locally. Close this tab and check the terminal for the verdict.";
+  }).catch(() => {
+    document.body.textContent = "Local report failed. Please check the terminal.";
+  });

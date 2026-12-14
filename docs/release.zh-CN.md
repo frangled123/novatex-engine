@@ -34,7 +34,7 @@ sha256sum out/twins/bin/luahbtex out/twins/bin/novatex out/twins/formats/lualate
 1. 固定版本 `pdfgen.c` 的 `print_ID` 将 UTC 日期和 PDF 的绝对路径拼在一起计算 MD5。即使内容相同，改变目录也会改变两个标识。审核按固定时间 `20250101T000000Z` 和实际路径逐个预测并严格验证这两个值，仅在内存比较时去掉这一项的值。缺少、重复、伪造标识或其余任何字节差异都失败。原始 PDF 保持不变。此规则仅适用于当前构建。
 2. `lualatex.fmt` 在同一主机也不保证字节相同。两次原生基准的格式摘要为 `d2f9aa1e7beb400bca67da67d97c89584e6650b3860fc54d0335ccf83ccae4c1`、`a613e0ea11be4cae89a4d4a163aa59ecd692fdcdc1315272d5b43f8292da501a`。对应的 57 份输出、186 对页面和轮数一致。对另两次原样转储，解压长度为 15381510 和 15386046 字节，活动单元相差 567，恰为 567 个 8 字节记录。差值集中在 `__intarray:w` 对应的临时 Token。上游 `dumpdata.c` 保存包括空闲链的固定内存区，Lua 的 Token 回收时机影响转储。另在一次性副本中于转储前两次强制回收，两组活动单元均降至 399943，空闲区仍有差异。六份诊断格式导出的 17990 份宏定义相同。这是局部成因证据，不能推出任意格式状态等价。发布审核始终做实编对照，不分发共用格式。
 3. 同平台实测、回退和跳过见[平台验收](qualification.zh-CN.md)和 [#28 实际日志](https://github.com/frangled123/novatex-engine/pull/28)。Linux x64、Linux ARM64、macOS 15 两种架构、macOS 26 ARM64 与 Windows x64 各自验证原生双构建。Windows x64 双方使用相同 UCRT 适配。Windows 11 ARM64 原生只验证编译探针，TeX 工具链走 x64 模拟。两种 Windows 均跳过 POSIX 启动器。完整发布审核和会话恢复目前只验收 Linux x64。其他平台核实完整重编。
-4. 浏览器只测 Linux x64 的 Chromium 和 Firefox，两份拉丁文字样例。INITEX 与 LuaLaTeX 分别配置 64 和 192 MiB 线性内存。该数值不含浏览器总开销。未验收 Safari、移动端、浏览器内中文与数学宏包、TikZ、多轮交叉引用或会话恢复。未验证任意用户代码的安全隔离。
+4. #28 时的 Linux 浏览器检查只覆盖两份拉丁文字样例。后续[浏览器验收](qualification.zh-CN.md)增加了中文、XITS 和 TikZ 混排、缓存损坏与恢复。64、192、320 和 512 MiB 各档的线性内存上限不含浏览器总开销。Safari 的结果来自审查方单机，尚未独立复核。未验收移动端、多轮交叉引用、浏览器会话恢复或任意用户代码的安全隔离。
 
 ## 未打补丁的完整构建测量
 

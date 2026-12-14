@@ -15,7 +15,7 @@
 | Windows 11 ARM64 | 原生 ARM64 MSVC 探针，x64 模拟执行的 Python、TeX 与 Poppler | 原生 ARM64 引擎构建未支持，完整重编，跳过 POSIX 启动器 |
 | Linux x64 上的 Chromium、Firefox | 固定源码 WASM，双文件 INITEX、浏览器内生成格式的 LuaLaTeX 文章和混合图文 | 单独计资源、Worker、线性内存与 PDF。未支持会话恢复 |
 
-原生核心集含中文、XITS 数学、TikZ、语义、六组编辑、真实错误位置和失败重试。浏览器覆盖下文的两份小样例。没有在浏览器核验中文、数学宏包、TikZ、任意用户项目或全量 TeX Live。未测 Safari、移动端、Windows 或 macOS 上的浏览器。共享运行器和云端单次测量只给出功能和资源证据。
+原生核心集含中文、XITS 数学、TikZ、语义、六组编辑、真实错误位置和失败重试。Linux 浏览器现已核验三组公开输入，分别是双文件 INITEX、在浏览器内生成格式的 LuaLaTeX 文章、使用 Fandol 中文、XITS 数学和 TikZ 的两页混排。混排还核验取消、损坏字体的选择性重取和恢复。原生 Windows ARM64 双构建已有后续实测，见表前记录和各 PR。下文单列审查方在一台 Mac 上使用临时适配器及直接运行 Darwin 配方和 Safari 手动入口的两次实测。云端没有独立运行 Safari。未覆盖任意用户项目、全量 TeX Live、移动端或 Windows 浏览器。共享运行器数据只作功能及资源证据。
 
 ## 原生复测
 
@@ -50,7 +50,37 @@ python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --output 
 - 首次试验中，64 MiB 足够完成 INITEX。用相同内存上限生成本机 TeX Live 的 LuaLaTeX 格式时发生 OOM。缺少格式时 Kpathsea 尝试启动 `mktexfmt` 也遇到浏览器没有 `fork`。改用独立的 192 MiB 链接，在 Worker 中显式生成格式。此值只代表已测配置，没有测出最低需求。重新生成的格式哈希可不同，同一次使用的格式必须保持不变。
 - [混合图文](../benchmarks/wasm/survey.tex) 使用两页原创样例，同时检查 Fandol 宋体、XITS 数学梯度与偏导符号、TikZ 曲线及站点读数编辑。默认参数栈在加载 amsmath 时用尽，增加参数栈后 192 MiB 在本机 Chromium 中耗尽。仅混合文稿额外使用 [survey.cnf](../benchmarks/wasm/survey.cnf) 和独立的 512 MiB 链接。此上限包含引擎线性内存，不是浏览器进程的峰值或最低要求。
 - 混合文稿编译中取消一次，丢弃 Worker。损坏浏览器私有缓存中的 XITS 字体，要求新 Worker 仅重取该字体，重新生成本地格式，重编后与首次 PDF 逐字节相同。字体只从已安装的本地 TeX 环境按确切文件名读入。没有向用户分发字体与宏包。公开发布资源前仍需单独核对许可。
-- 按实际可执行程序分别记录 Chromium 和 Firefox。当前驱动没有 Safari 入口。没有实测 Safari 时应列为未覆盖，不能用其他 WebKit 浏览器的结果代替。
+- 按实际可执行程序分别记录 Chromium、Google Chrome 和 Firefox。另有下文的 macOS Safari 手动入口。没有实测 Safari 时应列为未覆盖，不能用其他 WebKit 浏览器的结果代替。参见[可选的 320 MiB 混排实验、内存采样和低内存回退](memory.zh-CN.md)。
 - 本机同一次测试用相同的 PDF 读取器对照浏览器和固定源码原生参照。逐页检查 120 DPI 像素、文字、位置、页面和语义，另报 PDF 字节是否相同。重复浏览器修订要求字节一致。浏览器内生成的 `.fmt`、字体、宏包、模块、日志和报告都留在忽略的 `out/`。禁止将本地生成物直接作为发行包。
 
-停用实验时直接使用原生 LuaLaTeX 在新目录完整重编。浏览器失败只报告错误并丢弃 Worker，不自动把源码传给其他机器。
+停用实验时直接使用原生 LuaLaTeX 在新目录完整重编。默认浏览器检查失败时报告错误并丢弃 Worker。可选低内存试验仅在明确内存耗尽后检查本机完整回退。不会自动把源码传给其他机器。
+
+## 在本机 Mac 手动核验 Safari
+
+审查方在 Apple Silicon、TeX Live 2026、Emscripten 3.1.69 和 Safari 27.2 上以临时适配器配合原客户端、Worker 和验证逻辑，观察到三组 16 项操作、10 份 PDF 与同机原生逐字节相同。混排清单 27036587 字节，一次加载、制格式、正文、编辑分别为 293、1521、7803、7964 ms，缓存损坏后只重取 XITS 548096 字节。
+
+随后审查方在一台 Apple Silicon、macOS 27.2.1、Safari 27.2、MacTeX 2026 和 Emscripten 3.1.69 的机器上直接运行了 `b06e1846`，构建和核验均加 `--compact`。普通窗口的 22 项操作通过，13 份 PDF 与同机原生逐字节一致。两档混排修复时均命中 226 项，只重取 XITS 548096 字节。另两次无痕窗口试验都在 INITEX 缓存核验失败，尽管各自返回的五份 PDF 摘要均正确。上述结果只描述审查方的实测环境，未采集 Safari 进程 RSS，也不代表后续修订的验收。
+
+使用无空格路径、已安装的 Apple 命令行工具、GNU make、MacTeX、Poppler、Python PDF 环境、Emscripten 和本机 Safari。确认 `emcc -v` 报告 wasm32 目标，`emar`、`emranlib`、对应的 LLVM 工具和 Node 已在 PATH，SDK 所需的 `EM_CONFIG` 等变量已配置。保留已有的固定源码归档 `out/texlive-source.tar.gz`。输出路径每次使用新目录。若已有核验过的同机原生双构建，替换下面的 `out/mac-native` 并略过前两条命令。
+
+```sh
+python3 tools/build_twins.py --archive out/texlive-source.tar.gz --output out/mac-native --jobs 4
+python3 tools/check_twins.py --build out/mac-native --output out/mac-checks
+python3 tools/build_wasm.py --darwin --archive out/texlive-source.tar.gz --output out/mac-wasm --jobs 4
+python3 tools/check_wasm.py --twins out/mac-native --wasm out/mac-wasm --safari --output out/mac-safari
+```
+
+1. Darwin 选项只在 macOS 启用。configure 与每次 make 显式传入 `AR=emar RANLIB=emranlib`。检查 Graphite2、HarfBuzz 库头、大小、成员列表及首个对象的 WASM 签名。Apple ar 产生的 96 字节空库必须在链接前失败。原版文章子进程设 `max_print_line=1024`，继续严格检查完整的 `lmroman10-regular.otf` 标识和出现顺序。
+2. 仅支持 `/usr/local/texlive/年份` 的系统 MacTeX。核对实际安装根、发行树、系统配置与变量目录。公开发行树之外仅允许 `texmf-config/tex/generic/tex-ini-files/pdftexconfig.tex` 和 `texmf-var/tex/generic/config/language.dat`。要求原生 `.fls` 记录路径与当前 `kpsewhich` 首选路径相同，拒绝链接跳转、遗漏或同名替代。不同的 `pdftexconfig.tex` 可以改变纸张大小。不要从另一棵树补同名文件，或开放整个配置、变量和用户目录。
+3. 在本机 Safari 中使用**单独的普通窗口或临时普通配置**。按终端提示依次打开三个随机的 `http://127.0.0.1` 地址，每条只打开一次。等待报告回传后关闭该标签，再看终端结果。每组最多等待 10 分钟。无需远程自动化、端口转发或外部站点。驱动检查系统 Safari 版本及请求标识以减少误操作，不检测是否处于无痕模式。只服务本轮内存清单，Cache Storage 名含本轮随机路径，正常退出时只删除本轮缓存。手动 Safari 不采集进程 RSS。
+4. 检查 `out/mac-safari/browser.json` 的 `checked` 和各组 `browsers.safari.status`。默认应各有 7、3、6 条操作，合计 10 份 PDF。若在构建和核验两条命令中都加 `--compact`，需要打开四个地址，依次核验 INITEX、文章、320 MiB 和 512 MiB 混排。两档混排均通过时共有 7、3、6、6 条操作和 13 份 PDF。逐页差异须为空，另看 `same_bytes`，不能把仅语义一致写成字节相同。
+
+### 缓存未通过时
+
+INITEX 需要三个 Worker 依次全量加载、全部命中、仅重取损坏的 `station.tex`。在审查方的普通窗口中，`(hits, downloaded, repaired)` 依次为 `(0, 11538007, 0)`、`(8, 0, 0)`、`(7, 34, 1)`。资源大小由实际清单决定。两次无痕测试中，三个 Worker 均为 `(0, 11538007, 0)`，服务端也收到每个资源三次请求。即使 PDF 正确，这种情况仍须保持 `checked=false` 和 `status=failed`。缺少缓存复用证据不能算命中。资源摘要不符、修复数量错误和服务端计数不一致也会失败。
+
+无痕窗口或浏览器策略可能使不同 Worker 无法共享 Cache Storage。看到 `No cross-Worker cache reuse` 时，在 `browsers.safari` 下核对 `error`、`result.loads` 和 `result.requests`。保留失败目录，在单独的普通窗口使用新的输出目录重试。沿用原来的 `--compact` 选择。保持系统隐私设置不变。若策略仍限制缓存共享，请记录失败和环境，无需上传本机清单或生成物。
+
+```sh
+python3 tools/check_wasm.py --twins out/mac-native --wasm out/mac-wasm --safari --output out/mac-safari-retry
+```
