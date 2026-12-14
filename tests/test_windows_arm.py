@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 import unittest
 
@@ -52,3 +53,12 @@ class WindowsArm(unittest.TestCase):
             msys.base_name('href="../msys2-base-x86_64-20261012.sfx.exe"')
         name = "msys2-base-x86_64-20261012.sfx.exe"
         self.assertEqual(msys.base_name('href="' + name + '"'), name)
+
+    def test_lua_acknowledgement_handles_binary_crlf(self):
+        path = self.root / "probe.lua"
+        path.write_text(process.PROBE, newline="\n")
+        for token in (b"done", b"done\r\n", b"fail"):
+            result = subprocess.run(["luahbtex", "--luaonly", path.name], cwd=self.root,
+                                    input=token, capture_output=True, timeout=30)
+            self.assertIn(b"NovaTeX ready", result.stdout)
+            self.assertEqual(result.returncode == 0, token.startswith(b"done"))

@@ -71,10 +71,13 @@ def inspect(child, image, arch, binary_dir):
                           image.resolve(), actual, modules, binary_dir.resolve())
 
 
+PROBE = 'io.write("NovaTeX ready\\n")\nio.flush()\nassert(io.read(4) == "done")\n'
+
+
 def observe(image, arch, root, binary_dir, environment):
     """Hold a real interpreter in Lua, rather than inspecting a short-lived launcher."""
     script = root / "machine.lua"
-    script.write_text('io.write("NovaTeX ready\\n")\nio.flush()\nassert(io.read() == "done")\n')
+    script.write_text(PROBE, newline="\n")
     with subprocess.Popen([image, "--luaonly", script.name], cwd=root, env=environment,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True) as child:
@@ -85,9 +88,11 @@ def observe(image, arch, root, binary_dir, environment):
             if line.strip() != "NovaTeX ready":
                 raise RuntimeError(f"Interpreter probe failed {line!r} status {child.poll()}")
             evidence = inspect(child, image, arch, binary_dir)
-            child.communicate("done\n", timeout=10)
+            # Windows text pipes may translate LF to CRLF, while Lua opens
+            # standard input in binary mode. The acknowledgement has no EOL.
+            output, _ = child.communicate("done", timeout=10)
             if child.returncode:
-                raise RuntimeError("Interpreter probe did not exit cleanly")
+                raise RuntimeError(f"Interpreter probe failed {child.returncode} {output[-400:]}")
         finally:
             guard.cancel()
             if child.poll() is None:
