@@ -1,0 +1,49 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[oneside,openany]{book}
+\usepackage{amsmath}
+\newwrite\cards
+\immediate\openout\cards=main.cards
+\newcount\sampleid
+\newcommand{\sheet}[2]{%
+  \global\advance\sampleid by 1
+  \immediate\write\cards{card-\the\sampleid}%
+  \section*{Sheet \the\sampleid. #1}
+  #2\par\medskip
+  \noindent\textbf{Reduction.} The sampler starts at the western marker and
+  follows the same bearing after each stop. For station $j$ the paired
+  observations in centimetres are $a_j$ and $b_j$. Write the midpoint and
+  half the absolute difference in the last two columns.
+  \[
+    \bar h=\frac{1}{8}\sum_{j=1}^{8}\frac{a_j+b_j}{2},
+    \qquad e_{\max}=\max_{1\leq j\leq8}\frac{|a_j-b_j|}{2}.
+  \]
+  \begin{center}
+  \begin{tabular}{crrrr}
+    Station & West & East & Midpoint & Half range\\\hline
+    \rows
+    \hline
+  \end{tabular}
+  \end{center}
+  \noindent Repeat the level check at the first benchmark of
+  chapter~\ref{start}. The ledger closes on page~\pageref{terminal}.\par
+}
+\newcommand{\rowdata}[1]{\the\sampleid-#1
+  & \the\numexpr110+\sampleid+2*#1\relax
+  & \the\numexpr112+\sampleid+2*#1\relax
+  & \the\numexpr111+\sampleid+2*#1\relax & 1\\}
+\newcommand{\rows}{\rowdata1\rowdata2\rowdata3\rowdata4\rowdata5\rowdata6\rowdata7\rowdata8}
+\begin{document}
+\chapter*{Crossing the tidal plain}
+\noindent Final page \pageref{terminal}.\par
+This field book follows four crews from the western causeway to the
+low islands. Each sheet contains a complete set of paired readings.
+Use the chapter marks to find the four independent survey lines.
+\tableofcontents
+\input{west.tex}
+\input{canal.tex}
+\input{marsh.tex}
+\input{islands.tex}
+\label{terminal}
+\noindent Terminal marker.
+\immediate\closeout\cards
+\end{document}
