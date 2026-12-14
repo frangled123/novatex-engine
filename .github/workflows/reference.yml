@@ -88,6 +88,7 @@ jobs:
           NOVATEX_FORMAT=1 out/format-control
           python3 tools/build_experiment.py format --archive out/texlive-source.tar.gz --jobs 4
           python3 tools/check_startup.py --output out/startup
+          python3 tools/check_font_seed.py --prime --output out/font-seed
           python3 tools/bench_experiment.py format --output out/format-controls
           python3 tools/bench_experiment.py format --case math --output out/format-smoke
       - name: Verify macro token spans, scanner order and diagnostic context
