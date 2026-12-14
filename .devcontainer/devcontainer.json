@@ -1,6 +1,6 @@
 {
   "name": "NovaTeX · LuaLaTeX reference lab",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "postCreateCommand": "sudo sh tools/setup-linux.sh",
+  "postCreateCommand": "sudo sh tools/setup-linux.sh && python3 -m venv .venv && .venv/bin/python -m pip install --only-binary=:all: -r requirements-pdf.txt",
   "remoteUser": "vscode"
 }

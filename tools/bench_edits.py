@@ -72,13 +72,13 @@ def references(text, aux):
     }
 
 
-def build(engine, folder, dpi):
+def build(engine, folder, dpi, evidence=None):
     result = {"aux_before": bench.auxiliary_state(folder)}
     try:
         staged = {name: (folder / name).read_bytes() for name in FILES}
         result["revision"] = identify(staged)["revision"]
         bench.compile_project(engine, folder, result, result["aux_before"] or None)
-        result.update(bench.fingerprint(folder / "main.pdf", dpi, include_words=True))
+        result.update(bench.fingerprint(folder / "main.pdf", dpi, include_words=True, evidence=evidence))
         text = [" ".join(page.pop("words")) for page in result["pages"]]
         aux = (folder / "main.aux").read_text(encoding="utf-8")
         result["references"] = references(text, aux)
@@ -107,7 +107,7 @@ def check_build(row, revision, expected):
     return failures
 
 
-def check_pair(entry, prior):
+def check_pair(entry, prior, evidence, prior_evidence):
     retained = entry["builds"]["retained"]
     clean = entry["builds"]["clean"]
     failures = []
@@ -116,9 +116,10 @@ def check_pair(entry, prior):
     if clean["aux_before"]:
         failures.append("clean tree has auxiliary input")
     if "error" not in clean and "error" not in retained:
-        failures.extend(bench.differences(clean, retained))
+        failures.extend(bench.compare(clean, retained, evidence["clean"], evidence["retained"], entry))
         if not entry["changed_files"]:
-            failures.extend(f"seed {d}" for d in bench.differences(prior, clean))
+            seed_diff = bench.compare(prior, clean, prior_evidence, evidence["clean"], entry)
+            failures.extend(f"seed {d}" for d in seed_diff)
         elif clean["pages"] == prior["pages"]:
             failures.append("edit had no visible effect")
     return failures
@@ -150,6 +151,7 @@ def save_failure(out, folders):
 def replay(engine, dpi, number, out):
     trace = {"run": number, "seed": None, "steps": []}
     prior = None
+    prior_evidence = None
     expected = [2, 2]
     with tempfile.TemporaryDirectory(prefix="edit-", dir=out) as tmp:
         root = Path(tmp)
@@ -167,8 +169,9 @@ def replay(engine, dpi, number, out):
                          order=order, builds={}, failures=[])
             builds = entry["builds"]
             failures = entry["failures"]
+            evidence = {name: [] for name in order}
             for name in order:
-                row = builds[name] = build(engine, folders[name], dpi)
+                row = builds[name] = build(engine, folders[name], dpi, evidence[name])
                 for issue in check_build(row, entry["revision"], expected):
                     failures.append(f"{name} {issue}")
             if prior is None:
@@ -177,11 +180,12 @@ def replay(engine, dpi, number, out):
                     entry["tex_inputs_sha256"] = tex_inputs(folders["retained"])
             else:
                 entry["previous_revision"] = prior["revision"]
-                failures.extend(check_pair(entry, prior))
+                failures.extend(check_pair(entry, prior, evidence, prior_evidence))
                 trace["steps"].append(entry)
             if failures:
                 entry["failure_dir"] = save_failure(out, {"input": before, **folders})
             prior = builds["retained"]
+            prior_evidence = evidence["retained"]
             if "error" in prior or (step == "seed" and failures):
                 break  # There is no valid auxiliary state to carry into the next step.
     return trace
@@ -192,7 +196,8 @@ def main():
     engine = bench.executable("lualatex")
     report = bench.report_header({"reference": engine}, args.dpi, "edit-replay")
     report["runner_sha256"] = {p.name: bench.sha(p.read_bytes())
-                               for p in (Path(__file__), Path(bench.__file__))}
+                               for p in (Path(__file__), Path(bench.__file__),
+                                         Path(bench.pdf_semantics.__file__))}
     out = bench.ROOT / "out"
     out.mkdir(exist_ok=True)
     status = 0
@@ -210,6 +215,8 @@ def main():
                            for name, row in rows.items()]
                 print(item["step"], item["revision"][:12], *timings, item["failures"] or "OK",
                       item.get("failure_dir", ""), flush=True)
+                if "first_difference" in item:
+                    print(json.dumps(item["first_difference"], ensure_ascii=False), file=sys.stderr)
     bench.save_report(report, args.output)
     return status
 

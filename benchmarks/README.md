@@ -27,7 +27,7 @@ The engine uses a fixed source epoch and UTC, disables shell escape and requests
 
 Runs alternate the order of the reference and candidate. Separate warmups are optional. Every build including warmups is compared with the first reference build. A fresh output file, valid PDF envelope, page count, page size, extracted words, bounding boxes, pixel fingerprint and selected auxiliary files are checked. The raw PDF digest is recorded for provenance. Logs with missing characters, font substitutions or overfull boxes fail these fixtures. The maximum is five passes. A non-converging document produces an error. Broader support for externally generated files is planned.
 
-The default raster resolution is 120 dpi. Raise it for detailed visual investigations. Pixel agreement at one resolution does not imply full PDF equivalence. The harness does not yet inspect individual glyph IDs, tagging, links or SyncTeX. Comparisons apply to the same rendering environment.
+The default raster resolution is 120 dpi. Raise it for detailed visual investigations. Pixel agreement at one resolution does not imply full PDF equivalence. Both runners also check [PDF semantics](semantics/README.md) and retain the first differing page and available coordinates. Comparisons apply to the same rendering environment.
 
 ## Real edits
 
@@ -53,6 +53,8 @@ The JSON separates `warmups` and measured `runs`. Each trace records its seed se
 On a difference, inspect `out/<failure_dir>/`. The `input` directory holds the edited sources and pre-build auxiliary files. The build directories contain the resulting files, excluding logs and recorder paths. Execution errors include attempted pass times. A failed retained build stops that trace. The tests deliberately restore a stale two-page PDF after a successful three-page build to exercise this path. These controls establish correctness on the installed engine and make no speedup claim.
 
 ## Interpreting reports
+
+Schema 2 adds PDF reader versions, page font, mapping and glyph geometry evidence, links, labels, ordered bookmarks and structure roles. Word positions now hash bounding boxes separately from text. On PDF differences, inspect `first_difference` in the affected sample of a fresh-project report or the affected step of an edit report. Full rasters and character traces stay out of JSON. An auxiliary-only difference has no PDF coordinates.
 
 - Each sample records total milliseconds, per-pass values, count, auxiliary digests, PDF digest and per-page evidence. The report includes executable hashes, versions, platform, inputs and resolution. The fresh-project runner reports a median over all measured samples and omits P95 below 20 observations. The edit runner keeps raw pairs.
 - Exit 0 means all requested controls passed. Exit 1 indicates a difference. Exit 2 indicates a setup, execution or validation failure. Investigate the earliest difference before making speed claims.

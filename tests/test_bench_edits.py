@@ -147,6 +147,11 @@ class RealEdits(unittest.TestCase):
                     self.assertEqual(row["first_pass_ms"], row["passes_ms"][0])
                     self.assertEqual(row["rerun_ms"], round(sum(row["passes_ms"][1:]), 3))
                 if item["step"] == "middle":
+                    first = item["first_difference"]
+                    self.assertEqual(first["page"], 1)
+                    self.assertEqual(first["reference"]["char"], "3")
+                    self.assertEqual(first["candidate"]["char"], "2")
+                    self.assertIn("bbox_pt", first["reference"])
                     self.assertEqual(retained["aux"], clean["aux"])
                     for diff in ("page count", "p1 pixels", "p1 text", "p1 positions",
                                  "retained sec:dusk printed [2, 2] expected [3, 3]"):
