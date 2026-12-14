@@ -15,7 +15,7 @@
 | 核心 | `windows-2025` | Windows x64，MSVC 探针、TeX Live 和 MinGW 双构建试验 |
 | 扩展 | `ubuntu-24.04-arm` | Linux ARM64，GCC 和原生双构建 |
 | 扩展 | `macos-15-intel` | macOS Intel，Clang 和原生双构建 |
-| 扩展 | `windows-11-arm` | ARM64 编译器与系统探针，单列 x64 模拟路径 |
+| 扩展 | `windows-11-arm` | ARM64 编译器、MSYS2 原生发行包，单列 x64 模拟路径及固定源码目标 |
 | 扩展 | `macos-26` | 新系统 Apple Silicon，Clang 和原生双构建 |
 
 完整 Ubuntu 回归保留。平台工作流只在工具、样例、测试、依赖、引擎、工作流或路线变更的 PR，以及显式手动检查时运行。涉及引擎、补丁、原生构建、平台适配、进程与计量、依赖、CI 或里程碑的变更扩展到已核验的第二组。用合并检出相对第一父提交的文件清单判断，仅输出布尔值。两个标签数组均为工作流中的固定常量。矩阵同时最多两个作业，一个平台失败后其他平台仍会继续。分支更新取消旧运行。范围判定限时 5 分钟，平台作业限时 60 分钟，Ubuntu 完整作业单独限时。
@@ -28,6 +28,14 @@
 - Linux 会话仍单独核验。非 Linux 的会话请求会在创建进程、访问 `/proc` 和服务管道之前返回 `linux-only`。Linux 上没有进程文件系统或管理器时记录不同原因。非 Linux 没有验证写时复制恢复。通用回退只运行原生完整编译。
 - POSIX 对指定子进程用 `wait4` 读峰值 RSS，macOS 从字节换算为 KiB。Windows CPython 在关闭句柄前用 `K32GetProcessMemoryInfo` 读取直接启动进程的峰值工作集。Windows 虚拟环境的 Python 启动器会另起进程，内存控制直接启动基础解释器，以进程编号和 32 MiB 驻留量下限核验测量对象。两种统计口径分别报告。超时终止直接启动的 Windows 进程，未验证任意进程树的回收。基准关闭 shell escape 和套接字。
 - 用 `upstream.json` 固定的归档 SHA-256 和 Git 提交验证源码。Unix 上两次独立构建并生成一个共用格式，macOS 选用 Clang。Windows x64 在已有 MSYS2 时用 UCRT64 工具链分别构建两个 PE，不复用其他平台的输出。Windows 直接传递程序名和格式参数，跳过只能在 POSIX 上执行的包装器单测。Windows ARM64 的原生上游构建保留为未支持，分开记录可运行的控制组。
+
+## Windows 11 ARM64 原生验收
+
+保留此前的 x64 模拟对照与原生 MSVC 探针。两者通过仍需另验引擎。1.0 要求用固定归档独立生成两个 ARM64 程序，完成同机 PDF 差分。禁止用模拟程序或预编译发行包填补源码构建失败。各步骤分别检查退出码，原生失败必须在作业中可见。
+
+在一次性 Windows 11 ARM64 作业按 `tools/setup_portable.py` 准备共享只读 TeX 树和独立的 x64 对照后，执行 `python -u tools/windows_package.py`。脚本使用运行器 MSYS2，缺失时下载带日期的官方 x64 基础工具并验证 SHA-256。仅用 pacman 从 CLANGARM64 仓库安装[发行包](https://packages.msys2.org/packages/mingw-w64-clang-aarch64-texlive-bin)。核实 [MSYS2 ARM64 说明](https://www.msys2.org/docs/arm64/)及[构建配方](https://github.com/msys2/MINGW-packages/blob/master/mingw-w64-texlive-bin/PKGBUILD)。Bash、Python 和 Poppler 可以单独模拟，日志记录实际类型。
+
+使用绝对路径调用 `luahbtex.exe` 和 `lualatex.exe`。进程必须在自己的 Lua 解释器中应答，检查句柄对应的路径、`IsWow64Process2`、`ProcessMachineTypeInfo`、PE 机器码 `0xAA64` 和非系统 DLL 的来源与架构。单独生成格式和缓存，验证实际的字体、类文件及 Lua 模块。按 120 DPI 比较基础、引用、中文、XITS 和 TikZ，保留完整报告在 `out/arm-package/`，仅向日志打印脱敏摘要。发行包试验通过只说明该包可在此环境运行。
 
 ## 复测
 
