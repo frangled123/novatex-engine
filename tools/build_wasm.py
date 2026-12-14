@@ -50,12 +50,18 @@ def recipe(host, jobs):
     ]
 
 
+def survey_link(article):
+    # Same objects. Keep the smaller INITEX and article limits unchanged.
+    return [part.replace("201326592", "536870912") for part in article]
+
+
 def link_modules(root, steps, env):
     # The automake target removes its previous output before every link.
     work = root / "engine"
     directory = work / "texk/web2c"
     assets = {}
-    for prefix, args in zip(("engine", "format"), steps, strict=True):
+    names = ("engine", "format", "survey") if len(steps) == 3 else ("engine", "format")
+    for prefix, args in zip(names, steps, strict=True):
         native.run_logged(args, work, env, root / "build.log")
         for suffix, source in ((".js", "luahbtex"), (".wasm", "luahbtex.wasm")):
             path = root / (prefix + suffix)
@@ -111,10 +117,11 @@ def build(archive, output, jobs):
         env[key] = tool + "-" + llvm[1] if shutil.which(tool + "-" + llvm[1]) else tool
     host = subprocess.check_output(["gcc", "-dumpmachine"], text=True).strip()
     steps = recipe(host, jobs)
+    steps.append(survey_link(steps[-1]))
     header = {"upstream": pin, "configure_changes": edits, "compiler": version.splitlines()[:3],
               "recipe": steps, "builder_sha256": native.sha(Path(__file__))}
     print("Cross compiler", header["compiler"], flush=True)
-    for args in steps[:-2]:
+    for args in steps[:-3]:
         native.run_logged(args, work, env, root / "build.log")
     directory = work / "texk/web2c"
     config = (directory / "w2c/c-auto.h").read_text()
@@ -124,7 +131,7 @@ def build(archive, output, jobs):
         raise RuntimeError("Kpathsea link probe failed")
     if not all("#define SIZEOF_" + key + " 4" in config for key in ("VOID_P", "INT", "LONG")):
         raise RuntimeError("Unexpected wasm32 C data model")
-    header["assets"] = link_modules(root, steps[-2:], env)
+    header["assets"] = link_modules(root, steps[-3:], env)
     (root / "wasm.json").write_text(json.dumps(header, indent=2) + "\n")
     print("Static Workers", header["assets"], flush=True)
 

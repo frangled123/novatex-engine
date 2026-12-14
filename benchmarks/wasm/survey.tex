@@ -1,0 +1,26 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\pdfvariable suppressoptionalinfo=767
+\usepackage{amsmath,unicode-math,tikz}
+\setmathfont{XITSMath-Regular.otf}
+\newfontfamily\river{FandolSong-Regular.otf}[Script=CJK]
+\begin{document}
+\input{station.tex}
+\noindent{\river 潮位观测记录}\par
+\noindent The gauge at \station{} reads \level{} centimetres.\par
+\[
+  \nabla h=(2x,2y),\qquad
+  \symbfup{\nabla}\cdot\symbfup{v}
+       =\frac{\partial v_x}{\partial x}+\frac{\partial v_y}{\partial y}
+\]
+\begin{tikzpicture}[x=1cm,y=.04cm]
+  \draw[->] (0,0)--(7,0);
+  \draw[->] (0,0)--(0,95);
+  \draw[dashed,teal] (0,\level)--(6,\level);
+  \draw[thick,blue] (0,24).. controls (2,52) and (3,32) ..(4,\level)--(6,82);
+  \fill[orange] (4,\level) circle (2pt);
+\end{tikzpicture}
+\newpage
+\noindent{\river 复核水尺读数}\par
+\noindent Second reading for \station{} confirmed.
+\end{document}

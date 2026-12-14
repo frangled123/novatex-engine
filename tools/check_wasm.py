@@ -59,7 +59,7 @@ def variants(files):
 ''')
 
 
-def inspect(folder, kind, code, log, *, article=False):
+def inspect(folder, kind, code, log, *, article=False, survey=False):
     pdf = folder / "main.pdf"
     require("LuaHBTeX, Version 1.24.0" in log and ("LaTeX2e" if article else "(INITEX)") in log,
             "Wrong engine banner")
@@ -77,6 +77,13 @@ def inspect(folder, kind, code, log, *, article=False):
     words = [" ".join(page.pop("words")) for page in result["pages"]]
     reading = 71 if kind in ("edit", "retry") else 64
     expected = [f"The gauge at Brook reads {reading} centimetres.", "Second reading for Brook confirmed."]
+    if survey:
+        require(len(words) == 2 and expected[0] in words[0] and expected[1] in words[1]
+                and "潮位观测记录" in words[0].replace(" ", "") and "复核水尺读数" in words[1].replace(" ", "")
+                and all(symbol in words[0] for symbol in ("∇", "𝛁", "𝜕")), "Wrong survey or math text")
+        require({"FandolSong-Regular", "XITSMath-Regular"} <= set(result["pages"][0]["fonts"])
+                and "tikz.sty" in log, "Missing survey fonts or TikZ")
+        return dict(result, exit=code)
     if article:
         expected = [text + " " + str(page) for page, text in enumerate(expected, 1)]
     require(words == expected, "Wrong station revision or printed page number")
@@ -131,9 +138,9 @@ def format_resources(recorders):
     return resources
 
 
-def article_case(folder, twins, launcher, files, changes):
+def article_case(folder, twins, launcher, files, changes, *, survey=False):
     folder.mkdir()
-    source = (FIXTURE / "article.tex").read_bytes()
+    source = (FIXTURE / ("survey.tex" if survey else "article.tex")).read_bytes()
     refs = {}
     for key in ("first", "edit"):
         dest = folder / key
@@ -144,7 +151,7 @@ def article_case(folder, twins, launcher, files, changes):
             (dest / name).write_bytes(data)
         samples = []
         result = bench.measurements.timed_process([launcher, "--utc", *ARGS[2:]], dest, bench.ENV, samples)
-        row = inspect(dest, key, result.returncode, (dest / "main.log").read_text(), article=True)
+        row = inspect(dest, key, result.returncode, (dest / "main.log").read_text(), article=True, survey=survey)
         refs[key] = dict(row, process=samples[0], **bench_edits.identify(sources))
     resources = format_resources([twins / "formats/lualatex.fls", folder / "first/main.fls"])
     require(not {"main.tex", "station.tex", "texmf.cnf", "lualatex.fmt"} & resources.keys(),
@@ -152,19 +159,33 @@ def article_case(folder, twins, launcher, files, changes):
     files = dict(files, **resources)
     files["main.tex"] = source
     files["texmf.cnf"] += (FIXTURE / "format.cnf").read_bytes()
+    if survey:
+        files["texmf.cnf"] += (FIXTURE / "survey.cnf").read_bytes()
+        for name in ("FandolSong-Regular.otf", "XITSMath-Regular.otf"):
+            font = Path(subprocess.check_output(["kpsewhich", name], text=True, timeout=15).strip())
+            require(font.is_file() and font.name == name and 0 < font.stat().st_size <= 16 * 1024 * 1024,
+                    f"Missing or invalid survey font {name}")
+            files[name] = font.read_bytes()
+        require(refs["first"]["pages"][0]["pixels"] != refs["edit"]["pages"][0]["pixels"]
+                and refs["first"]["pages"][1] == refs["edit"]["pages"][1], "Wrong survey reflow")
     return refs, files
 
 
-def check_loads(data, assets, article=False):
+def check_loads(data, assets, article=False, survey=False):
     rows = data["loads"]
     count = len(assets)
-    expected = [(0, sum(map(len, assets.values())), 0), (count, 0, 0), (count - 1, len(assets["station.tex"]), 1)]
+    damaged = "XITSMath-Regular.otf" if survey else "station.tex"
+    expected = [(0, sum(map(len, assets.values())), 0)]
+    if not article:
+        expected.append((count, 0, 0))
+    if survey or not article:
+        expected.append((count - 1, len(assets[damaged]), 1))
     observed = [(r["hits"], r["downloaded"], r["repaired"]) for r in rows]
-    require(observed == (expected[:1] if article else expected), "Unexpected network, cache or corruption recovery")
+    require(observed == expected, "Unexpected network, cache or corruption recovery")
     for name in assets:
-        require(data["requests"].get(name) == (2 if not article and name == "station.tex" else 1),
+        require(data["requests"].get(name) == (2 if (survey or not article) and name == damaged else 1),
                 "Browser and server transfer counts disagree")
-    require(data["requests"].get("worker.js") == (1 if article else 3), "Wrong worker count")
+    require(data["requests"].get("worker.js") == len(expected), "Wrong worker count")
 
 
 def check_memory(row):
@@ -177,12 +198,15 @@ def check_memory(row):
                 math.isfinite(row["copy_ms"]) and row["copy_ms"] >= 0, "Incomplete memory-copy evidence")
 
 
-def verify_browser(folder, data, reference, assets, *, article=False):
-    check_loads(data, assets, article)
+def verify_browser(folder, data, reference, assets, *, article=False, survey=False):
+    check_loads(data, assets, article, survey)
     expected = ["format", "first", "edit"] if article else list(CASES)
+    if survey:
+        expected.extend(("cancel", "format", "repaired"))
     require([row["kind"] for row in data["rows"]] == expected, "Wrong worker sequence")
     files = sorted(name for name in assets if not name.startswith("engine."))
     earlier = {}
+    current_format = None
     for row in data["rows"]:
         key = row["kind"]
         if key == "cancel":
@@ -190,12 +214,15 @@ def verify_browser(folder, data, reference, assets, *, article=False):
                     "A cancelled worker completed")
             continue
         if article:
-            require(row["memory_bytes"] == LIMIT * 3 and row["growth_refused"] and row["copy_bytes"] == 0,
+            require(row["memory_bytes"] == LIMIT * (8 if survey else 3) and row["growth_refused"]
+                    and row["copy_bytes"] == 0,
                     "Unexpected article memory budget")
-        else:
+        if key == "format":
+            files = sorted(name for name in assets if not name.startswith("engine."))
+        if not article:
             check_memory(row)
         require(row["names"] == files, "Virtual filesystem leaked between builds")
-        dest = folder / key
+        dest = folder / ("format-retry" if key == "format" and current_format else key)
         dest.mkdir()
         encoded = row.pop("pdf")
         if encoded:
@@ -206,10 +233,12 @@ def verify_browser(folder, data, reference, assets, *, article=False):
             require(row["code"] == 0 and not encoded and row["format_bytes"] > 0 and
                     "Beginning to dump on file lualatex.fmt" in log, "Missing browser format")
             files = sorted([*files, "lualatex.fmt"])
+            current_format = row["format_sha256"]
+            require(re.fullmatch("[0-9a-f]{64}", current_format), "Wrong format digest")
             continue
         if article:
-            require(row["format_sha256"] == data["rows"][0]["format_sha256"], "Browser format changed")
-        result = inspect(dest, key, row["code"], log, article=article)
+            require(row["format_sha256"] == current_format, "Browser format changed")
+        result = inspect(dest, key, row["code"], log, article=article, survey=survey)
         ref = reference[{"retry": "edit", "cached": "first", "repaired": "first"}.get(key, key)]
         row.update(result=result, revision=ref["revision"])
         if key == "error":
@@ -227,18 +256,20 @@ def validate_build(root):
     require(build["upstream"] == json.loads(native.PIN.read_text()), "Wrong WASM upstream")
     require(build["builder_sha256"] == native.sha(Path(__file__).with_name("build_wasm.py")),
             "Rebuild the Worker with this recipe")
-    assets = {name: (root / name).read_bytes() for name in ("engine.js", "engine.wasm", "format.js", "format.wasm")}
+    assets = {name: (root / name).read_bytes() for name in
+              ("engine.js", "engine.wasm", "format.js", "format.wasm", "survey.js", "survey.wasm")}
     require(build["assets"] == {name: bench.sha(data) for name, data in assets.items()},
             "Changed Worker bundle")
     return build, assets
 
 
 def exercise(root, report, args, case, programs, reference, files, changes):
-    article = case == "article"
-    prefix = "format" if article else "engine"
+    article = case in ("article", "survey")
+    survey = case == "survey"
+    prefix = {"initex": "engine", "article": "format", "survey": "survey"}[case]
     bundle = {**files, **{"engine." + ext: programs[prefix + "." + ext] for ext in ("js", "wasm")}}
     config = dict(manifest={k: bench.sha(v) for k, v in bundle.items()},
-                  args=ARTICLE_ARGS if article else ARGS, variants=changes)
+                  args=ARTICLE_ARGS if article else ARGS, variants=changes, survey=survey)
     if article:
         config["formatArgs"] = ["--utc", *native.FORMAT_ARGS]
     server = browser_host.resources(bundle, config)
@@ -260,7 +291,7 @@ def exercise(root, report, args, case, programs, reference, files, changes):
         folder.mkdir()
         row = record["browsers"][name] = dict(version=version, status="failed")
         data = row["result"] = browser_host.exercise(folder, name, binary, server)
-        verify_browser(folder, data, reference, bundle, article=article)
+        verify_browser(folder, data, reference, bundle, article=article, survey=survey)
         row.update(status="passed")
         print("Browser assets", case, name, json.dumps(data["loads"]), flush=True)
         for sample in data["rows"]:
@@ -290,11 +321,14 @@ def run(args):
         exercise(simple, report, args, "initex", programs, reference, files, changes)
         refs, assets = article_case(article, twins, launchers["reference"], files, changes)
         exercise(article, report, args, "article", programs, refs, assets, changes)
+        survey = root / "survey"
+        refs, assets = article_case(survey, twins, launchers["reference"], files, changes, survey=True)
+        exercise(survey, report, args, "survey", programs, refs, assets, changes)
         check_twins.verify_install(twins)
         report["checked"] = True
     finally:
         bench.save_report(report, root / "browser.json")
-    print("Verified browser INITEX and local LuaLaTeX format. Session restore unsupported.", flush=True)
+    print("Verified browser INITEX, local LuaLaTeX, Chinese, XITS and TikZ. Session restore unsupported.", flush=True)
 
 
 def main():

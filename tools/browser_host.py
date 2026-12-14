@@ -94,7 +94,7 @@ def exercise(folder, name, binary, content):
         thread.start()
         try:
             with start(name, binary, url, Path(profile), log) as process:
-                deadline = time.monotonic() + 180
+                deadline = time.monotonic() + (360 if "XITSMath-Regular.otf" in content else 180)
                 try:
                     while not server.done.wait(.2):
                         if process.poll() is not None or time.monotonic() >= deadline:

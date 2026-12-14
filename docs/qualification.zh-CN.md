@@ -13,7 +13,7 @@
 | macOS 15 Apple Silicon、Intel 和 macOS 26 Apple Silicon | 原生 Apple Clang、LuaHBTeX 和双构建，分开检验 Mach-O | 请求 Linux 会话时按 `linux-only` 回退 |
 | Windows Server 2025 x64 | 原生 MSVC 探针，MinGW UCRT64 双构建和回调适配 | 完整重编，跳过 POSIX 启动器 |
 | Windows 11 ARM64 | 原生 ARM64 MSVC 探针，x64 模拟执行的 Python、TeX 与 Poppler | 原生 ARM64 引擎构建未支持，完整重编，跳过 POSIX 启动器 |
-| Linux x64 上的 Chromium、Firefox | 固定源码 WASM，双文件 INITEX 和浏览器内生成格式的 LuaLaTeX 文章 | 单独计资源、Worker、线性内存与 PDF。未支持会话恢复 |
+| Linux x64 上的 Chromium、Firefox | 固定源码 WASM，双文件 INITEX、浏览器内生成格式的 LuaLaTeX 文章和混合图文 | 单独计资源、Worker、线性内存与 PDF。未支持会话恢复 |
 
 原生核心集含中文、XITS 数学、TikZ、语义、六组编辑、真实错误位置和失败重试。浏览器覆盖下文的两份小样例。没有在浏览器核验中文、数学宏包、TikZ、任意用户项目或全量 TeX Live。未测 Safari、移动端、Windows 或 macOS 上的浏览器。共享运行器和云端单次测量只给出功能和资源证据。
 
@@ -40,14 +40,17 @@ python3 tools/build_wasm.py --archive out/texlive-source.tar.gz --jobs 4
 python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --output out/browser
 ```
 
-- 校验归档的 SHA-256 和 Git 提交后重新解压。仅在静态交叉构建目录内去掉上游五个生成的 configure 脚本中七条缺失变量名的 `='-fPIC'` 语句。严格匹配数量并记录前后摘要。两个 Worker 使用同一批 wasm32 对象，链接固定的 64 和 192 MiB 线性内存。按链接顺序分别保存入口和模块。常规程序和系统格式保持原样。
+- 校验归档的 SHA-256 和 Git 提交后重新解压。仅在静态交叉构建目录内去掉上游五个生成的 configure 脚本中七条缺失变量名的 `='-fPIC'` 语句。严格匹配数量并记录前后摘要。三种 Worker 使用同一批 wasm32 对象，分别链接固定的 64、192 和 512 MiB 线性内存。按链接顺序分别保存入口和模块。常规程序和系统格式保持原样。
 - 在相应探测前先构建归档内的 zlib 和 Kpathsea。前者使 libpng 能检查 `z_const`，在已测环境只改变了五份配置头。后者使 web2c 的链接探测能找到库。缺少它时会误加 `-DNO_DEBUG`，改变 `kpse_fopen_trace` 调用，实测影响 24 个目标文件。两种模块的字节数都相同，哈希各自不同。交叉构建检查 `ZLIB_CONST` 和实际链接探测结果。
-- Ubuntu 24.04 上的 Emscripten 3.1.6 配合 Clang 15 时，旧链接默认值会丢失改名后的入口。链接时若有 `__main_argc_argv` 就显式导出。两次链接都检查生成的 `callMain` 函数定义。仅有指向缺失函数的赋值必须拒绝。最终以浏览器内实际运行结果为准。
+- Ubuntu 24.04 上的 Emscripten 3.1.6 配合 Clang 15 时，旧链接默认值会丢失改名后的入口。链接时若有 `__main_argc_argv` 就显式导出。三次链接都检查生成的 `callMain` 函数定义。仅有指向缺失函数的赋值必须拒绝。最终以浏览器内实际运行结果为准。
 - 临时回环服务器仅按清单响应固定样例、测试脚本和生成资源。按校验值核对引擎和依赖。每次使用独立的临时浏览器配置，在受测浏览器自己的沙箱里运行。只测试受信任的公开输入。任务不访问托管编译服务，不在用户浏览器载入文稿，不导出虚拟文件系统。测试结束删除临时配置和缓存，无持久化 Actions 缓存或上传。
 - [INITEX](../benchmarks/wasm/main.tex) 使用 Computer Modern。记录首次从本机读取的资源正文大小、同 Worker 完整重编、新 Worker 的 Cache API 命中、拒绝损坏缓存并重新获取唯一损坏条目。下载量仅统计清单内资源，不含驱动、协议和浏览器启动。核对资源请求次数，不用耗时推断缓存命中。
 - 逐个新建引擎实例和 MEMFS，检查首次排版、外部文件读数 64 改为 71、第 2 行未定义命令、修正重试、Lua 发出运行标记后终止 Worker、新 Worker 恢复及缓存损坏后重编。实际限制线性内存增长，记录完整复制的字节数和时间并校验复制内容。复制预算为零时直接完整重编，记录 `copy-budget`。没有把复制的内存用作状态快照。线性内存、复制缓冲、JS、虚拟文件和浏览器进程的开销不同。
 - [LuaLaTeX 文章](../benchmarks/wasm/article.tex) 按同机原生格式和文章的实际读取记录收集所需的公开 TeX Live 资源。同名不同内容直接拒绝。按清单准备 Latin Modern 和小型配置。浏览器从 `lualatex.ini` 生成自己的格式，后续两个新实例各自装载同一个浏览器格式。验证两次读数、印出的页码、字体和文本，并拒绝静默回退到 OT1。原生和浏览器之间不交换编译好的格式、Lua 缓存或运行状态。
 - 首次试验中，64 MiB 足够完成 INITEX。用相同内存上限生成本机 TeX Live 的 LuaLaTeX 格式时发生 OOM。缺少格式时 Kpathsea 尝试启动 `mktexfmt` 也遇到浏览器没有 `fork`。改用独立的 192 MiB 链接，在 Worker 中显式生成格式。此值只代表已测配置，没有测出最低需求。重新生成的格式哈希可不同，同一次使用的格式必须保持不变。
+- [混合图文](../benchmarks/wasm/survey.tex) 使用两页原创样例，同时检查 Fandol 宋体、XITS 数学梯度与偏导符号、TikZ 曲线及站点读数编辑。默认参数栈在加载 amsmath 时用尽，增加参数栈后 192 MiB 在本机 Chromium 中耗尽。仅混合文稿额外使用 [survey.cnf](../benchmarks/wasm/survey.cnf) 和独立的 512 MiB 链接。此上限包含引擎线性内存，不是浏览器进程的峰值或最低要求。
+- 混合文稿编译中取消一次，丢弃 Worker。损坏浏览器私有缓存中的 XITS 字体，要求新 Worker 仅重取该字体，重新生成本地格式，重编后与首次 PDF 逐字节相同。字体只从已安装的本地 TeX 环境按确切文件名读入。没有向用户分发字体与宏包。公开发布资源前仍需单独核对许可。
+- 按实际可执行程序分别记录 Chromium 和 Firefox。当前驱动没有 Safari 入口。没有实测 Safari 时应列为未覆盖，不能用其他 WebKit 浏览器的结果代替。
 - 本机同一次测试用相同的 PDF 读取器对照浏览器和固定源码原生参照。逐页检查 120 DPI 像素、文字、位置、页面和语义，另报 PDF 字节是否相同。重复浏览器修订要求字节一致。浏览器内生成的 `.fmt`、字体、宏包、模块、日志和报告都留在忽略的 `out/`。禁止将本地生成物直接作为发行包。
 
 停用实验时直接使用原生 LuaLaTeX 在新目录完整重编。浏览器失败只报告错误并丢弃 Worker，不自动把源码传给其他机器。
