@@ -28,6 +28,23 @@ class FileResolver(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reduction"):
             index.verify({"reference": (row, []), "on": ({**row, "font_reads": 2}, [])}, "empty")
 
+    def test_smoke_without_a_reduction_requires_a_verified_original_retry(self):
+        row = dict(source_sha256="a", pages=[], used=["x"], glyphs={}, passes=1, aux={},
+                   decision="disabled", index_config=False, font_paths=2, font_reads=2)
+        rows = {"reference": (row, []), "on": (dict(row, decision="file-only", index_config=True), [])}
+        record = {}
+        index.assess(rows, "empty", record, True, lambda: (dict(row), []))
+        self.assertEqual(record["qualification"], "full-fallback")
+        self.assertEqual(record["fallback"]["differences"], [])
+        with self.assertRaises(index.NoReduction):
+            index.assess(rows, "empty", {}, False, lambda: self.fail("unexpected retry"))
+        for bad in (dict(row, glyphs={"x": 1}), dict(row, index_config=True)):
+            with self.assertRaises(ValueError):
+                index.assess(rows, "empty", {}, True, lambda: (bad, []))
+        rows["on"][0]["used"] = ["other"]
+        with self.assertRaisesRegex(ValueError, "used"):
+            index.assess(rows, "empty", {}, True, lambda: self.fail("masked a changed font"))
+
     def test_total_includes_checks_and_separate_creation_cost(self):
         row = dict(ms=13, including_generic_ms=30, pdf_ready_ms=10, setup_ms=1,
                    scan_ms=1, fingerprint_ms=1, materialize_ms=1, engine_ms=6, verify_ms=3)

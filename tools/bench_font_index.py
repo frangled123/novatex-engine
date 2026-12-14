@@ -131,6 +131,10 @@ def build(root, twins, mode, phase, pool, creation):
     return result, evidence
 
 
+class NoReduction(ValueError):
+    """Correct output but insufficient evidence of reduced discovery work."""
+
+
 def verify(rows, phase):
     ref, ev = rows["reference"]
     for mode, (row, evidence) in rows.items():
@@ -141,9 +145,29 @@ def verify(rows, phase):
         require(not row["differences"], f"{mode} changed PDF or inputs {row['differences']}")
     if phase == "empty" and "on" in rows:
         on = rows["on"][0]
-        require(on["decision"] == "file-only" and on["font_reads"] < ref["font_reads"]
-                and on["font_paths"] < ref["font_paths"],
-                "No verified reduction in font discovery")
+        require(on["decision"] == "file-only", "Missing file-only trial")
+        if on["font_reads"] >= ref["font_reads"] or on["font_paths"] >= ref["font_paths"]:
+            raise NoReduction("No verified reduction in font discovery")
+
+
+def assess(rows, phase, entry, smoke, retry):
+    try:
+        verify(rows, phase)
+    except NoReduction as exc:
+        if not smoke:
+            raise
+        # A distro may expose only the fonts actually used through .fls.
+        # Reject the trial and check an independent original cold rebuild.
+        # Never classify this as reduced work or admit it to a timing series.
+        entry["reason"] = str(exc)
+        pair = retry()
+        entry["fallback"] = pair[0]
+        require(not pair[0]["index_config"] and pair[0]["decision"] == "disabled",
+                "Fallback unexpectedly changed font lookup")
+        verify({"reference": rows["reference"], "fallback": pair}, "empty")
+        entry["qualification"] = "full-fallback"
+    else:
+        entry["qualification"] = ("reduced" if phase == "empty" and "on" in rows else "original-lookup")
 
 
 def totals(samples):
@@ -204,7 +228,17 @@ def run(args):
                         entry["rows"][role] = pair[0]
                     if not entry.get("declined"):
                         try:
-                            verify(pairs, phase)
+                            if phase == "empty":
+                                print("Recorded font reads and distinct paths",
+                                      {m: (r["font_reads"], r["font_paths"]) for m, (r, _) in pairs.items()},
+                                      flush=True)
+                            def retry():
+                                retry_root = root / "original-retry"
+                                retry_root.mkdir()
+                                return build(retry_root, twins, "reference", "empty", None, None)
+                            assess(pairs, phase, entry, args.smoke, retry)
+                            print("Discovery qualification", phase, entry["qualification"],
+                                  entry.get("reason", ""), flush=True)
                         except ValueError as error:
                             entry["declined"] = str(error)
                     if entry.get("declined"):
@@ -223,7 +257,7 @@ def run(args):
                     print("Font discovery", i + 1, phase, [(m, r["font_reads"], r["ms"])
                           for m, r in entry["rows"].items()], flush=True)
         require(opt.verify(twins)[1:] == (record, proof), "Changed build during sampling")
-        report["summary"] = totals(report["samples"])
+        report["summary"] = {} if args.smoke else totals(report["samples"])
         report["checked"] = True
     finally:
         bench.save_report(report, out / "index.json")
