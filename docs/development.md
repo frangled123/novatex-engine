@@ -80,6 +80,10 @@ The [history experiment](history.zh-CN.md) for issue #11 reuses a verified Linux
 
 The CI workflow uses the Ubuntu distribution's TeX Live for a portability check. For development of engine patches, follow [upstream.json](../upstream.json) and the [technical plan](design.zh-CN.md). Record format, macro tree, fonts and tool versions together. Keep toolchains and test output outside the tracked tree. Do not replace the system executable or write generated formats into a user's regular installation.
 
+## Independent projects
+
+Run `python3 tools/bench_parallel.py --output out/parallel` after checking the native pair. Use `--installed` in a new directory for the platform self-check. The [parallel trial](parallel.zh-CN.md) documents worker counts, serial ordering controls, isolated page stream compression, resource sampling and balanced measurement blocks. Keep the mixed diagnostic batch separate from throughput results.
+
 ## Public CI and cross-platform policy
 
 See the [platform matrix and reproduction guide](ci-platforms.zh-CN.md) for the reviewed labels, the free-use evidence and per-platform limitations.
