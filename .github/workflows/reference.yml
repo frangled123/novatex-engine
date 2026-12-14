@@ -52,6 +52,9 @@ jobs:
       - name: Compare the lecture, atlas and multi-file book after external edits
         timeout-minutes: 9
         run: python3 tools/check_large.py --twins out/twins --output out/large
+      - name: Check Chinese course diagrams, chapter links, writes, restart and undo
+        timeout-minutes: 5
+        run: python3 tools/check_mixing.py --size short --twins out/twins --output out/mixing
       - name: Audit pristine sources and redump a separate LuaLaTeX format
         timeout-minutes: 8
         run: python3 tools/check_release.py --archive out/texlive-source.tar.gz --output out/review

@@ -1,0 +1,25 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\lesson{1}{每次交换留下什么}
+两个量杯的容积均为一升，初始浓度分别为八和二。交换前先将两杯各自
+搅匀，各取出比例 $p$ 的液体，同时倒入对方杯中。若依次操作，第二次
+取样会抽到刚倒入的液体，那将是另一个模型。\par
+记第 $n$ 次交换后的浓度为 $L_n,R_n$。质量守恒逐杯给出
+\begin{equation}\label{eq:balance}
+  L_{n+1}=(1-p)L_n+pR_n,\qquad R_{n+1}=pL_n+(1-p)R_n .
+\end{equation}
+两式相加，中间量抵消。因此在任何一步，和都是十。
+\begin{center}
+\begin{tikzpicture}
+  \draw[teal,very thick] (0,2)--(0,0)--(2,0)--(2,2)
+     (5,2)--(5,0)--(7,0)--(7,2);
+  \fill[teal!25] (.05,.05) rectangle (1.95,1.6);
+  \fill[teal!10] (5.05,.05) rectangle (6.95,1.6);
+  \node at (1,.8) {$L_n$}; \node at (6,.8) {$R_n$};
+  \draw[->,thick] (2.2,1.45)--(4.8,1.45) node[midway,above] {$pL_n$};
+  \draw[<-,thick] (2.2,.55)--(4.8,.55) node[midway,below] {$pR_n$};
+  \draw[dashed,orange,thick] (-.2,\guideheight)--(2.1,\guideheight);
+\end{tikzpicture}\par
+橙色虚线为移动的标尺，液体体积保持不变。
+\end{center}
+当 $p=1/4$ 时，第一步的结果为 $6.5$ 和 $3.5$。
+第~\ref{unit:8}~节会反过来问，仅凭两次读数能否确定操作次序。

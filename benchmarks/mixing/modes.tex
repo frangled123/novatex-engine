@@ -1,0 +1,24 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\lesson{2}{平均值和差值的两个方向}
+只看一只杯子的记录，变化规律并不明显。
+把式~\eqref{eq:balance} 的两行相减，就能消去平均浓度 $m$。
+令 $d_n=L_n-R_n$，$q=1-2p$。得到
+\[
+   \begin{pmatrix}m_{n+1}\\d_{n+1}\end{pmatrix}
+   =\begin{pmatrix}1&0\\0&q\end{pmatrix}
+    \begin{pmatrix}m_n\\d_n\end{pmatrix}.
+\]
+由归纳法，$d_n=q^n d_0$，所以
+$L_n=m_0+q^nd_0/2$，$R_n=m_0-q^nd_0/2$。
+\par\medskip\textbf{边界检验}\quad 当 $p=1$ 时两杯完整互换，
+差值每步变号。即使观察十次后数值回到起点，也不能推出期间没有流动。
+当 $0<p<1$ 时，$|q|<1$，两杯浓度均收敛到 $m_0$。
+\begin{center}
+\begin{tabular}{c|ccc}
+交换比例 & $1/4$ & $1/2$ & $3/4$\\\hline
+$d_1/d_0$ & $1/2$ & 0 & $-1/2$\\
+$d_2/d_0$ & $1/4$ & 0 & $1/4$
+\end{tabular}
+\end{center}
+表中假定初始浓度不同。偶数次读数遮住了递推系数的符号，
+后面将利用这一点构造反例。
