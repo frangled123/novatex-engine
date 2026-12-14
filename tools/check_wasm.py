@@ -12,13 +12,14 @@ import subprocess
 import sys
 
 if __package__:
-    from . import bench, bench_edits, browser_host, build_twins as native, check_twins
+    from . import bench, bench_edits, browser_host, build_twins as native, check_twins, mactex
 else:
     import bench
     import bench_edits
     import browser_host
     import build_twins as native
     import check_twins
+    import mactex
 
 FIXTURE = native.ROOT / "benchmarks/wasm"
 ARGS = ["--ini", "--utc", "--no-shell-escape", "--nosocket", "-recorder", "-halt-on-error",
@@ -35,10 +36,16 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def inputs():
+def font_path(name, mac_root):
+    if mac_root is not None:
+        return mactex.font(name, mac_root)
+    return Path(subprocess.check_output(["kpsewhich", name], text=True, timeout=15).strip())
+
+
+def inputs(mac_root=None):
     files = {name: (FIXTURE / name).read_bytes() for name in ("main.tex", "station.tex", "texmf.cnf")}
     for name in ("cmr10.tfm", "cmr10.pfb"):
-        path = Path(subprocess.check_output(["kpsewhich", name], text=True, timeout=15).strip())
+        path = font_path(name, mac_root)
         require(path.name == name and path.is_file(), f"Missing font {name}")
         files[name] = path.read_bytes()
     files["pdftex.map"] = b"cmr10 CMR10 <cmr10.pfb\n"
@@ -109,7 +116,7 @@ def references(root, engine, files, changes):
     return rows
 
 
-def format_resources(recorders):
+def format_resources(recorders, mac_root=None):
     # Only the installed, public TeX trees. Never serve a directory, compiled
     # Lua cache, native .fmt, user input path or an arbitrary recorder entry.
     resources = {}
@@ -120,17 +127,22 @@ def format_resources(recorders):
             path = Path(line[6:])
             if not path.is_absolute() or ".." in path.parts:
                 continue
-            if not ("texmf-dist" in path.parts or {"texmf", "lib"} <= set(path.parts)
-                    or {"texmf", "share"} <= set(path.parts)):
-                continue
             if not re.fullmatch(r"[\w.+-]+\.(?:ini|tex|ltx|cfg|fd|tfm|txt|dat|def|lua|clo|cls|sty)", path.name):
+                continue
+            if mac_root is not None:
+                if not mactex.allowed(path, mac_root):
+                    continue
+            elif not ("texmf-dist" in path.parts or {"texmf", "lib"} <= set(path.parts)
+                      or {"texmf", "share"} <= set(path.parts)):
                 continue
             require(path.stat().st_size <= 16 * 1024 * 1024, "Unexpectedly large TeX resource")
             content = path.read_bytes()
             require(resources.setdefault(path.name, content) == content, "Ambiguous TeX input basename")
+    if mac_root is not None:
+        require(mactex.PUBLIC.keys() <= resources.keys(), "Missing recorded MacTeX public configuration")
     for style in ("regular", "bold", "italic"):
         name = f"lmroman10-{style}.otf"
-        path = Path(subprocess.check_output(["kpsewhich", name], text=True, timeout=15).strip())
+        path = font_path(name, mac_root)
         require(path.name == name and path.is_file(), f"Missing Latin Modern {style}")
         resources[name] = path.read_bytes()
     require({"lualatex.ini", "latex.ltx", "article.cls", "luaotfload-main.lua"} <= resources.keys(),
@@ -138,7 +150,7 @@ def format_resources(recorders):
     return resources
 
 
-def article_case(folder, twins, launcher, files, changes, *, survey=False):
+def article_case(folder, twins, launcher, files, changes, *, survey=False, mac_root=None):
     folder.mkdir()
     source = (FIXTURE / ("survey.tex" if survey else "article.tex")).read_bytes()
     refs = {}
@@ -150,10 +162,13 @@ def article_case(folder, twins, launcher, files, changes, *, survey=False):
         for name, data in sources.items():
             (dest / name).write_bytes(data)
         samples = []
-        result = bench.measurements.timed_process([launcher, "--utc", *ARGS[2:]], dest, bench.ENV, samples)
+        # Long installation prefixes can split lmroman10-regular.otf in the
+        # native log. Keep the existing ordered, complete marker check.
+        env = dict(bench.ENV, max_print_line="1024")
+        result = bench.measurements.timed_process([launcher, "--utc", *ARGS[2:]], dest, env, samples)
         row = inspect(dest, key, result.returncode, (dest / "main.log").read_text(), article=True, survey=survey)
         refs[key] = dict(row, process=samples[0], **bench_edits.identify(sources))
-    resources = format_resources([twins / "formats/lualatex.fls", folder / "first/main.fls"])
+    resources = format_resources([twins / "formats/lualatex.fls", folder / "first/main.fls"], mac_root)
     require(not {"main.tex", "station.tex", "texmf.cnf", "lualatex.fmt"} & resources.keys(),
             "Resource conflicts with a project file")
     files = dict(files, **resources)
@@ -162,7 +177,7 @@ def article_case(folder, twins, launcher, files, changes, *, survey=False):
     if survey:
         files["texmf.cnf"] += (FIXTURE / "survey.cnf").read_bytes()
         for name in ("FandolSong-Regular.otf", "XITSMath-Regular.otf"):
-            font = Path(subprocess.check_output(["kpsewhich", name], text=True, timeout=15).strip())
+            font = font_path(name, mac_root)
             require(font.is_file() and font.name == name and 0 < font.stat().st_size <= 16 * 1024 * 1024,
                     f"Missing or invalid survey font {name}")
             files[name] = font.read_bytes()
@@ -284,13 +299,17 @@ def exercise(root, report, args, case, programs, reference, files, changes):
                                             for k, v in bundle.items()})
     print("Native", case, [(k, r["process"]["ms"], r["process"]["peak_rss_kib"])
                           for k, r in reference.items()], flush=True)
-    for name in ("chromium", "firefox"):
-        requested = getattr(args, name)
+    for name in ("chromium", "firefox", "safari"):
+        requested = getattr(args, name, None)
         if not requested:
             record["browsers"][name] = {"status": "not-requested"}
             continue
-        binary = bench.executable(requested)
-        version = subprocess.check_output([binary, "--version"], text=True, timeout=15).strip()
+        if name == "safari":
+            binary = None
+            version = browser_host.safari_version()
+        else:
+            binary = bench.executable(requested)
+            version = subprocess.check_output([binary, "--version"], text=True, timeout=15).strip()
         print("Browser", case, name, version, flush=True)
         folder = root / name
         folder.mkdir()
@@ -329,12 +348,13 @@ def run(args):
     engine = str(twins / "bin/luahbtex")
     build, programs = validate_build(wasm)
     root = native.destination(args.output)
-    files = inputs()
+    mac_root = mactex.installation() if sys.platform == "darwin" else None
+    files = inputs(mac_root)
     changes = variants(files)
     report = bench.report_header({"reference": engine}, 120, "browser-wasm32")
     report.update(build=build, baseline=baseline, checked=False)
     for p in (Path(__file__), Path(browser_host.__file__), Path(browser_host.live_rss.__file__),
-              browser_host.SCRIPTS / "client.js",
+              Path(mactex.__file__), browser_host.SCRIPTS / "client.js",
               browser_host.SCRIPTS / "worker.js"):
         report["runner_sha256"][p.name] = native.sha(p)
     try:
@@ -342,10 +362,11 @@ def run(args):
         simple.mkdir()
         reference = references(simple, engine, files, changes)
         exercise(simple, report, args, "initex", programs, reference, files, changes)
-        refs, assets = article_case(article, twins, launchers["reference"], files, changes)
+        refs, assets = article_case(article, twins, launchers["reference"], files, changes, mac_root=mac_root)
         exercise(article, report, args, "article", programs, refs, assets, changes)
         survey = root / "survey"
-        refs, assets = article_case(survey, twins, launchers["reference"], files, changes, survey=True)
+        refs, assets = article_case(survey, twins, launchers["reference"], files, changes,
+                                    survey=True, mac_root=mac_root)
         for case in ("floor", "compact"):
             if getattr(args, case, False):
                 require(case != "compact" or build.get("compact"), "Rebuild with --compact first")
@@ -368,12 +389,15 @@ def main():
     parser.add_argument("--twins", type=Path, default=native.ROOT / "out/twins")
     parser.add_argument("--chromium", help="Chromium or Chrome executable")
     parser.add_argument("--firefox", help="Firefox executable")
+    parser.add_argument("--safari", action="store_true", help="Open each printed loopback URL manually in Safari")
     parser.add_argument("--compact", action="store_true", help="Also check the 320 MiB survey")
     parser.add_argument("--floor", action="store_true", help="Try the survey at 192 MiB before the 512 MiB control")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if not args.chromium and not args.firefox:
-        parser.error("Specify at least one local browser executable")
+    if args.safari and sys.platform != "darwin":
+        parser.error("--safari requires local macOS Safari")
+    if not args.chromium and not args.firefox and not args.safari:
+        parser.error("Specify a local browser")
     try:
         run(args)
     except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build the pinned LuaHBTeX as a Worker-only, static wasm32 experiment on Linux."""
+"""Build the pinned LuaHBTeX as a static Worker on Linux or an opt-in Darwin host."""
 
 import argparse
 import json
@@ -94,9 +94,38 @@ def static_configure(source):
     return edits
 
 
-def build(archive, output, jobs, *, compact=False):
-    if sys.platform != "linux" or not 1 <= jobs <= 8:
-        raise ValueError("Use a Linux cross host and 1 to 8 jobs")
+def host_steps(host, jobs, darwin):
+    if not darwin:
+        return recipe(host, jobs)
+    if not re.fullmatch(r"(?:arm64|aarch64|x86_64)-apple-darwin[0-9.]*", host):
+        raise ValueError("Unexpected Apple Clang target")
+    steps = recipe(host.replace("arm64-", "aarch64-"), jobs)
+    # Recursive makes can otherwise override the environment with Apple's
+    # /usr/bin/ar. Supply both names as explicit make and configure variables.
+    return [step + ["AR=emar", "RANLIB=emranlib"] for step in steps]
+
+
+def inspect_libraries(work, env):
+    result = {}
+    for name in ("graphite2", "harfbuzz"):
+        path = work / "libs" / name / f"lib{name}.a"
+        with path.open("rb") as stream:
+            if path.stat().st_size <= 96 or stream.read(8) != b"!<arch>\n":
+                raise ValueError(f"Missing or empty {name} archive")
+        members = subprocess.check_output(["emar", "t", path], text=True, env=env, timeout=30).splitlines()
+        if not members or not all(m.endswith(".o") for m in members):
+            raise ValueError(f"No usable {name} archive members")
+        obj = subprocess.check_output(["emar", "p", path, members[0]], env=env, timeout=30)
+        if not obj.startswith(b"\0asm\x01\0\0\0"):
+            raise ValueError(f"Non-WASM object in {name}")
+        result[name] = dict(members=len(members), bytes=path.stat().st_size, sha256=native.sha(path))
+    print("Verified static archives", result, flush=True)
+    return result
+
+
+def build(archive, output, jobs, *, compact=False, darwin=False):
+    if sys.platform != ("darwin" if darwin else "linux") or not 1 <= jobs <= 8:
+        raise ValueError("Use Linux or specify --darwin on macOS, with 1 to 8 jobs")
     pin = json.loads(native.PIN.read_text())
     native.verify(archive, pin)
     root = native.destination(output)
@@ -117,8 +146,8 @@ def build(archive, output, jobs, *, compact=False):
         raise ValueError("Expected an Emscripten Clang targeting wasm32")
     for key, tool in (("NM", "llvm-nm"), ("STRIP", "llvm-strip")):
         env[key] = tool + "-" + llvm[1] if shutil.which(tool + "-" + llvm[1]) else tool
-    host = subprocess.check_output(["gcc", "-dumpmachine"], text=True).strip()
-    steps = recipe(host, jobs)
+    host = subprocess.check_output(["clang" if darwin else "gcc", "-dumpmachine"], text=True).strip()
+    steps = host_steps(host, jobs, darwin)
     steps.append(survey_link(steps[-1]))
     if compact:
         steps.append(survey_link(steps[-2], 320))
@@ -128,6 +157,7 @@ def build(archive, output, jobs, *, compact=False):
     print("Cross compiler", header["compiler"], flush=True)
     for args in steps[:-links]:
         native.run_logged(args, work, env, root / "build.log")
+    header["archives"] = inspect_libraries(work, env)
     directory = work / "texk/web2c"
     config = (directory / "w2c/c-auto.h").read_text()
     if "#define ZLIB_CONST 1" not in config:
@@ -148,9 +178,10 @@ def main():
     parser.add_argument("--output", type=Path, default=native.ROOT / "out/wasm")
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--compact", action="store_true", help="Also link a separate 320 MiB survey Worker")
+    parser.add_argument("--darwin", action="store_true", help="Opt in to a macOS cross host")
     args = parser.parse_args()
     try:
-        build(args.archive, args.output, args.jobs, compact=args.compact)
+        build(args.archive, args.output, args.jobs, compact=args.compact, darwin=args.darwin)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         sys.exit(f"Cross build failed. {exc}")
 

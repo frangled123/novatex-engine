@@ -104,7 +104,7 @@ Report each platform separately in the PR, with the exact commit, commands, depe
 
 ## Platform qualification
 
-The [platform qualification report](qualification.zh-CN.md) distinguishes native hosts, emulated tools and actual headless browser tests.
+The [platform qualification report](qualification.zh-CN.md) distinguishes native hosts, emulated tools, headless browser tests and the manual Safari procedure. Use `--darwin` for the optional macOS cross build and `--safari` only with a local operator and the actual Safari application. Keep the temporary loopback addresses local. Record the browser version and OS, and distinguish reviewer observations from fresh runs.
 
 For opt-in trials, see [cold font discovery](font-index.zh-CN.md), [trusted chapter replay](session.zh-CN.md) and [native and browser memory measurements](memory.zh-CN.md). Report cold, general-cache and edit costs separately. Keep the Linux process-tree RSS samples, per-process peaks, WASM memory bounds and explicit copy counts separate. Failed low-memory trials require a verified full rebuild before reporting recovery.
 

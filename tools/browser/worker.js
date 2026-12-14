@@ -12,7 +12,7 @@ async function digest(bytes) {
 
 async function prepare(manifest) {
   const start = performance.now();
-  const cache = await caches.open("novatex-qualification");
+  const cache = await caches.open("novatex-" + new URL(".", location.href).pathname);
   let hits = 0, downloaded = 0, repaired = 0;
   for (const [name, sha] of Object.entries(manifest)) {
     const url = new URL(name, location.href);
