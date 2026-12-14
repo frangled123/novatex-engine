@@ -82,6 +82,7 @@ jobs:
           out/field-tests
           python3 tools/bench_field.py --output out/field
           python3 tools/check_chapters.py --output out/chapters
+          python3 tools/check_folios.py --output out/folios
           python3 tools/check_memory.py --edits 3 --output out/native-memory
       - name: Reject stale sessions and protect the last successful PDF
         run: python3 tools/check_isolation.py --output out/isolation

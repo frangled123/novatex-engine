@@ -8,6 +8,37 @@ from tools import chapter_replay as replay, check_chapters as controls
 
 
 class Chapters(unittest.TestCase):
+    def test_nested_math_changes_without_registered_names_or_sentences(self):
+        a = {"main.tex": replay.CJK + replay.START, "body.tex": b"\\input{ledger.tex}\n",
+             "ledger.tex": b"\\input{bay.tex}\n\\input{rocks.tex}\n",
+             "bay.tex": "在第 $i$ 段计数。\n".encode(), "rocks.tex": br"\[n_1+n_2=7\]"}
+        self.assertEqual(replay.graph(a), ["ledger.tex", "bay.tex", "rocks.tex"])
+        self.assertIsNone(replay.decline(a, {**a, "bay.tex": "总数为 $x^2+1$。".encode()}))
+        for text in (br"$\directlua{print(3)}$", br"\def\x{2}", br"\time", br"\randomseed",
+                     br"\sffamily", br"$x^^5cy$", b"$x", b"$$1$$", b"\xff", b"a\0", b"%"):
+            with self.subTest(text=text):
+                self.assertEqual(replay.decline(a, {**a, "bay.tex": text}), "outside-grammar")
+        for name, value in (("ledger.tex", b"\\input{ledger.tex}"), ("bay.tex", b"\\input{rocks.tex}"),
+                            ("rocks.tex", b"\\input{missing.tex}")):
+            self.assertIsNone(replay.graph({**a, name: value}))
+        moved = {**a, "ledger.tex": b"\\input{rocks.tex}\n\\input{bay.tex}\n"}
+        self.assertEqual(replay.decline(a, moved), "input-order-changed")
+        self.assertEqual(replay.decline(a, {**a, "ctex.sty": b""}), "lookup-set-changed")
+
+    def test_nested_order_and_glyph_corruption_rejected(self):
+        good = dict(local_order=["a.tex", "b.tex"], glyphs=["same ink"])
+        for wrong in (dict(good, glyphs=["different glyph"]), dict(good, local_order=["b.tex", "a.tex"])):
+            builds = dict(clean=good, retained=good, session=wrong)
+            with patch.object(replay.replay, "compare"), self.assertRaises(ValueError):
+                replay.compare(dict(builds=builds, source_sha256=["a.tex", "b.tex"]), {}, {})
+
+    def test_nesting_budget(self):
+        files = {"main.tex": replay.MAIN + replay.START, "body.tex": b"\\input{ch0.tex}"}
+        for i in range(8):
+            files[f"ch{i}.tex"] = f"\\input{{ch{i+1}.tex}}".encode()
+        self.assertIsNone(replay.graph({**files, "ch8.tex": b"end"}))
+        self.assertTrue(replay.graph({**files, "ch7.tex": b"end"}))
+
     def setUp(self):
         self.seed = controls.article({"clay.tex": b"One.\n", "salt-5.tex": b"Two.\n"})
 
