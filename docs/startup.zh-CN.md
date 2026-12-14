@@ -49,6 +49,8 @@ python3 tools/bench_experiment.py format --case math --runs 30 --warmups 1 --out
 
 ## 优化构建上的字体缓存试验
 
+另见[空缓存直接排版](font-index.zh-CN.md)，在首次排版时减少不必要的字体名称索引工作。
+
 在同一 Linux 环境按[同配置构建基准](optimization.zh-CN.md)准备 `-O2` 双构建。实验仅用于本机受信任的 XITS 数学样例，默认关闭。命令会新建隔离的运行目录。
 
 ```sh
