@@ -15,6 +15,21 @@ from tools import bench_edits as edits, build_twins as native, check_twins as ch
 
 
 class NativeControls(unittest.TestCase):
+    def test_independent_suites_cannot_hide_a_failed_worker(self):
+        def fail_one(argv, **options):
+            if "extended" in argv:
+                raise subprocess.CalledProcessError(1, argv)
+        out = self.root / "checks"
+        out.mkdir()
+        with patch.object(check.native, "destination", return_value=out), \
+             patch.object(check, "verify_install", return_value=({"reference": "a", "candidate": "b"}, {})), \
+             patch.object(check, "probe"), patch.object(check.subprocess, "run", side_effect=fail_one):
+            with self.assertRaises(subprocess.CalledProcessError):
+                check.check(self.root, out, suite_jobs=2)
+            self.assertFalse((out / "verified.json").exists())
+        with self.assertRaisesRegex(ValueError, "correctness workers"):
+            check.check(self.root, out, suite_jobs=3)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

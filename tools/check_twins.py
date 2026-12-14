@@ -3,6 +3,7 @@
 """Check the isolated native pair and run the public documents and edit trace."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
@@ -92,15 +93,16 @@ def check_pair(ref, candidate, manifests, fmt, case="pair"):
     require(formats == [fmt], "Unexpected format in benchmark")
 
 
-def check(root, output, *, candidate=None, check_sample=None):
+def check(root, output, *, candidate=None, check_sample=None, suite_jobs=1):
+    require(suite_jobs in (1, 2), "Use one or two correctness workers")
     launchers, build = verify_install(root)
     if candidate:
         launchers["candidate"] = candidate
     out = native.destination(output)
     lookups = probe(root, launchers)
     print("Kpathsea, format, Lua, font and cache lookups agree", flush=True)
-    reports = {}
-    for suite in (*bench.SUITES, "edits"):
+
+    def run_suite(suite):
         target = out / (suite + ".json")
         # First-use Lua font loading can consume extra files. The harness
         # checks all warmup PDFs too. Compare read order after both have run.
@@ -109,6 +111,19 @@ def check(root, output, *, candidate=None, check_sample=None):
         subprocess.run([sys.executable, *runner, "--reference", launchers["reference"],
                         "--candidate", launchers["candidate"], "--output", target],
                        cwd=native.ROOT / "tools", check=True)
+        return target
+
+    # The initial pristine run stays serial to prime the common font cache.
+    # Only overlap separate correctness suites, never the members of a pair.
+    suites = (*bench.SUITES, "edits")
+    if suite_jobs == 1:
+        targets = map(run_suite, suites)
+    else:
+        print("Independent correctness suites, 2 workers. Ignore timings.", flush=True)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            targets = list(pool.map(run_suite, suites))
+    reports = {}
+    for suite, target in zip(suites, targets, strict=True):
         report = json.loads(target.read_text())
         fmt = build["format_sha256"]
         if suite == "edits":

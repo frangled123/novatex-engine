@@ -149,7 +149,11 @@ def main():
     parser.add_argument("--case", choices=bench.NAMES + bench.EXTENDED + list(bench.SEMANTICS))
     parser.add_argument("--runs", type=int, default=30)
     parser.add_argument("--warmups", type=int, default=1)
+    parser.add_argument("--suite-jobs", type=int, choices=(1, 2), default=1,
+                        help="Concurrent correctness suites after serial twin checks")
     args = parser.parse_args()
+    if args.case and args.suite_jobs != 1:
+        parser.error("Keep timing trials serial")
     if args.runs < 1 or args.warmups < 0:
         parser.error("runs must be positive and warmups nonnegative")
     try:
@@ -162,7 +166,7 @@ def main():
             check_default(paths)
             for mode in ("off", "on"):
                 print("Checking", mode, flush=True)
-                check_twins.check(twins, out / mode, candidate=paths[mode],
+                check_twins.check(twins, out / mode, candidate=paths[mode], suite_jobs=args.suite_jobs,
                                   check_sample=lambda row, candidate, case: check_sample(
                                       row, candidate and mode == "on", case))
         engines(twins, args.profile.resolve())
