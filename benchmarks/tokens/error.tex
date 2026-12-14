@@ -1,0 +1,10 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\errorcontextlines=10
+\begin{document}
+\def\dispatch#1{\inspect{#1}\relax}
+\def\inspect#1{\ifnum#1=2 \MissingSurveyCommand\fi}
+\dispatch{1}
+\dispatch{1}
+\dispatch{2}
+\end{document}

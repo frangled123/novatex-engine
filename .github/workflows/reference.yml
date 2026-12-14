@@ -62,9 +62,18 @@ jobs:
           python3 tools/check_startup.py --output out/startup
           python3 tools/bench_experiment.py format --output out/format-controls
           python3 tools/bench_experiment.py format --case math --output out/format-smoke
+      - name: Verify macro token spans, scanner order and diagnostic context
+        run: |
+          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/token_control.c -o out/token-control
+          NOVATEX_TOKENS=1 out/token-control
+          python3 tools/build_experiment.py tokens --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/check_tokens.py --output out/token-traces
+          python3 tools/bench_experiment.py tokens --output out/token-controls
+          python3 tools/bench_experiment.py tokens --case micro --output out/micro-smoke
+          python3 tools/bench_experiment.py tokens --case survey --output out/survey-smoke
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format}/candidate/build.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done

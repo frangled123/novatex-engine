@@ -1,0 +1,15 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\newcount\surveyMarks
+\newcount\rounds
+\def\markone{\advance\surveyMarks by 1\relax}
+\def\tenmarks{\markone\markone\markone\markone\markone
+  \markone\markone\markone\markone\markone}
+\begin{document}
+\loop
+  \tenmarks
+  \advance\rounds by 1
+\ifnum\rounds<10000\repeat
+\ifnum\surveyMarks=100000\else\errmessage{Wrong tally}\fi
+The finished sheet contains \the\surveyMarks{} marks.
+\end{document}
