@@ -76,6 +76,13 @@ class Publication:
                 allowed = set(current) | {"main.log", "main.fls", "main.aux", "main.pdf"}
                 if ".toc" in candidate["aux"]:
                     allowed.add("main.toc")
+                if "events" in candidate or "events" in reference:
+                    receipt = folder / "main.events"
+                    if (candidate.get("events") != reference.get("events") or not receipt.is_file()
+                            or receipt.is_symlink() or not isinstance(candidate.get("events"), str)
+                            or receipt.read_bytes() != candidate["events"].encode("ascii")):
+                        raise Refused("events-changed")
+                    allowed.add("main.events")
                 if (any(p.name not in allowed or p.is_symlink() for p in folder.iterdir())
                         or bench_edits.identify(current)["revision"] != request.revision
                         or bench.auxiliary_state(folder) != candidate["aux"]

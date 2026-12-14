@@ -78,6 +78,7 @@ jobs:
           rustc --edition=2021 --test engine/session.rs -o out/field-tests
           out/field-tests
           python3 tools/bench_field.py --output out/field
+          python3 tools/check_chapters.py --output out/chapters
       - name: Reject stale sessions and protect the last successful PDF
         run: python3 tools/check_isolation.py --output out/isolation
       - name: Verify a shipped prefix, forward references and full suffix reflow
