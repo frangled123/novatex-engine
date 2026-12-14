@@ -21,6 +21,7 @@ else:
     import release_inputs
 
 require = release_inputs.require
+review_sources = release_inputs.review_sources
 
 
 def check_environment(report, current, suite):
@@ -37,7 +38,7 @@ def check_environment(report, current, suite):
     require(report["tools"] == tools, f"Changed tools for {suite}")
 
 
-def verify_baseline(build, checks):
+def verify_baseline(build, checks, plan=None):
     launchers, record = check_twins.verify_install(build)
     require(record["builder_sha256"] == native.sha(Path(native.__file__)), "Stale native recipe")
     jobs = {arg[2:] for step in record["recipe"] for arg in step if arg.startswith("-j")}
@@ -57,10 +58,14 @@ def verify_baseline(build, checks):
     reports = proof["reports_sha256"]
     require(set(reports) == {*bench.SUITES, "edits"}, "Incomplete native validation")
     current = bench.report_header(launchers, 120, "release-audit", ("bibtex", "kpsewhich"))
+    if plan is None:
+        plan = list(projects())
     for suite, digest in reports.items():
         path = checks / (suite + ".json")
         require(native.sha(path) == digest, f"Changed report {suite}")
-        check_environment(json.loads(path.read_text()), current, suite)
+        report = json.loads(path.read_text())
+        check_environment(report, current, suite)
+        review_sources.check_report(report, suite, plan)
     return launchers, record, proof
 
 
@@ -104,16 +109,8 @@ def inputs(folder, fmt, sha):
     return bench.measurements.digest(manifest)
 
 
-def projects():
-    for suite, names in bench.SUITES.items():
-        base = bench.WORKLOADS if suite == "extended" else bench.CASES
-        for name in names:
-            source = bench.SEMANTICS.get(name, base / (name + ".tex"))
-            files = {"main.tex": source.read_bytes()}
-            if name == "bibliography":
-                files["sources.bib"] = (base / "sources.bib").read_bytes()
-            yield name, files, None
-    yield from edits.history()
+def projects(revision="HEAD"):
+    return review_sources.projects(review_sources.snapshot(native.ROOT, revision))
 
 
 def compile_case(engine, folder, name, files, edit):
@@ -135,11 +132,11 @@ def compile_case(engine, folder, name, files, edit):
     return row
 
 
-def compare(out, launchers, formats):
+def compare(out, launchers, formats, plan):
     hashes = {role: native.sha(fmt) for role, fmt in formats.items()}
     rows = []
     previous = None
-    for name, files, changed in projects():
+    for name, files, changed in plan:
         edit = changed is not None
         pair = {}
         for role, engine in launchers.items():
@@ -180,13 +177,16 @@ def run(args):
     build = args.build.resolve()
     require(build.is_relative_to(native.ROOT / "out"), "Use an isolated native build")
     audit = release_inputs.audit(args.archive, build)
-    launchers, record, proof = verify_baseline(build, args.checks)
+    plan = list(projects(audit["revision"]))
+    launchers, record, proof = verify_baseline(build, args.checks, plan)
+    require(release_inputs.clean_revision() == audit["revision"], "Checkout changed before compilation")
+    print("Embedded sources", json.dumps(audit["embedded_sources"], sort_keys=True), flush=True)
     print("Release inputs", audit["upstream_files"], "upstream files,", len(audit["notice_inputs"]),
           "notice inputs,", len(audit["experiments"]), "separate experiments", audit["sources_sha256"], flush=True)
     out = native.destination(args.output)
     launchers["candidate"], fmt = redump(build, out, record)
     formats = {"reference": build / "formats/lualatex.fmt", "candidate": fmt}
-    rows, hashes = compare(out, launchers, formats)
+    rows, hashes = compare(out, launchers, formats, plan)
     require(verify_baseline(build, args.checks)[1:] == (record, proof), "Baseline changed")
     report = bench.report_header(launchers, 120, "release-audit", ("bibtex", "kpsewhich"))
     report.update(audit=audit, native=record, verification=proof, formats=hashes, pairs=rows,

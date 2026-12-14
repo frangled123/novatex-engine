@@ -10,9 +10,9 @@ import subprocess
 import tarfile
 
 if __package__:
-    from . import build_experiment, build_profile, build_session, build_twins as native, measurements
+    from . import build_experiment, build_profile, build_session, build_twins as native, measurements, review_sources
 else:
-    import build_experiment, build_profile, build_session, build_twins as native, measurements
+    import build_experiment, build_profile, build_session, build_twins as native, measurements, review_sources
 
 
 def require(condition, message):
@@ -44,6 +44,7 @@ def recipe_inputs(root):
     for name, digest in sums.items():
         path = root / name
         require(not path.is_symlink() and native.sha(path) == digest, f"Changed recipe input {name}")
+    sums.update(review_sources.embedded(review_sources.snapshot(root)))
     return sums
 
 
@@ -101,9 +102,14 @@ def experiments(source, inputs):
 
 def clean_revision():
     root = native.ROOT
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     require(subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root).returncode == 0,
             "Review a clean Git checkout")
-    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    extra = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z",
+                                     "--", "benchmarks", "engine", "patches", "release", "tools"], cwd=root)
+    require(not extra, "Untracked review inputs")
+    review_sources.snapshot(root, revision)
+    return revision
 
 
 def audit(archive, build):
@@ -120,6 +126,9 @@ def audit(archive, build):
     files = {name: native.sha(root / name) for name in paths}
     require(set(inputs) | {"release/inputs.sha256", "release/notices.sha256"} <= files.keys(),
             "Untracked build input")
+    embedded = {p: sha for p, sha in inputs.items() if p.startswith("benchmarks/")}
+    require(all(files[p] == sha for p, sha in inputs.items()), "Recipe changed during audit")
     return dict(revision=revision, sources=files, sources_sha256=measurements.digest(files),
+                embedded_sources=embedded,
                 upstream=pin, upstream_files=count, notice_inputs=notices, experiments=optional,
                 default_patches=pin["patches"])
