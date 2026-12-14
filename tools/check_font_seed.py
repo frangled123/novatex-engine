@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 import re
 import shutil
+import sys
 import tempfile
 import time
 
@@ -106,6 +107,20 @@ def directories(deps):
     return {d: sorted(p.name for p in d.iterdir()) for d in parents}
 
 
+def install_cache(staged, dest):
+    if sys.platform != "win32":
+        staged.replace(dest)
+        return
+    # Windows cannot replace an existing directory. This is a private empty
+    # placeholder, and no TeX process can start before restore returns.
+    dest.rmdir()
+    try:
+        staged.rename(dest)
+    except OSError:
+        dest.mkdir()
+        raise
+
+
 class Seed:
     """One process, one trusted test project. Never read a supplied cache manifest."""
 
@@ -136,7 +151,7 @@ class Seed:
                 shutil.copytree(self.cache, staged, symlinks=True)
                 if inventory(staged) != self.expected:
                     return "copy-changed"
-                staged.replace(dest)
+                install_cache(staged, dest)
         except (OSError, ValueError):
             return "unavailable"
         return "hit"

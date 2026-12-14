@@ -49,6 +49,27 @@ class FontSeed(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "empty cache"):
             self.seed.restore(self.dest, "context", True)
 
+    def test_windows_publishes_to_an_absent_path(self):
+        rename = Path.rename
+
+        def publish(staged, dest):
+            self.assertFalse(dest.exists())
+            self.assertEqual((staged / self.data.name).read_bytes(), b"copy")
+            return rename(staged, dest)
+
+        with patch.object(fonts.sys, "platform", "win32"), patch.object(Path, "rename", publish), \
+                patch.object(Path, "replace", side_effect=PermissionError):
+            self.assertEqual(self.seed.restore(self.dest, "context", True), "hit")
+        self.assertEqual((self.dest / self.data.name).read_bytes(), b"copy")
+
+    def test_windows_failed_publish_restores_empty_cache(self):
+        with patch.object(fonts.sys, "platform", "win32"), \
+                patch.object(Path, "rename", side_effect=PermissionError):
+            self.assertEqual(self.seed.restore(self.dest, "context", True), "unavailable")
+        self.assertTrue(self.dest.is_dir())
+        self.assertEqual(list(self.dest.iterdir()), [])
+        self.assertEqual(self.data.read_bytes(), b"copy")
+
     def test_corruption_during_copy_does_not_publish(self):
         def corrupt(src, dest, **options):
             dest.mkdir()
