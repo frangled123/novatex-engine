@@ -65,11 +65,16 @@ def layout(size, step):
     return cards, contents
 
 
-def destinations(bookmarks, pages, toc):
+def destinations(bookmarks, pages, toc, cards):
     require([b["target"].get("page") for b in bookmarks] == toc, "Wrong outline destinations")
     targets = [{a["target"].get("page") for a in p["links"]} for p in pages]
     require(set(toc) <= targets[0] and toc[-1] in targets[toc[0]-1]
             and toc[0] in targets[toc[-1]-1], "Stale or missing chapter links")
+    # A plain \label after an unnumbered appendix still links to the
+    # preceding chapter. Correct printed page numbers do not detect that.
+    for n, (kind, dest) in enumerate(zip(["cover", *cards], targets, strict=True), 1):
+        if not kind.startswith("insert-"):
+            require(len(pages) in dest, f"Wrong final link on page {n}")
 
 
 def validate(folder, size, step, pages):
@@ -113,7 +118,7 @@ def build(engine, folder, files, before, size, step, row, report):
     bench.compile_project(engine, folder, row, before or None)
     row.update(bench.fingerprint(folder / "main.pdf", 120, include_words=True))
     row["controls"] = validate(folder, size, step, row["pages"])
-    destinations(row["bookmarks"], row["pages"], row["controls"]["contents"])
+    destinations(row["bookmarks"], row["pages"], row["controls"]["contents"], layout(size, step)[0])
     for page in row["pages"]:
         del page["words"]
     row["cards_sha256"] = native.sha(folder / "main.cards")

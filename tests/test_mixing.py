@@ -34,13 +34,16 @@ class Mixing(unittest.TestCase):
 
     def test_matching_stale_links_are_rejected(self):
         first, last = [dict(target=dict(page=n)) for n in (2, 3)]
-        pages = [dict(links=[first, last]), dict(links=[last]), dict(links=[first])]
-        article.destinations([first, last], pages, [2, 3])
+        pages = [dict(links=[first, last]), dict(links=[last]), dict(links=[first, last])]
+        cards = ["unit-1-2", "unit-8-3"]
+        article.destinations([first, last], pages, [2, 3], cards)
         with self.assertRaisesRegex(ValueError, "outline"):
-            article.destinations([first, first], pages, [2, 3])
+            article.destinations([first, first], pages, [2, 3], cards)
+        with self.assertRaisesRegex(ValueError, "final link"):
+            article.destinations([first, last], [*pages, dict(links=[last])], [2, 3], [*cards, "set-8-1-4"])
         pages[1] = dict(links=[first])
         with self.assertRaisesRegex(ValueError, "chapter links"):
-            article.destinations([first, last], pages, [2, 3])
+            article.destinations([first, last], pages, [2, 3], cards)
 
     def test_mismatched_receipt_and_painted_glyphs_fail(self):
         a = dict(pages=[], controls={}, glyphs=[], cards_sha256="ok", manifest_sha256="ok")
