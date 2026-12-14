@@ -12,13 +12,14 @@ import sys
 
 if __package__:
     from . import bench, bench_edits, build_twins as native, check_platform, check_twins
-    from . import windows_msys, windows_process
+    from . import portable_session, windows_msys, windows_process
 else:
     import bench
     import bench_edits
     import build_twins as native
     import check_platform
     import check_twins
+    import portable_session
     import windows_msys
     import windows_process
 
@@ -229,6 +230,13 @@ def verify(root, paths, record):
     print("Windows native pair verified, including six edits")
 
 
+def require_toolchain(base, target):
+    for path in (base / "usr/bin/bash.exe", base / "usr/bin/make.exe",
+                 *(base / target.prefix / "bin" / (name + ".exe") for name in (target.cc, target.cxx))):
+        if not path.is_file():
+            raise RuntimeError(f"UNSUPPORTED required native {target.arch} build, missing {path.name}")
+
+
 def main():
     if sys.platform != "win32":
         sys.exit("This probe requires native Windows")
@@ -237,14 +245,17 @@ def main():
     pin = json.loads(native.PIN.read_text())
     native.verify(native.ROOT / "out/texlive-source.tar.gz", pin)
     if target == UCRT and not (MSYS / "usr/bin/bash.exe").is_file():
-        print("UNSUPPORTED native x64 build: MSYS2 absent. Retain the installed TeX Live path.")
-        return
+        sys.exit("UNSUPPORTED required native x64 build, MSYS2 absent. Installed TeX is a fallback only.")
     root = native.destination(native.ROOT / "out/win")
     base = configure(root, target)
+    require_toolchain(base, target)
+    if target == ARM:
+        require_toolchain(base, CONTROL_X64)
     compile_programs(root, base, target)
     paths, record, settings = install(root, base, pin, target)
     with windows_process.verify_passes({Path(path[0]): target.arch for path in paths.values()}):
         verify(root, paths, record)
+        record["single_use"] = portable_session.exercise(root / "single-use", paths, record, target.arch)
     bench.save_report(record, root / "verified.json")
     print("Verified native", target.arch, native.sha(root / "verified.json"), flush=True)
     if target == ARM:
