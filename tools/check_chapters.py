@@ -86,6 +86,34 @@ def verify_controls(report, extended):
             require(by_name[a]["pages"] != by_name[b]["pages"], "Lookup changed without effect")
 
 
+def direct_input(engine, folder, sources, row):
+    """Same command-line input convention as the gate, no hook or preloaded aux."""
+    start = chapters.CLOCK()
+    chapters.replay.stage(folder, sources)
+    processes = row["processes"] = []
+    bench.run([engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
+               "-no-shell-escape", "--nosocket", "-recorder", "-jobname=main", r"\input{main.tex}"],
+              folder, processes)
+    log = (folder / "main.log").read_text(errors="replace")
+    require(not bench.REPEAT.search(log) and not bench.BAD.search(log), "Unsettled direct input")
+    row.update(passes=1, ms=session.elapsed(start), aux=bench.auxiliary_state(folder))
+
+
+def command_order(plain, direct):
+    # A command-line \input opens main.tex after format startup Lua. Require
+    # precisely this relocation, with no other omissions, insertions or swaps.
+    files = plain["files"]
+    require(files == direct["files"] and plain["log_fonts"] == direct["log_fonts"], "Changed inputs")
+    expected = list(plain["recorder_order"])
+    main = next(i for i, f in enumerate(files) if f["scope"] == "project" and f["name"] == "main.tex")
+    cls = next(i for i, f in enumerate(files) if f["name"] == "article.cls")
+    require(expected.count(main) == 1 and expected[1] == main and files[expected[0]]["kind"] == "format",
+            "Unexpected main input")
+    expected.remove(main)
+    expected.insert(expected.index(cls), main)
+    require(expected == direct["recorder_order"], "Unexpected command-line read order")
+
+
 def once_control(out, original, seed, after, report, published):
     # An unrelated graph with a different chapter count and preamble.
     root = out / "single"
@@ -110,12 +138,20 @@ def once_control(out, original, seed, after, report, published):
     require(verdict == "cancelled" and cancel["exit"] and native.sha(published.pdf) == saved,
             f"Cancellation was not isolated {verdict} {order}")
     evidence = {}
-    for role, dest in (("session", worker), ("clean", root / "clean"), ("retained", stable)):
-        if role != "session":
+    for role, dest in (("session", worker), ("clean", root / "clean"),
+                       ("plain", root / "plain"), ("retained", stable)):
+        if role == "clean":
+            direct_input(original["reference"], dest, after, data.setdefault(role, {}))
+        elif role != "session":
             chapters.full(original, dest, after, data.setdefault(role, {}), retained=role == "retained")
         chapters.sample(dest, after, data[role], report, evidence.setdefault(role, []))
-    chapters.compare(entry, report, evidence)
     require(not reason, f"Single-use resume failed {reason}")
+    chapters.replay.compare(entry, report, evidence, "plain", ["retained"])
+    chapters.replay.compare(entry, report, evidence, "clean", ["session"])
+    require(not bench.differences(data["plain"], data["clean"]) and
+            data["plain"]["local_order"] == data["clean"]["local_order"] and
+            data["retained"]["local_order"] == result["local_order"] == order, "Changed article or aux order")
+    command_order(*(report["manifests"][data[k]["manifest_sha256"]] for k in ("plain", "clean")))
     published.commit(published.begin(after), entry, worker)
     require(native.sha(published.pdf) == result["pdf_sha256"], "Published stale result")
     error = {**after, "delta.tex": b"\\BadDeltaRevision\n"}

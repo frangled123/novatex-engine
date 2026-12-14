@@ -53,6 +53,16 @@ class Chapters(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertIsNotNone(replay.decline(seed, files))
 
+    def test_command_input_changes_only_the_main_open_position(self):
+        files = [dict(name=name, scope="project" if name == "main.tex" else "texmf", kind=kind)
+                 for name, kind in (("base.fmt", "format"), ("main.tex", "macro"), ("one.lua", "macro"),
+                                    ("two.lua", "macro"), ("article.cls", "macro"))]
+        base = dict(files=files, log_fonts=[6], recorder_order=[0, 1, 2, 3, 4])
+        controls.command_order(base, dict(base, recorder_order=[0, 2, 3, 1, 4]))
+        for order in ([0, 3, 2, 1, 4], [0, 2, 1, 4], [0, 2, 3, 4, 1]):
+            with self.assertRaisesRegex(ValueError, "order"):
+                controls.command_order(base, dict(base, recorder_order=order))
+
     def test_linux_guards_apply_before_any_request(self):
         worker = replay.session.Session("stub", "test", None, chapters=True)
         self.assertEqual(worker.args[-1], "--chapters")
