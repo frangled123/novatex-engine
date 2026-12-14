@@ -1,0 +1,57 @@
+--- a/texk/web2c/luatexdir/tex/textoken.c
++++ b/texk/web2c/luatexdir/tex/textoken.c
+@@ -19,4 +19,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-dispatch.inc"
+
+ #define detokenized_line() (line_catcode_table==NO_CAT_TABLE)
+@@ -2052,9 +2053,43 @@
+             /*tex List exhausted, resume previous level. */
+             goto RESTART;
+-        } else if (!get_next_tokenlist()) {
+-            /*tex Parameter needs to be expanded. */
+-            goto RESTART;
+-        }
+-    }
++        } else {
++            if (nv_dispatch < 0)
++                nv_dispatch_start();
++            if (nv_dispatch) {
++                if (lua_active) {
++                    ++nv_lua;
++                } else {
++                    const smemory_word item = fixmem[iloc];
++                    const halfword t = item.hhlh;
++                    if (t >= cs_token_flag) {
++                        const halfword cs = t - cs_token_flag;
++                        const int cmd = eq_type(cs);
++                        if (cmd < outer_call_cmd) {
++                            iloc = item.hhrh;
++                            cur_cs = cs;
++                            cur_cmd = cmd;
++                            cur_chr = equiv(cs);
++                            ++nv_controls;
++                            goto NV_DECODED;
++                        }
++                        ++nv_special;
++                    } else if (t >= space_token && t < match_token) {
++                        /* Only spacer, letter and other_char. */
++                        iloc = item.hhrh;
++                        cur_cmd = token_cmd(t);
++                        cur_chr = token_chr(t);
++                        ++nv_chars;
++                        return;
++                    } else {
++                        ++nv_other;
++                    }
++                }
++            }
++            /* No mutable scanner state changed on the slow path. */
++            if (!get_next_tokenlist())
++                goto RESTART;
++        }
++    }
++  NV_DECODED:
+     /*tex If an alignment entry has just ended, take appropriate action. */
+     if ((cur_cmd == tab_mark_cmd || cur_cmd == car_ret_cmd) && align_state == 0) {

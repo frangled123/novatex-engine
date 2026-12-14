@@ -43,7 +43,7 @@ def check_sample(name, row, enabled, case=None):
         if not enabled:
             continue
         marker, *values = records[0].split()
-        expected = {"format": 3, "tokens": 4, "nodes": 7}[name]
+        expected = {"format": 3, "tokens": 4, "nodes": 7, "dispatch": 5}[name]
         if (marker != "NOVATEX_" + name.upper() + "_V1" or len(values) != expected
                 or not all(v.isascii() and v.isdigit() for v in values)):
             raise RuntimeError("Invalid experiment marker")
@@ -52,6 +52,8 @@ def check_sample(name, row, enabled, case=None):
             raise RuntimeError("Did not exercise both widths and the original fallback")
         if name == "tokens" and not all(counts[:3]):
             raise RuntimeError("Missing token span reuse, recording or linked traversal")
+        if name == "dispatch" and not (counts[0] and counts[1] and counts[3]):
+            raise RuntimeError("Missing character, control sequence or scanner fallback")
         if name == "nodes" and (case != "table" or any(counts)):
             paragraphs, scans, copied, served, linked, invalid, ns = counts
             if (not 0 < paragraphs <= scans <= copied <= 256 * scans

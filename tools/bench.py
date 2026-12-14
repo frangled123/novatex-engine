@@ -59,7 +59,8 @@ def run(cmd, cwd, samples=None):
         if timing is not None:
             samples[-1]["profile"] = timing
         for line in (p.stdout + p.stderr).splitlines():
-            if line.startswith((b"NOVATEX_FORMAT_V1 ", b"NOVATEX_TOKENS_V1 ", b"NOVATEX_NODES_V1 ")):
+            if line.startswith((b"NOVATEX_FORMAT_V1 ", b"NOVATEX_TOKENS_V1 ", b"NOVATEX_NODES_V1 ",
+                                b"NOVATEX_DISPATCH_V1 ")):
                 samples[-1].setdefault("experiments", []).append(line.decode("ascii", "replace"))
     return p.stdout
 

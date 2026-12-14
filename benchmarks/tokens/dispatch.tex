@@ -1,0 +1,20 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass{article}
+\begin{document}
+\def\columnword{Creek}
+\let\nextfield=&
+\let\finishrow=\cr
+\def\reedrow{North\nextfield Reed\finishrow}
+\def\creekrow{South\nextfield \columnword\finishrow}
+\halign{#\hfil\quad&\hfil#\cr
+  \reedrow
+  \creekrow}
+\def\caller{\directlua{local s = token.scan_string()
+  assert(s == "GULL")
+  texio.write_nl("log", "DISPATCH-LUA=" .. s)
+  tex.sprint(s)}{GULL}}
+\par\caller
+\edef\shore{\noexpand\columnword}
+\def\columnword{Beach}
+\space\shore.
+\end{document}
