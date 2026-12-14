@@ -38,7 +38,9 @@
 | [0.7](https://github.com/frangled123/novatex-engine/milestone/7) 增量重排 | 执行历史、章节边界、变更传播，预计 6–10 人周 | 尾部编辑以 3 倍为目标。早期依赖变化会撤销所有受影响前缀 |
 | [0.8](https://github.com/frangled123/novatex-engine/milestone/8) 多核 | 先做独立任务，再试 PDF 流压缩，预计 4–6 人周 | 报告 1/2/4 个工作线程的吞吐、延迟和内存，输出顺序可复现 |
 | [0.9](https://github.com/frangled123/novatex-engine/milestone/9) 发行候选 | Linux、macOS、Windows、浏览器，预计 6–10 人周 | 分平台公布实测能力、缺失项、存储和内存预算，支持取消与恢复 |
-| [1.0](https://github.com/frangled123/novatex-engine/milestone/10) 稳定版 | 发布审核、回归、文档、迁移与回退 | 所有默认路径无未解释差异，公布速度和回退率，源码可重新构建 |
+| [1.0](https://github.com/frangled123/novatex-engine/milestone/10) 稳定版 | 发布审核、回归、文档、迁移与回退 | 所有默认路径无未解释差异，公布速度和回退率，源码可重新构建，Windows 11 ARM64 原生引擎通过固定源码双构建与实编 |
+
+第二轮并行验证 Windows ARM64 原生执行和实际编辑后的完整编译耗时。发行包、x64 模拟、原生参照、候选各自记录结果。架构迁移和引擎算法分开测量。阶段性证据见[平台规范](ci-platforms.zh-CN.md)及各阶段 PR。
 
 ## 首项工程任务
 

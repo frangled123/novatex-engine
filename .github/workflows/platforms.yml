@@ -57,7 +57,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        label: ${{ fromJSON(needs.scope.outputs.expand == 'true' && '["macos-15","windows-2025","ubuntu-24.04-arm","macos-15-intel","windows-11-arm","macos-26"]' || '["macos-15","windows-2025"]') }}
+        label: ${{ fromJSON(needs.scope.outputs.expand == 'true' && '["windows-11-arm","windows-2025","macos-15","ubuntu-24.04-arm","macos-15-intel","macos-26"]' || '["macos-15","windows-2025"]') }}
     runs-on: ${{ matrix.label }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,9 +122,10 @@ jobs:
       - name: Probe MinGW builds on Windows x64
         if: matrix.label == 'windows-2025' && !cancelled() && steps.archive.outcome == 'success'
         run: python tools/windows_twins.py
-      - name: Record Windows ARM64 limitations
-        if: matrix.label == 'windows-11-arm'
-        run: Write-Output "UNSUPPORTED native Windows ARM64 LuaHBTeX build. The installed TeX Live and x64 reader results are separate."
+      - name: Verify CLANGARM64 distribution separately from x64 emulation
+        if: matrix.label == 'windows-11-arm' && !cancelled() && steps.provision.outcome == 'success'
+        timeout-minutes: 23
+        run: python -u tools/windows_package.py
       - name: Show native diagnostics
         if: failure() && runner.os != 'Windows'
         run: |
