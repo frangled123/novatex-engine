@@ -19,11 +19,11 @@ PATCH = "patches/0001-phase-timing.patch"
 FILES = ("engine/novatex-profile.h", "engine/novatex-profile.inc")
 
 
-def patch_series():
-    return [{"path": p, "sha256": native.sha(native.ROOT / p)} for p in (PATCH, *FILES)]
+def patch_series(patch=PATCH, files=FILES):
+    return [{"path": p, "sha256": native.sha(native.ROOT / p)} for p in (patch, *files)]
 
 
-def build(archive, twins, target, jobs):
+def build_variant(archive, twins, target, jobs, diff, files):
     pin = json.loads(native.PIN.read_text())
     native.verify(archive, pin)
     baseline = json.loads((twins / "build.json").read_text())
@@ -38,18 +38,24 @@ def build(archive, twins, target, jobs):
     subprocess.run(["tar", "-xzf", archive.resolve(), "--strip-components=1", "--no-same-owner",
                     "-C", src], check=True)
     patch = ["git", "apply", "--whitespace=error-all", "--directory=" +
-             str(src.relative_to(native.ROOT)), PATCH]
+             str(src.relative_to(native.ROOT)), diff]
     subprocess.run([*patch, "--check"], cwd=native.ROOT, check=True)
     subprocess.run(patch, cwd=native.ROOT, check=True)
-    for path in FILES:
+    for path in files:
         shutil.copyfile(native.ROOT / path, src / pin["directory"] / Path(path).name)
     env = dict(baseline["build_env"], PATH=os.environ["PATH"], HOME=settings["HOME"])
     for tool in ("gcc", "g++", "make"):
-        if native.sha(Path(shutil.which(tool))) != baseline["toolchain"][tool]["sha256"]:
+        binary = shutil.which(tool)
+        if not binary or native.sha(Path(binary)) != baseline["toolchain"][tool]["sha256"]:
             raise ValueError(f"Different {tool} from reference build")
     record = {"baseline_sha256": native.sha(twins / "build.json"), "upstream": pin,
-              "patches": patch_series(), "recipe": native.recipe(jobs), "launchers": {}}
+              "patches": patch_series(diff, files), "recipe": native.recipe(jobs), "launchers": {}}
     record["binary"] = native.compile_native(root, "candidate", pin, jobs, env)
+    return root, settings, record
+
+
+def build(archive, twins, target, jobs):
+    root, settings, record = build_variant(archive, twins, target, jobs, PATCH, FILES)
     for mode, value in (("off", "0"), ("on", "1"), ("default", None)):
         options = settings if value is None else dict(settings, NOVATEX_PROFILE=value)
         path = native.wrapper(root, "candidate", options)

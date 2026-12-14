@@ -1,0 +1,15 @@
+--- a/texk/web2c/luatexdir/tex/texfileio.c
++++ b/texk/web2c/luatexdir/tex/texfileio.c
+@@ -21,4 +21,5 @@
+
+ #include "ptexlib.h"
++#include "novatex-session.inc"
+
+ #include <string.h>
+@@ -995,5 +996,6 @@
+         scan_file_name_toks();
+     }
+     fn = pack_file_name(cur_name, cur_area, cur_ext);
++    nv_session_boundary(fn);
+     while (1) {
+         /*tex Set up |cur_file| and new level of input. */
