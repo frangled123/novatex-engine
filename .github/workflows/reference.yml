@@ -41,9 +41,15 @@ jobs:
           python3 tools/build_twins.py --archive out/texlive-source.tar.gz --jobs 4
       - name: Verify identical lookups and compare complete native PDFs
         run: python3 tools/check_twins.py
+      - name: Compile the opt-in timing patch separately
+        run: python3 tools/build_profile.py --archive out/texlive-source.tar.gz --jobs 4
+      - name: Check both timing modes against unpatched LuaHBTeX
+        run: |
+          python3 tools/profile_engine.py --output out/profile-checks
+          python3 tools/profile_engine.py --case core --runs 6 --output out/profile-smoke
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/profile/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done

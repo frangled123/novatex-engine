@@ -64,6 +64,8 @@ The [semantic controls](../benchmarks/semantics/README.md) run in the normal uni
 
 Use the [native twin build](native-build.md) for issue #4. It creates a pristine upstream executable, a separate `novatex` executable and one format in a new directory under `out/`. Only the distribution self-checks use the installed LuaLaTeX binary.
 
+After verifying the unpatched pair, use the [phase timing procedure](profiling.md) for issue #5. It includes separate checks for default, disabled and enabled timing and measures overhead across balanced orders.
+
 The CI workflow uses the Ubuntu distribution's TeX Live for a portability check. For development of engine patches, follow [upstream.json](../upstream.json) and the [technical plan](design.zh-CN.md). Record format, macro tree, fonts and tool versions together. Keep toolchains and test output outside the tracked tree. Do not replace the system executable or write generated formats into a user's regular installation.
 
 The public Linux check uses a standard hosted runner with a read-only checkout and no persistent artifact uploads. A saved dev-container configuration is distinct from a running cloud machine. Check the chosen provider's billing settings before allocating compute.

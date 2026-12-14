@@ -92,8 +92,10 @@ def check_pair(ref, candidate, manifests, fmt, case="pair"):
     require(formats == [fmt], "Unexpected format in benchmark")
 
 
-def check(root, output):
+def check(root, output, *, candidate=None, check_sample=None):
     launchers, build = verify_install(root)
+    if candidate:
+        launchers["candidate"] = candidate
     out = native.destination(output)
     lookups = probe(root, launchers)
     print("Kpathsea, format, Lua, font and cache lookups agree", flush=True)
@@ -115,6 +117,10 @@ def check(root, output):
             for item in steps:
                 rows = item["builds"]
                 check_pair(rows["clean"], rows["retained"], report["manifests"], fmt, item["step"])
+            if check_sample:
+                for item in [report["runs"][0]["seed"], *steps]:
+                    for name, row in item["builds"].items():
+                        check_sample(row, name == "retained", item["step"])
         else:
             expected = bench.SUITES[suite]
             require([c["case"] for c in report["cases"]] == expected, "Incomplete fresh cases")
@@ -122,6 +128,10 @@ def check(root, output):
                 rows = case["results"]
                 check_pair(rows["reference"]["samples"][0], rows["candidate"]["samples"][0],
                            case["manifests"], fmt, case["case"])
+                if check_sample:
+                    for name, values in rows.items():
+                        for row in values["warmup_samples"] + values["samples"]:
+                            check_sample(row, name == "candidate", case["case"])
         reports[suite] = native.sha(target)
     verify_install(root)
     bench.save_report({"build_sha256": native.sha(root / "build.json"), "lookup": lookups,

@@ -90,7 +90,7 @@ def compile_native(root, role, pin, jobs, env):
     return {"name": binary.name, "sha256": sha(binary), "version": version}
 
 
-def runtime(root):
+def runtime(root, create=True):
     # An independently located binary has a different SELFAUTOPARENT. Resolve
     # the active distribution's search roots before moving into the scratch tree.
     config = subprocess.check_output(["kpsewhich", "--all", "texmf.cnf"], text=True).splitlines()
@@ -100,7 +100,10 @@ def runtime(root):
     for key in ("TEXMFROOT", "TEXMFDIST", "TEXMFLOCAL", "TEXMFSYSVAR", "TEXMFSYSCONFIG"):
         env[key] = subprocess.check_output(["kpsewhich", "-var-value=" + key], text=True).strip()
     for directory in ("formats", "cache", "config", "home"):
-        (root / directory).mkdir()
+        if create:
+            (root / directory).mkdir()
+        elif not (root / directory).is_dir():
+            raise ValueError(f"Missing runtime directory {directory}")
     env.update(TEXFORMATS=str(root / "formats"), TEXMFVAR=str(root / "cache"),
                TEXMFCONFIG=str(root / "config"), TEXMFCACHE=str(root / "cache"),
                XDG_CACHE_HOME=str(root / "cache"), HOME=str(root / "home"))

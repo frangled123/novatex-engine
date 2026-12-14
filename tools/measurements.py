@@ -115,6 +115,42 @@ LAUNCHER = Path(__file__).with_name("child_rss.py").resolve()
 RSS_SUPPORTED = (hasattr(os, "wait4") and hasattr(os, "posix_spawn")
                  and sys.platform in {"linux", "darwin"})
 
+PROFILE_PREFIX = b"NOVATEX_PROFILE_V1 "
+PROFILE_FUNCTIONS = ("lua_initialize", "load_fmt_file", "main_control", "start_input",
+                     "tex_def_font", "macro_call", "luacall", "luafunctioncall",
+                     "do_run_callback", "line_break", "ship_out", "wrapup_backend", "luatokencall")
+
+
+def parse_profile(output):
+    """Accept only a complete native record and mutually consistent exclusive times."""
+    if PROFILE_PREFIX not in output:
+        return None
+    records = [line[len(PROFILE_PREFIX):] for line in output.splitlines()
+               if line.startswith(PROFILE_PREFIX)]
+    try:
+        record, = records
+        data = json.loads(record)
+        total = data["elapsed_ns"]
+        document, paragraph = data["document_ns"], data["first_paragraph_ns"]
+        functions = data["functions"]
+        if (set(data) != {"valid", "elapsed_ns", "document_ns", "first_paragraph_ns", "functions"}
+                or data["valid"] is not True or set(functions) != set(PROFILE_FUNCTIONS)
+                or any(type(x) is not int for x in (total, document, paragraph))
+                or not 0 <= document <= total or paragraph and not document <= paragraph <= total):
+            raise ValueError
+        for row in functions.values():
+            if (set(row) != {"calls", "first_ns", "last_ns", "inclusive_ns", "self_ns"}
+                    or any(type(x) is not int or x < 0 for x in row.values())
+                    or not row["first_ns"] <= row["last_ns"] <= total
+                    or row["self_ns"] > row["inclusive_ns"]
+                    or not row["calls"] and any(row.values())):
+                raise ValueError
+        if sum(r["self_ns"] for r in functions.values()) > total:
+            raise ValueError
+        return data
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise RuntimeError("Invalid NovaTeX timing record") from exc
+
 
 def timed_process(cmd, cwd, env, samples, timeout=120):
     """Collect this particular child's rusage, never the cumulative RUSAGE_CHILDREN."""

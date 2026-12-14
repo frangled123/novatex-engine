@@ -54,6 +54,10 @@ def run(cmd, cwd, samples=None):
     if p.returncode:
         detail = (p.stdout[-950:] + p.stderr[-500:]).decode("utf-8", "replace")
         raise RuntimeError(f"{Path(cmd[0]).name} exited {p.returncode}\n{detail}")
+    if samples is not None:
+        timing = measurements.parse_profile(p.stdout + p.stderr)
+        if timing is not None:
+            samples[-1]["profile"] = timing
     return p.stdout
 
 
