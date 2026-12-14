@@ -79,6 +79,7 @@ jobs:
           out/field-tests
           python3 tools/bench_field.py --output out/field
           python3 tools/check_chapters.py --output out/chapters
+          python3 tools/check_memory.py --edits 3 --output out/native-memory
       - name: Reject stale sessions and protect the last successful PDF
         run: python3 tools/check_isolation.py --output out/isolation
       - name: Verify a shipped prefix, forward references and full suffix reflow
@@ -122,8 +123,8 @@ jobs:
         timeout-minutes: 22
         run: |
           sudo apt-get install -y --no-install-recommends emscripten
-          python3 tools/build_wasm.py --archive out/texlive-source.tar.gz --jobs 4
-          python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --output out/browser
+          python3 tools/build_wasm.py --archive out/texlive-source.tar.gz --jobs 4 --compact
+          python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --compact --output out/browser
       - name: Show native build diagnostics on failure
         if: failure()
         run: |

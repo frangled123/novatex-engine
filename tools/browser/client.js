@@ -28,7 +28,7 @@ function dispatch(worker, command) {
 }
 
 async function check() {
-  const {manifest, args, variants, formatArgs, survey} = await (await fetch("config.json")).json();
+  const {manifest, args, variants, formatArgs, survey, surveyMiB} = await (await fetch("config.json")).json();
   const rows = [], loads = [];
   let worker;
   async function open() {
@@ -37,7 +37,7 @@ async function check() {
   }
   async function run(kind, copyBudget = 64 * 1024 * 1024) {
     const result = await dispatch(worker, {kind, args: kind === "format" ? formatArgs : args,
-                                           article: !!formatArgs, survey, station: variants[kind], copyBudget});
+                                           article: !!formatArgs, survey, surveyMiB, station: variants[kind], copyBudget});
     if (kind === "cancel" && !result.cancelled) throw new Error("Missed cancellation");
     rows.push(result);
   }

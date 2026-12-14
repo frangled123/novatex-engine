@@ -42,7 +42,9 @@ async function prepare(manifest) {
 
 async function run(request) {
   const start = performance.now();
-  const memoryBytes = (request.survey ? 512 : request.article ? 192 : 64) * 1024 * 1024;
+  const surveyMiB = request.surveyMiB ?? 512;
+  if (![192, 320, 512].includes(surveyMiB)) throw new Error("Unexpected survey limit");
+  const memoryBytes = (request.survey ? surveyMiB : request.article ? 192 : 64) * 1024 * 1024;
   const pages = memoryBytes / 65536;
   const memory = new WebAssembly.Memory({initial: pages, maximum: pages});
   let refused = false;
