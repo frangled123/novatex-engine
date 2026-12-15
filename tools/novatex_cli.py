@@ -3,6 +3,7 @@
 """Compile a trusted, self-contained TeX Live project in private copies."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -15,7 +16,7 @@ import tempfile
 import time
 from xml.etree.ElementTree import ParseError
 
-VERSION = "0.1.dev2"
+VERSION = "0.1.dev3"
 SUFFIXES = (".aux", ".toc", ".lof", ".lot", ".out", ".fls", ".log", ".synctex.gz", ".bcf", ".blg")
 DISABLE = ("NOVATEX_PROFILE", "NOVATEX_SESSION", "NOVATEX_FORMAT", "NOVATEX_TOKENS", "NOVATEX_NODES",
            "NOVATEX_DISPATCH", "NOVATEX_READAHEAD", "NOVATEX_ARGUMENT", "NOVATEX_SLOTS")
@@ -54,20 +55,27 @@ def fail(exc):
     raise exc
 
 
-def check_runtime(bench):
+def check_runtime(bench, overlap=False):
     bench.ENV.clear()
     bench.ENV.update(os.environ)
     for name in DISABLE:
         bench.ENV.pop(name, None)
-    tools = {}
-    for name in ("lualatex", "pdftoppm", "pdftotext", "pdfinfo"):
+
+    def probe(name):
         path = bench.executable(name)
         proc = subprocess.run([path, "--version" if name == "lualatex" else "-v"],
                               capture_output=True, env=bench.ENV, check=True, timeout=15)
         lines = (proc.stdout or proc.stderr).decode(errors="replace").splitlines()
         check(lines, f"No version reported for {name}")
         version = lines[0]
-        tools[name] = dict(version=version, sha256=digest(Path(path)))
+        return name, dict(version=version, sha256=digest(Path(path)))
+
+    names = ("lualatex", "pdftoppm", "pdftotext", "pdfinfo")
+    if overlap:
+        with ThreadPoolExecutor(max_workers=len(names)) as pool:
+            tools = dict(pool.map(probe, names))
+    else:
+        tools = dict(map(probe, names))
     return dict(version=VERSION, tools=tools, pdf_readers=bench.pdf_semantics.VERSIONS)
 
 
@@ -96,7 +104,7 @@ def pass_reason(bench, before, aux, log, simple):
 
 
 def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=None, normal=False,
-          retained=None):
+          retained=None, observe=None):
     folder.mkdir(exist_ok=retained is not None)
     job = entry.stem
     for name, expected in files.items():
@@ -148,9 +156,20 @@ def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=
     check(pdf.is_file() and not pdf.is_symlink(), "Missing complete PDF")
     check(all(digest(folder / k) == v for k, v in files.items()), "Build modified its inputs")
     inspect = time.monotonic()
-    result = bench.fingerprint(pdf, 120)
-    with bench.pdf_semantics.pymupdf.open(pdf) as doc:
-        glyphs = [bench.measurements.digest(bench.pdf_semantics.glyph_trace(page)) for page in doc]
+    # The observer only reads this completed pass. Join even on a PDF error,
+    # before any replacement, cleanup or change to the runtime environment.
+    pending = observe() if observe else None
+    try:
+        result = bench.fingerprint(pdf, 120)
+        with bench.pdf_semantics.pymupdf.open(pdf) as doc:
+            glyphs = [bench.measurements.digest(bench.pdf_semantics.glyph_trace(page)) for page in doc]
+    finally:
+        wait = time.monotonic()
+        if pending is not None:
+            observation = pending.result()
+    if pending is not None:
+        result["observation"] = observation
+        result["join_ms"] = round(1000*(time.monotonic()-wait), 3)
     generated = {p.relative_to(folder).as_posix(): digest(p) for p in folder.rglob("*")
                  if p.is_file() and p.relative_to(folder) not in files and p not in (log, pdf)
                  and p.suffix != ".fls"}
@@ -180,15 +199,15 @@ def compile_entry(bench, args, runtime, root, output, session=None):
     with tempfile.TemporaryDirectory(dir=output) as d:
         work = Path(d)
 
-        def run(name, engine, *, normal=False, retained=None):
+        def run(name, engine, *, normal=False, retained=None, observe=None):
             if session is None:
                 print("Building", name, file=sys.stderr)
             return build(bench, engine, root, files, args.entry, work / name, deadline,
-                         calls=calls, cancel=args.cancel_file, normal=normal, retained=retained)
+                         calls=calls, cancel=args.cancel_file, normal=normal, retained=retained, observe=observe)
 
         def publish(target, pdf, inspected):
             t = time.monotonic()
-            check(runtime == check_runtime(bench), "Local TeX or PDF tools changed")
+            check(runtime == check_runtime(bench, args.overlap_checks), "Local TeX or PDF tools changed")
             for item, directory in inspected:
                 folder = work / directory
                 check(bench.measurements.tex_inputs(folder, jobname=job, all_recorded=True) == item["manifest"],
@@ -196,6 +215,8 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                 check(digest(folder / pdf.name) == item["pdf_sha256"], "PDF changed before publication")
                 check(all(digest(folder / p) == h for p, h in item["generated"].items()),
                       "Auxiliary changed before publication")
+                if "observation" in item:
+                    session.validate(folder, pdf, item["observation"])
             check(snapshot(root, job) == files, "Source revision changed")
             if session:
                 session.check_version()
@@ -222,7 +243,7 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                     prior = old["result"]
                     check(snapshot(root, job) == files, "Source revision changed")
                     check(digest(target) == prior["sha256"], "Draft changed")
-                    check(runtime == check_runtime(bench), "Local tools changed")
+                    check(runtime == check_runtime(bench, args.overlap_checks), "Local tools changed")
                     session.check_version()
                     check_request(deadline, args.cancel_file)
                     session.debt = max(0, session.debt + note["guard_ms"] - old["cold_ms"])
@@ -230,7 +251,15 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                     hit.update(note)
                     return dict(hit, mode="preview", status="unverified", passes_ms=[], inspect_ms=0,
                                 publish_ms=0, elapsed_ms=round(1000*(time.monotonic()-start), 3))
-            trial, pdf = run(folder, original, normal=True, retained=old["aux"] if old else None)
+            aux = old["aux"] if old else None
+            if session and order and args.overlap_checks:
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    def observe():
+                        return pool.submit(session.prepare, bench, folder, args.entry, files)
+                    trial, pdf = run(folder, original, normal=True, retained=aux, observe=observe)
+                note["join_ms"] = trial["join_ms"]
+            else:
+                trial, pdf = run(folder, original, normal=True, retained=aux)
             result = dict(note, mode=mode, status="unverified" if args.preview else "native",
                           **publish(target, pdf, [(trial, folder)]))
             if session:
@@ -282,7 +311,7 @@ def serve(bench, args, root, output):
                 check(type(seq) is int and last < seq, "Expected a newer positive request number")
                 last = seq
                 session.check_version()
-                runtime = check_runtime(bench)
+                runtime = check_runtime(bench, args.overlap_checks)
                 result = compile_entry(bench, args, runtime, root, output, session)
             except (RuntimeError, OSError, ValueError, subprocess.SubprocessError, ParseError) as exc:
                 session.drop()
@@ -306,10 +335,14 @@ def main():
     group.add_argument("--native", action="store_true", help="ordinary local build, separate native.pdf")
     group.add_argument("--preview", action="store_true", help="unverified draft, separate preview.pdf")
     cli.add_argument("--audit", action="store_true", help="run the full check after emitting the draft")
+    cli.add_argument("--overlap-checks", action="store_true",
+                     help="overlap independent read-only checks in a single unverified build")
     cli.add_argument("--stable-session", action="store_true",
                      help="preview only, trusted immutable distribution, request numbers on stdin")
     cli.add_argument("--cancel-file", type=Path, help="stop at pass and publication boundaries if present")
     args = cli.parse_args()
+    if args.overlap_checks and (not (args.native or args.preview) or args.audit):
+        cli.error("--overlap-checks requires --preview or --native without audit")
     if args.audit and not args.preview:
         cli.error("--audit requires --preview")
     if args.stable_session and (not args.preview or args.audit):
@@ -318,7 +351,7 @@ def main():
         from . import bench
     else:
         import bench
-    runtime = check_runtime(bench)
+    runtime = check_runtime(bench, args.overlap_checks)
     if args.doctor:
         print(json.dumps(runtime, indent=2))
         return

@@ -1,6 +1,6 @@
 # 本地开发者预览
 
-本地源码工具的版本为 `0.1.dev2`。该编号只用于识别开发构建，未创建发布或标签。预览包只装一个名为 `novatex-dev.pyz` 的 Python 源码归档。不会安装 TeX 引擎、模板、字体或系统命令，不改 PATH、发行版或注册表。请保留用于安装的源码版本供核验和卸载。查看[外部依赖与许可范围](third-party.zh-CN.md)。
+本地源码工具的版本为 `0.1.dev3`。该编号只用于识别开发构建，未创建发布或标签。预览包只装一个名为 `novatex-dev.pyz` 的 Python 源码归档。不会安装 TeX 引擎、模板、字体或系统命令，不改 PATH、发行版或注册表。请保留用于安装的源码版本供核验和卸载。查看[外部依赖与许可范围](third-party.zh-CN.md)。
 
 ## 安装和卸载
 
@@ -88,3 +88,21 @@ python3 tools/check_stable.py --faults --output out/live-fallback
 ```
 
 第一条命令直接操作中文和空格路径的多文件工程，分别比较正常修改、无修改、页码传播、结构变化、撤销重做和破坏恢复。原版对照用相同输入和 `main.tex` 作业名。额外测试拒绝旧序号、报错、恢复及正在运行的 CLI 被替换。第二条实际更换同名包、图像及字体，核对 Lua 外写与独立全编。不要混合计入吞吐量。
+
+## 分解实际等待并试验并行检查
+
+`--overlap-checks` 只配合 `--native` 或未审计的 `--preview`。默认、候选、正式核验和 `--audit` 拒绝该开关。两次工具检查各用至多四个线程执行独立版本探测和内容散列。在准入的 `--stable-session` 中，末轮排版结束后另用一个线程收集私有目录与查找结果，同时读取 PDF。退出检查前等待观察线程，发布前再核对私有目录、工具、输入、辅助输出、PDF、取消和期限。`observer_ms` 与 PDF 检查有重叠，只有等候它的 `join_ms` 计入 `inspect_ms` 的末段。没有跨请求跳过工具或查找检查。证据不足的会话在 `evidence_issue` 记录不含路径的原因码。开关只用于试验，繁忙主机上并发也可能延长等待。
+
+用同一仓库的 #56 提交 `9d5ea8ba74edd2b9bd0a5983051a2690287f4d9c` 及其打包脚本生成 `out/baseline.pyz`，保留本次工作目录。下面的命令只接受该基准的固定归档摘要。选择新的输出目录。
+
+```sh
+python3 tools/bench_editor.py --baseline out/baseline.pyz --case simple --runs 30 --output out/simple
+python3 tools/bench_editor.py --baseline out/baseline.pyz --case session --runs 30 --output out/session
+python3 tools/bench_editor.py --baseline out/baseline.pyz --case holdout --output out/holdout
+python3 tools/bench_editor.py --baseline out/baseline.pyz --case canopy --output out/canopy
+python3 -I tools/trace_preview.py out/baseline.pyz out/session/input/main.tex --output out/profile --preview --stable-session
+```
+
+最后一条是独立串行诊断。按会话说明逐次提交序号、编辑，结束时关闭标准输入。首条请求请立即送入，启动项包含等待首次输入。`phases.ns` 为嵌套扣除后的互斥墙钟，`typeset` 包含 TeX 进程内部的辅助读写。`.aux` 是包装层的辅助文件读取，`.manifest` 含依赖读取和散列。`source` 对应源树，`work-scan` 和 `directory-scan` 记录目录迭代，`publish` 是扣除其余项目后的发布及请求管理。`calls` 记录调用次数，`binary_bytes` 只统计 Python 通过 Path 二进制读取得到的字节，不等于设备流量。父进程还要计入解释器、协议和退出等剩余时间。
+
+每一组的三条路径按六种排列轮换，真实编辑和无修改分别轮换。简单稿和两篇中文稿每次重新启动 CLI，三页稿用两个独立会话。`comparison.json` 逐次记录修订、次序、原版保留辅助正常收敛、#56 和新开关的结果。计时从共同落盘后开始，CLI 从启动或写入请求到拿到完整响应，整段另计最终退出。两版使用相同的轻量入口转交工具清理前已有的辅助及外写摘要，未启用分段探针。原版含既有单进程内存计量启动器。原版峰值为引擎单进程高水位，Linux 上 CLI 是约 50 ms 采样的进程树 RSS 和，可能漏峰并重复计算共享页，其他平台缺测。额外跨路复读和逐页校验在计时外。逐修订比对像素、文本位置、字形、导航、页码、警告、辅助和可见写入。有至少 30 对时对同修订比值及差值的中位数做一万次配对重采样，报告 95% 区间。总时间含首编、回退、重排和退出。只用实际修改判断修改提速，试读不能代替正式成品。

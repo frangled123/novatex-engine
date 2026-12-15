@@ -62,13 +62,18 @@ def admitted(root, entry, files):
     return None
 
 
-def local_files(folder):
+def local_files(folder, *, skip=None):
     result = {}
     for p in folder.rglob("*"):
         if p.is_symlink() or not (p.is_file() or p.is_dir()):
             return None
-        result[p.relative_to(folder)] = sha(p) if p.is_file() else None
+        if p != skip:
+            result[p.relative_to(folder)] = sha(p) if p.is_file() else None
     return result
+
+
+class Unobserved(Exception):
+    """A public reason code, never a file name, tool output or environment value."""
 
 
 def resources(bench, folder, entry, files):
@@ -80,30 +85,48 @@ def resources(bench, folder, entry, files):
             continue
         p = (folder / line[6:]).absolute()
         if not p.is_file():
-            return None
+            kind = "directory" if p.is_dir() else "special" if p.exists() else "missing"
+            scope = "relative" if not Path(line[6:]).is_absolute() else "absolute"
+            ext = p.suffix.lower()
+            if ext not in (".tex", ".aux", ".cfg", ".fmt", ".lua", ".luc", ".cnf",
+                           ".log", ".otf", ".ttf", ".cls", ".sty", ".def", ".map"):
+                ext = "-other"
+            raise Unobserved(f"recorder-{scope}-{kind}{ext}")
         if p.is_relative_to(folder):
             read.add(p.relative_to(folder))
         else:
             paths.add(p)
-    if not files.keys() <= read or not any(p.suffix == ".fmt" for p in paths):
-        return None
+    if not files.keys() <= read:
+        raise Unobserved("entry-not-recorded" if Path(entry.name) not in read else "input-not-recorded")
+    if not any(p.suffix == ".fmt" for p in paths):
+        raise Unobserved("format-not-recorded")
     text = (folder / (entry.stem + ".log")).read_text(encoding="utf-8").replace("\n", "")
     fonts = re.findall(r"<([^<>]+\.(?:otf|ttf|ttc|pfb))>", text)
     if not fonts:
-        return None
+        raise Unobserved("font-not-recorded")
+    if any(not (folder / name).is_file() for name in fonts):
+        raise Unobserved("font-path-unresolved")
     paths.update((folder / name).absolute() for name in fonts)
     probe = bench.executable("kpsewhich")
     names = sorted({p.name for p in paths} | {"texmf.cnf", "texmfcnf.lua", "article.cls",
                                                "fonttext.cfg", "language.dat", "luaotfload.conf"})
     if any(n.startswith("-") for n in names) or len(names) > 256:
-        return None
+        raise Unobserved("probe-name-or-budget")
     p = subprocess.run([probe, "-progname=lualatex", "-all", *names], cwd=folder, env=bench.ENV,
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
     # Some TeX Live builds return the number of unresolved optional probes.
-    if not 0 <= p.returncode < len(names) or p.stderr or b"article.cls" not in p.stdout:
-        return None
+    if not 0 <= p.returncode < len(names):
+        raise Unobserved("lookup-exit")
+    if p.stderr:
+        reason = "warning" if b"warning" in p.stderr.lower() else "diagnostic"
+        raise Unobserved("lookup-stderr-" + reason)
+    if b"article.cls" not in p.stdout:
+        raise Unobserved("lookup-no-class")
     for item in p.stdout.decode().splitlines():
-        paths.add((folder / item).absolute())
+        resolved = (folder / item).absolute()
+        if not resolved.is_file():
+            raise Unobserved("lookup-path-unresolved")
+        paths.add(resolved)
     return (sha(Path(probe)), p.stdout, tuple((p, p.resolve(), sha(p)) for p in sorted(paths)))
 
 
@@ -111,6 +134,7 @@ class Session:
     def __init__(self, side):
         self.side = side
         self.space = self.saved = None
+        self.issue = None
         self.program = Path(sys.argv[0]).resolve()
         self.program_sha = sha(self.program)
         self.debt = self.cooldown = 0
@@ -126,10 +150,28 @@ class Session:
             self.space = None
 
     def evidence(self, bench, folder, entry, files):
+        self.issue = None
         try:
             return resources(bench, folder, entry, files)
-        except (RuntimeError, OSError, UnicodeError, subprocess.SubprocessError):
-            return None
+        except Unobserved as exc:
+            self.issue = str(exc)
+        except (RuntimeError, OSError, UnicodeError, subprocess.SubprocessError) as exc:
+            self.issue = "observation-" + type(exc).__name__
+        return None
+
+    def prepare(self, bench, folder, entry, files):
+        """Sample the post-pass search while the main thread reads the PDF."""
+        start = time.monotonic()
+        before = local_files(folder, skip=folder / (entry.stem + ".pdf"))
+        key = self.evidence(bench, folder, entry, files)
+        return before, key, elapsed(start)
+
+    @staticmethod
+    def validate(folder, pdf, observation):
+        before, _, _ = observation
+        now = local_files(folder, skip=pdf)
+        if not before or before != now:
+            raise RuntimeError("Private state changed during PDF checks")
 
     def select(self, bench, root, entry, files, target, runtime, note):
         t = time.monotonic()
@@ -167,7 +209,6 @@ class Session:
         self.drop()
         if old and self.debt > old["cold_ms"] / 2:
             self.cooldown = 2
-            self.debt = 0
         self.debt = 0
         self.space = tempfile.TemporaryDirectory(prefix="edit-", dir=self.side)
         note["discard_ms"] = elapsed(d)
@@ -178,17 +219,31 @@ class Session:
             self.drop()
             return
         t = time.monotonic()
-        key = self.evidence(bench, folder, entry, files)
+        if "observation" in row:
+            before, key, result["observer_ms"] = row["observation"]
+        else:
+            key = self.evidence(bench, folder, entry, files)
         private = local_files(folder)
         cost = elapsed(t)
         result["setup_ms"] = cost
-        if (not key or not private or bench.measurements.tex_inputs(
-                folder, jobname=entry.stem, all_recorded=True) != row["manifest"]
-                or any(private.get(f) != h for f, h in files.items())
-                or any(private.get(Path(name)) != h for name, h in row["aux"].items())
-                or set(row["generated"]) != {entry.stem + ".aux"}
-                or row["generated"] != row["aux"]):
+        issue = None
+        if not key:
+            issue = self.issue or "no-evidence"
+        elif not private:
+            issue = "private-inventory"
+        elif "observation" in row and before != private:
+            issue = "changed-during-check"
+        elif bench.measurements.tex_inputs(folder, jobname=entry.stem, all_recorded=True) != row["manifest"]:
+            issue = "input-manifest-changed"
+        elif any(private.get(f) != h for f, h in files.items()):
+            issue = "private-source-changed"
+        elif any(private.get(Path(name)) != h for name, h in row["aux"].items()):
+            issue = "private-aux-changed"
+        elif set(row["generated"]) != {entry.stem + ".aux"} or row["generated"] != row["aux"]:
+            issue = "unexpected-generated-files"
+        if issue:
             result["retired"] = "incomplete-evidence"
+            result["evidence_issue"] = issue
             self.drop()
             return
         full = sum(row["passes_ms"]) + row["inspect_ms"]
