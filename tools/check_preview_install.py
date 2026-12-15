@@ -72,6 +72,18 @@ def run(args):
     check(not native["verified"] and native["status"] == "native" and len(native["calls"]) == 1
           and native["calls"][0]["end"] == "plain-article", "Unexpected simple document pass")
     print("Verified CLI single pass, reference convergence, separate draft and cancellation", flush=True)
+    stream = subprocess.run([sys.executable, "-I", program, short, "--output", root / "rapid",
+                             "--preview", "--stable-session"], input="1\n2\n1\n", env=env, cwd=stage,
+                            timeout=160, capture_output=True, text=True, check=True)
+    first, second, refused = map(json.loads, stream.stdout.splitlines())
+    check(first["status"] == second["status"] == "unverified" and refused["status"] == "failed"
+          and first["decision"] == "cold" and second["decision"] in ("result", "cold")
+          and build_twins.sha(root / "rapid" / second["output"]) == second["sha256"], "Session protocol")
+    if second["decision"] == "result":
+        check(first["sha256"] == second["sha256"] and not second["calls"], "Bad same-revision hit")
+    else:
+        check(first.get("retired") and second["calls"], "Unexpected session fallback")
+    print("Verified stable CLI", second["decision"], first.get("retired", "-"), "and stale request", flush=True)
     chapter.write_bytes(source + b"\nA new low tide.\n")
     b = json.loads(execute(*base, "--candidate", root / "absent"))
     check(b["mode"] == "full-fallback" and b["revision"] != a["revision"] and b["sha256"] != a["sha256"]

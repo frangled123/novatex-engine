@@ -15,7 +15,7 @@ import tempfile
 import time
 from xml.etree.ElementTree import ParseError
 
-VERSION = "0.1.dev1"
+VERSION = "0.1.dev2"
 SUFFIXES = (".aux", ".toc", ".lof", ".lot", ".out", ".fls", ".log", ".synctex.gz", ".bcf", ".blg")
 DISABLE = ("NOVATEX_PROFILE", "NOVATEX_SESSION", "NOVATEX_FORMAT", "NOVATEX_TOKENS", "NOVATEX_NODES",
            "NOVATEX_DISPATCH", "NOVATEX_READAHEAD", "NOVATEX_ARGUMENT")
@@ -95,17 +95,22 @@ def pass_reason(bench, before, aux, log, simple):
     return "stable" if before == aux else "aux-changed"
 
 
-def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=None, normal=False):
-    folder.mkdir()
+def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=None, normal=False,
+          retained=None):
+    folder.mkdir(exist_ok=retained is not None)
     job = entry.stem
     for name, expected in files.items():
         dest = folder / name
         dest.parent.mkdir(exist_ok=True, parents=True)
+        if retained is not None:
+            if digest(dest) == expected:
+                continue
+            dest.unlink()
         shutil.copy2(root / name, dest)
         check(digest(dest) == expected, "Source changed during copy")
     pdf = folder / (job + ".pdf")
     log = folder / (job + ".log")
-    before = None
+    before = retained
     times = []
     for index in range(bench.MAX_PASSES):
         start = time.monotonic()
@@ -162,7 +167,7 @@ def compare(bench, a, b):
                                       if a[k] != b[k]]
 
 
-def compile_entry(bench, args, runtime, root, output):
+def compile_entry(bench, args, runtime, root, output, session=None):
     start = time.monotonic()
     deadline = start + args.timeout
     original = bench.executable("lualatex")
@@ -175,10 +180,11 @@ def compile_entry(bench, args, runtime, root, output):
     with tempfile.TemporaryDirectory(dir=output) as d:
         work = Path(d)
 
-        def run(name, engine, *, normal=False):
-            print("Building", name, file=sys.stderr)
+        def run(name, engine, *, normal=False, retained=None):
+            if session is None:
+                print("Building", name, file=sys.stderr)
             return build(bench, engine, root, files, args.entry, work / name, deadline,
-                         calls=calls, cancel=args.cancel_file, normal=normal)
+                         calls=calls, cancel=args.cancel_file, normal=normal, retained=retained)
 
         def publish(target, pdf, inspected):
             t = time.monotonic()
@@ -191,6 +197,8 @@ def compile_entry(bench, args, runtime, root, output):
                 check(all(digest(folder / p) == h for p, h in item["generated"].items()),
                       "Auxiliary changed before publication")
             check(snapshot(root, job) == files, "Source revision changed")
+            if session:
+                session.check_version()
             check_request(deadline, args.cancel_file)
             os.replace(pdf, target)
             item = inspected[-1][0]
@@ -205,10 +213,29 @@ def compile_entry(bench, args, runtime, root, output):
             mode = "preview" if args.preview else "native"
             side = output / ".novatex"
             side.mkdir(mode=0o700, exist_ok=True)
-            trial, pdf = run(mode, original, normal=True)
             target = side / (mode + ".pdf")
+            folder, old = work / mode, None
+            if session:
+                check_request(deadline, args.cancel_file)
+                folder, order, old = session.select(bench, root, args.entry, files, target, runtime, note)
+                if note["decision"] == "result":
+                    prior = old["result"]
+                    check(snapshot(root, job) == files, "Source revision changed")
+                    check(digest(target) == prior["sha256"], "Draft changed")
+                    check(runtime == check_runtime(bench), "Local tools changed")
+                    session.check_version()
+                    check_request(deadline, args.cancel_file)
+                    session.debt = max(0, session.debt + note["guard_ms"] - old["cold_ms"])
+                    hit = {k: prior[k] for k in ("output", "sha256", "pages", "warnings", "engine", "inputs")}
+                    hit.update(note)
+                    return dict(hit, mode="preview", status="unverified", passes_ms=[], inspect_ms=0,
+                                publish_ms=0, elapsed_ms=round(1000*(time.monotonic()-start), 3))
+            trial, pdf = run(folder, original, normal=True, retained=old["aux"] if old else None)
             result = dict(note, mode=mode, status="unverified" if args.preview else "native",
-                          **publish(target, pdf, [(trial, mode)]))
+                          **publish(target, pdf, [(trial, folder)]))
+            if session:
+                session.remember(bench, folder, args.entry, files, runtime, order, trial, result, old)
+                result["elapsed_ms"] = round(1000*(time.monotonic()-start), 3)
             if not args.audit:
                 return result
             # Synchronous audit has the same revision, lock and deadline as the draft.
@@ -239,6 +266,33 @@ def compile_entry(bench, args, runtime, root, output):
         return note
 
 
+def serve(bench, args, root, output):
+    if __package__:
+        from . import novatex_state
+    else:
+        import novatex_state
+    session = novatex_state.Session(output / ".novatex")
+    last = 0
+    try:
+        for line in sys.stdin:
+            t = time.monotonic()
+            seq = None
+            try:
+                seq = json.loads(line)
+                check(type(seq) is int and last < seq, "Expected a newer positive request number")
+                last = seq
+                session.check_version()
+                runtime = check_runtime(bench)
+                result = compile_entry(bench, args, runtime, root, output, session)
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError, ParseError) as exc:
+                session.drop()
+                result = dict(status="failed", verified=False, error=str(exc)[-1400:])
+            result.update(seq=seq, request_ms=novatex_state.elapsed(t))
+            print(json.dumps(result), flush=True)
+    finally:
+        session.drop()
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--version", action="version", version="novatex-dev " + VERSION)
@@ -252,10 +306,14 @@ def main():
     group.add_argument("--native", action="store_true", help="ordinary local build, separate native.pdf")
     group.add_argument("--preview", action="store_true", help="unverified draft, separate preview.pdf")
     cli.add_argument("--audit", action="store_true", help="run the full check after emitting the draft")
+    cli.add_argument("--stable-session", action="store_true",
+                     help="preview only, trusted immutable distribution, request numbers on stdin")
     cli.add_argument("--cancel-file", type=Path, help="stop at pass and publication boundaries if present")
     args = cli.parse_args()
     if args.audit and not args.preview:
         cli.error("--audit requires --preview")
+    if args.stable_session and (not args.preview or args.audit):
+        cli.error("Use --stable-session with --preview alone")
     if __package__:
         from . import bench
     else:
@@ -287,7 +345,10 @@ def main():
     with lock.open("x"):
         pass
     try:
-        print(json.dumps(compile_entry(bench, args, runtime, root, output)))
+        if args.stable_session:
+            serve(bench, args, root, output)
+        else:
+            print(json.dumps(compile_entry(bench, args, runtime, root, output)))
     finally:
         lock.unlink()
 
