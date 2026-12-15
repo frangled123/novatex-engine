@@ -4,6 +4,9 @@
 
 const files = new Map();
 let latexFormat;
+let formatKey;
+let expectedFormat;
+let boundArgs;
 let program;
 let sequence = 0;
 const used = new WeakSet();
@@ -13,7 +16,7 @@ async function digest(bytes) {
   return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function prepare(manifest, reuseModule) {
+async function prepare(manifest, reuseModule, binding) {
   if (files.size) throw new Error("A Worker belongs to one project");
   const start = performance.now();
   const cache = await caches.open("novatex-" + new URL(".", location.href).pathname);
@@ -37,6 +40,16 @@ async function prepare(manifest, reuseModule) {
     residentBytes += data.byteLength;
   }
   const resourcesReady = performance.now();
+  if (binding) {
+    // The manifest contains only public distribution files. No project input
+    // is present while the engine dumps a format.
+    if (["main.tex", "station.tex", "lualatex.fmt"].some(name => files.has(name))) {
+      throw new Error("Project data in format inputs");
+    }
+    boundArgs = JSON.stringify(binding[1]);
+    const identity = [binding, navigator.userAgent, Object.entries(manifest).sort()];
+    formatKey = await digest(new TextEncoder().encode(JSON.stringify(identity)));
+  }
   const url = URL.createObjectURL(new Blob([files.get("engine.js")], {type: "text/javascript"}));
   try {
     importScripts(url);
@@ -47,7 +60,7 @@ async function prepare(manifest, reuseModule) {
   // posted to another Worker, saved in Cache Storage or written to the host.
   const before = performance.now();
   if (reuseModule) program = await WebAssembly.compile(files.get("engine.wasm"));
-  return {hits, downloaded, repaired, prepare_ms: performance.now() - start,
+  return {hits, downloaded, repaired, formatKey, prepare_ms: performance.now() - start,
           resource_bytes: residentBytes, resource_ms: resourcesReady - start, import_ms: before - resourcesReady,
           module_ms: program ? performance.now() - before : null,
           compilations: program ? 1 : 0};
@@ -149,8 +162,14 @@ async function run(request) {
     if (await digest(copy) !== await digest(memory.buffer)) throw new Error("Memory copy mismatch");
   }
   const verify = performance.now();
-  const format_sha256 = latexFormat && await digest(latexFormat);
+  const pending = latexFormat && digest(latexFormat);
+  const submitted = performance.now();
+  const format_sha256 = pending && await pending;
   const verified = performance.now();
+  if (request.compactProof) {
+    if (request.kind === "format") expectedFormat = format_sha256;
+    if (!expectedFormat || format_sha256 !== expectedFormat) throw new Error("Changed format");
+  }
   const payload = request.compactProof ? pdf : pdf && btoa(Array.from(pdf, byte => String.fromCharCode(byte)).join(""));
   if (request.compactProof) {
     if (code || (request.kind === "format" ? (pdf || !log.includes("Beginning to dump on file lualatex.fmt")) :
@@ -172,16 +191,53 @@ async function run(request) {
     format_bytes: latexFormat?.byteLength, format_sha256,
     allocation_ms: allocated - start, memfs_ms: resourcesStaged - initialized,
     project_ms: before - resourcesStaged, extract_ms: extracted - done,
-    format_digest_ms: verified - verify, proof_ms: finished - verified,
+    format_digest_ms: verified - verify, digest_submit_ms: submitted - verify,
+    digest_resume_ms: verified - submitted, proof_ms: finished - verified,
     worker_ms: finished - start, post_engine_ms: finished - done, pdf_bytes: pdf?.byteLength || 0,
     init_ms: initialized - start, stage_ms: before - initialized, engine_ms: done - before,
     pdf: payload,
   };
 }
 
+async function localFormat(data) {
+  const start = performance.now();
+  if (!formatKey || latexFormat || sequence || data.source !== undefined || data.station !== undefined ||
+      JSON.stringify(data.args) !== boundArgs) {
+    throw new Error("Unsafe format preparation");
+  }
+  const saved = data.saved;
+  let decision = "fresh";
+  if (saved) {
+    decision = "context-changed";
+    if (saved.key === formatKey) {
+      decision = "damaged";
+      if (saved.blob instanceof Blob && saved.blob.size === saved.size && saved.size > 0) {
+        const bytes = new Uint8Array(await saved.blob.arrayBuffer());
+        const sha = await digest(bytes);
+        if (sha === saved.sha) {
+          latexFormat = bytes;
+          expectedFormat = sha;
+          return {kind: "format", format_decision: "restored", format_key: formatKey,
+                  format_sha256: sha, format_bytes: bytes.byteLength, pdf_bytes: 0,
+                  instance: 0, worker_ms: performance.now() - start};
+        }
+      }
+    }
+  }
+  const result = await run(data);
+  return {...result, format_decision: decision, format_key: formatKey,
+          blob: new Blob([latexFormat])};
+}
+
 self.onmessage = async ({data}) => {
+  const enter = performance.timeOrigin + performance.now();
   try {
-    const result = data.manifest ? await prepare(data.manifest, data.reuseModule) : await run(data);
+    const result = data.manifest ? await prepare(data.manifest, data.reuseModule, data.binding) :
+      data.keepFormat && data.kind === "format" ? await localFormat(data) : await run(data);
+    if (data.clock) {
+      result.enter = enter;
+      result.post = performance.timeOrigin + performance.now();
+    }
     postMessage(result, result.pdf instanceof Uint8Array ? [result.pdf.buffer] : []);
   } catch (error) {
     postMessage({error: String(error), stack: String(error.stack).slice(0, 800)});
