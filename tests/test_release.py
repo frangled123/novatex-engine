@@ -22,7 +22,7 @@ class ReleaseControls(unittest.TestCase):
 
     def test_recipe_and_default_are_reviewed_separately(self):
         sums = inputs.recipe_inputs(native.ROOT)
-        self.assertEqual(len([p for p in sums if p.startswith("patches/")]), 6)
+        self.assertEqual(len([p for p in sums if p.startswith("patches/")]), 7)
         self.assertEqual(json.loads(native.PIN.read_text())["patches"], [])
         self.assertIn("texk/web2c/luatexdir/luatex.h",
                       inputs.read_sums(native.ROOT / "release/notices.sha256"))

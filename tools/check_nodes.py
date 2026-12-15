@@ -57,7 +57,7 @@ def compare_trace(reference, observed):
         raise RuntimeError(f"Node trace changed at offset {first}")
 
 
-def check(out, report, paths, fmt):
+def check(out, report, paths, fmt, experiment="nodes"):
     source = (FIXTURE / "main.tex").read_bytes()
     callback = (FIXTURE / "observe.lua").read_bytes()
     report.update(source_sha256=bench.sha(source), callback_sha256=bench.sha(callback))
@@ -73,10 +73,10 @@ def check(out, report, paths, fmt):
         (folder / "observe.lua").write_bytes(callback)
         row = bench.compile_document(launcher, source, folder)
         report["traces"][mode] = row
-        bench_experiment.check_sample("nodes", row, mode == "on")
+        bench_experiment.check_sample(experiment, row, mode == "on")
         if row["passes"] != 1:
             raise RuntimeError("Unexpected extra pass in line trace")
-        if mode == "on":
+        if mode == "on" and experiment == "nodes":
             marker, = row["processes"][0]["experiments"]
             if int(marker.split()[1]) < 4:
                 raise RuntimeError("Missing line breaker activity")

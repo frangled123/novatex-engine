@@ -126,6 +126,13 @@ jobs:
           python3 tools/bench_experiment.py dispatch --output out/decoder-controls
           python3 tools/bench_experiment.py dispatch --case math --output out/decoder-math
           python3 tools/bench_experiment.py dispatch --case cjk --output out/decoder-cjk
+      - name: Check isolated format read-ahead and read failures
+        timeout-minutes: 9
+        run: |
+          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/readahead_control.c -o out/readahead-control
+          NOVATEX_READAHEAD=1 out/readahead-control
+          python3 tools/build_experiment.py readahead --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/bench_projects.py --twins out/twins --variant out/readahead --readahead --output out/read-projects
       - name: Cross-compile the pinned source and check disposable browser profiles
         timeout-minutes: 22
         run: |
@@ -135,7 +142,7 @@ jobs:
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes,dispatch}/candidate/build.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes,dispatch,readahead}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done
           if test -f out/wasm/build.log; then
