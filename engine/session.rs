@@ -15,6 +15,8 @@ const OPTIONAL: &[u8] = include_bytes!("../benchmarks/session/optional.tex");
 const BODY: &str = include_str!("../benchmarks/session/body.tex");
 const HISTORY_MAIN: &[u8] = include_bytes!("../benchmarks/history/main.tex");
 const TAIL: &str = include_str!("../benchmarks/history/body.tex");
+const RUNOFF: &[u8] = include_bytes!("../benchmarks/history/runoff-main.tex");
+const RUNOFF_TAIL: &str = include_str!("../benchmarks/history/runoff-body.tex");
 const STATION: &[u8] = include_bytes!("../benchmarks/field/station.tex");
 const DATA: &str = include_str!("../benchmarks/field/data.tex");
 const LIMIT: u64 = 128 * 1024 * 1024;
@@ -74,6 +76,14 @@ fn supported_tail(body: &str) -> bool {
                                "A delayed sounding required a separate sheet.\n\\clearpage\n\\section{Return sheet}")
 }
 
+fn runoff_tail(body: &str) -> bool {
+    let head = RUNOFF_TAIL.strip_suffix("12 grams.\n").unwrap();
+    let shifted = head.replace(r"\section{Scale reading}", "\\clearpage\n\\section{Scale reading}");
+    let tail = body.strip_prefix(head).or_else(|| body.strip_prefix(&shifted));
+    matches!(tail.and_then(|v| v.strip_suffix(" grams.\n")),
+             Some(n) if (1..=3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn check_project(kind: Kind) -> Result<(Vec<u8>, String, String)> {
     if kind == Kind::Chapters { return chapters::project(); }
     for entry in fs::read_dir(".").map_err(|_| "project")? {
@@ -90,7 +100,8 @@ fn check_project(kind: Kind) -> Result<(Vec<u8>, String, String)> {
         }
     }
     let main = fs::read("main.tex").map_err(|_| "main")?;
-    if main != kind.template().0 && !(kind == Kind::Basic && main == OPTIONAL) {
+    let runoff = kind == Kind::History && main == RUNOFF;
+    if !runoff && main != kind.template().0 && !(kind == Kind::Basic && main == OPTIONAL) {
         return Err("prefix-changed");
     }
     let mut data = String::new();
@@ -104,7 +115,9 @@ fn check_project(kind: Kind) -> Result<(Vec<u8>, String, String)> {
         }
     }
     let body = fs::read_to_string("body.tex").map_err(|_| "body")?;
-    let accepted = if kind == Kind::History { supported_tail(&body) } else { supported_body(&body, kind) };
+    let accepted = if runoff { runoff_tail(&body) }
+        else if kind == Kind::History { supported_tail(&body) }
+        else { supported_body(&body, kind) };
     if !accepted {
         return Err("unreviewed-body");
     }
@@ -380,6 +393,16 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runoff_changes_only_reading_and_pagination() {
+        assert!(runoff_tail(RUNOFF_TAIL));
+        assert!(runoff_tail(&RUNOFF_TAIL.replace(r"\section", "\\clearpage\n\\section")));
+        for value in ["", "9999", r"\today", "^^61", "-1"] {
+            assert!(!runoff_tail(&RUNOFF_TAIL.replace("12 grams.", &format!("{value} grams."))));
+        }
+        assert!(!runoff_tail(&RUNOFF_TAIL.replace("{guide}", "{sample}")));
+    }
 
     #[test]
     fn restrict_edits_to_reviewed_fields() {

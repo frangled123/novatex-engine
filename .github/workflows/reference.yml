@@ -88,6 +88,9 @@ jobs:
         run: python3 tools/check_isolation.py --output out/isolation
       - name: Verify a shipped prefix, forward references and full suffix reflow
         run: python3 tools/check_history.py --output out/history
+      - name: Rearm from verified edits and recheck the contents, links and bookmarks
+        timeout-minutes: 6
+        run: python3 tools/check_rolling.py --reuse --output out/rolling
       - name: Check format decoding and first-use math and font controls
         run: |
           gcc -std=c11 -O2 -Wall -Wextra -Werror tests/format_control.c -o out/format-control
