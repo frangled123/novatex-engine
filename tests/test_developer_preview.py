@@ -10,6 +10,36 @@ from tools import bench, novatex_cli as cli, package_preview as package
 
 
 class PreviewInstall(unittest.TestCase):
+    def test_first_pass_only_for_literal_article_and_inert_aux(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = root / "a.tex"
+            aux = root / "a.aux"
+            source = br"\documentclass{article}\begin{document}Station 13.\end{document}"
+            entry.write_bytes(source)
+            aux.write_bytes(b"\\relax \r\n\\gdef \\@abspage@last{1}\r\n")
+            self.assertTrue(cli.ordinary_aux(root, entry, {aux.name: ""}))
+            self.assertFalse(cli.ordinary_aux(root, entry, {aux.name: "", "a.toc": ""}))
+            for extra in (br"\ref{x}", br"\directlua{}", b"^^5cinput", br"\label{y}", br"\today"):
+                entry.write_bytes(source.replace(b"Station", extra))
+                self.assertFalse(cli.ordinary_aux(root, entry, {aux.name: ""}))
+            entry.write_bytes(source)
+            aux.write_bytes(br"\relax \newlabel{a}{{1}{1}}")
+            self.assertFalse(cli.ordinary_aux(root, entry, {aux.name: ""}))
+
+    def test_rerun_wins_even_over_plain_source_or_unchanged_aux(self):
+        for before in (None, {}):
+            self.assertEqual(cli.pass_reason(bench, before, {}, "Rerun LaTeX", True), "rerun-requested")
+        self.assertEqual(cli.pass_reason(bench, None, {}, "", False), "establish-aux")
+        self.assertEqual(cli.pass_reason(bench, {"a": "old"}, {"a": "new"}, "", False), "aux-changed")
+        self.assertEqual(cli.pass_reason(bench, {}, {}, "", False), "stable")
+
+    def test_no_request_survives_deadline_or_cancellation(self):
+        with self.assertRaisesRegex(RuntimeError, "deadline"):
+            cli.check_request(0, None)
+        with self.assertRaisesRegex(RuntimeError, "cancelled"):
+            cli.check_request(float("inf"), Path(__file__))
+
     def test_deterministic_sources_and_license(self):
         data = package.archive()
         self.assertEqual(data, package.archive())
