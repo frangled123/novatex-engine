@@ -32,6 +32,7 @@ def validate_bytes(folder, row, sources, dependencies):
 def compare(entry, report, evidence):
     c.replay.compare(entry, report, evidence, "clean", ["session"])
     trial, clean = (entry["builds"][name] for name in ("session", "clean"))
+
     def order(row):
         return [k for k in row["local_order"] if k in entry["source_sha256"]]
 
@@ -41,7 +42,7 @@ def compare(entry, report, evidence):
 
 class Editor:
     """Each edit has its own clean reference. No other benchmarks block publication."""
-    def __init__(self, root, paths, manager, report, *, retained=False, check_engine=None):
+    def __init__(self, root, paths, manager, report, *, retained=False, check_engine=None, adaptive=False):
         root.mkdir()
         self.root, self.paths, self.report = root, paths, report
         self.retained = retained
@@ -51,19 +52,42 @@ class Editor:
         self.previous = {}
         self.aux = {}
         self.dependencies = None
+        self.graph = None
+        self.adaptive = adaptive
+        self.streak = 0
+        self.debt_ms = 0
+        self.cooldown = 0
 
     def close(self):
         self.state.close()
 
     def prepare(self, files, candidate, entry):
+        if self.adaptive:
+            if self.debt_ms > 0:
+                self.cooldown = 3
+                self.debt_ms = 0
+                self.streak = 0
+            if self.cooldown:
+                entry["deferred"] = "unrecovered-setup"
+                self.cooldown -= 1
+                return
+            if self.streak < 2:
+                entry["deferred"] = "await-stable-tree"
+                return
         self.state.arm(files, candidate, entry, self.report)
+        if self.adaptive and self.state.worker:
+            self.debt_ms = entry["prepare"]["total_ms"]
+            self.full_ms = entry["prepare"]["engine_ms"]
 
     def build(self, files, folder, row):
-        if self.retained:
+        if self.retained or (self.adaptive and self.previous and self.state.worker is None
+                             and not c.decline(self.previous, files)):
             folder.mkdir()
             for name, data in self.aux.items():
                 (folder / ("main" + name)).write_bytes(data)
             row["decision"] = "retained"
+            if not self.retained:
+                row.update(decision="fallback", reason="deferred-retained")
             return c.full(self.paths, folder, files, row, retained=bool(self.previous))
         if not self.previous:
             row["decision"] = "first"
@@ -106,6 +130,15 @@ class Editor:
                 if role == "session":
                     row = entry["builds"][role] = {}
                     folder = self.build(files, work / role, row)
+                    if row["decision"] == "hit":
+                        deps[role] = resources(folder)
+                    if role in deps and deps[role] != self.dependencies:
+                        self.close()
+                        del deps[role]
+                        row.clear()
+                        row.update(decision="fallback", reason="resource-set-changed",
+                                   rejected_ms=elapsed(t), rejected_passes=1)
+                        folder = c.full(self.paths, work / "session", files, row)
                     row["build_ms"] = elapsed(t)
                 else:
                     folder, row = pending.result() if pool else reference()
@@ -115,7 +148,8 @@ class Editor:
                 t = clock()
                 evidence[role] = []
                 c.sample(folder, files, row, self.report, evidence[role])
-                deps[role] = resources(folder)
+                if role not in deps:
+                    deps[role] = resources(folder)
                 if validate:
                     validate(files, folder, row)
                 row["inspect_ms"] = elapsed(t)
@@ -139,6 +173,11 @@ class Editor:
             entry["compare_ms"] = elapsed(t)
             candidate = dirs["session"]
             row = entry["builds"]["session"]
+            graph = entry["graph"] = c.dependency_graph(files, candidate)
+            entry["affected"] = c.affected(self.graph, graph, entry["changed"])
+            if row["decision"] == "hit":
+                require(graph and self.graph and graph["targets"] == self.graph["targets"],
+                        "Unstable cross-chapter reference")
             next_aux = {s: (candidate / ("main" + s)).read_bytes() for s in row["aux"]}
 
             def recheck():
@@ -152,7 +191,17 @@ class Editor:
             t = clock()
             self.pub.commit(request, entry, candidate, validate=recheck)
             entry.update(published=True, publish_ms=elapsed(t), published_ms=elapsed(start))
-            self.previous, self.aux = files, next_aux
+            if self.adaptive:
+                stable = self.previous and not c.decline(self.previous, files)
+                self.streak = self.streak + 1 if stable else int(bool(c.graph(files)))
+                if row["decision"] == "hit":
+                    self.debt_ms = max(0, self.debt_ms + row["build_ms"] - self.full_ms)
+                    if row["build_ms"] >= self.full_ms:
+                        self.close()
+                        self.cooldown = 3
+                        entry["retired"] = "no-estimated-saving"
+                entry["estimated_debt_ms"] = round(self.debt_ms, 3)
+            self.previous, self.aux, self.graph = files, next_aux, graph
             if row.get("decision") != "hit" and not self.retained:
                 self.prepare(files, candidate, entry)
                 self.dependencies = deps["session"] if self.state.worker else None

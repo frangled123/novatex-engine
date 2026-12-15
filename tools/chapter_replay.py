@@ -23,14 +23,19 @@ else:
     import session
 
 require = check_twins.require
-FILE = re.compile(r"[a-z][a-z0-9-]{0,47}\.(?:tex|sty)")
+FILE = re.compile(r"[a-z][a-z0-9-]{0,47}\.(?:tex|sty|png)")
 INPUT = re.compile(rb"\\input\{([a-z][a-z0-9-]{0,47}\.tex)\}")
 MAIN = br"\documentclass{article}" + b"\n"
 CJK = br"""\documentclass[UTF8,fontset=fandol]{ctexart}
 \usepackage{amsmath,unicode-math}
 \setmathfont{XITSMath-Regular.otf}
 """
-FORMULA = re.compile(r"\$([A-Za-z0-9 +*/=(),.^_-]+)\$|\\\[([A-Za-z0-9 +*/=(),.^_-]+)\\\]")
+AMS = MAIN + b"\\usepackage{amsmath,amssymb}\n"
+FORMULA = re.compile(r"\$([^$\r\n]+)\$|\\\[([^\[\]\r\n]+)\\\]")
+MATH_COMMANDS = {"frac", "sqrt", "sum", "alpha", "beta", "gamma", "pi", "cdot", "leq", "geq", "infty"}
+REF = re.compile(r"\\(?:label|pageref|ref)\{[a-z][a-z0-9:-]{0,39}\}|\\refstepcounter\{equation\}")
+LABEL = re.compile(rb"\\newlabel\{([a-z][a-z0-9:-]{0,39})\}\{\{([0-9]*)\}\{[0-9]+\}\{\}"
+                   rb"\{(?:equation\.([0-9]+))?\}\{\}\}")
 START = br"""\begin{document}
 \input{body.tex}
 \end{document}
@@ -44,14 +49,36 @@ def check_files(files):
             "Only flat trusted project files")
 
 
+def formula(value):
+    depth = 0
+    if not value.strip():
+        return False
+    for token in re.findall(r"\\[a-zA-Z]+|.", value):
+        if token == "{":
+            depth += 1
+            if depth > 12:
+                return False
+        elif token == "}":
+            depth -= 1
+            if depth < 0:
+                return False
+        elif token.startswith("\\"):
+            if token[1:] not in MATH_COMMANDS:
+                return False
+        elif not (token.isascii() and (token.isalnum() or token in " +*/=(),.^_-")):
+            return False
+    return depth == 0
+
+
 def leaf(data, chinese):
     try:
-        value = data.decode("utf-8")
+        value = data.decode("utf-8").replace("\r\n", "\n")
     except UnicodeError:
         return False
     if not value.strip() or "^^" in value or "$$" in value:
         return False
-    prose = FORMULA.sub(lambda m: " " if (m[1] or m[2]).strip() else "$", value)
+    prose = FORMULA.sub(lambda m: " " if formula(m[1] or m[2]) else "$", value)
+    prose = REF.sub(" ", prose)
     extra = r"\u4e00-\u9fff，。！？、：；（）" if chinese else ""
     return bool(re.fullmatch(r"[a-zA-Z0-9 ,.!?:;\n" + extra + "-]+", prose))
 
@@ -60,7 +87,7 @@ def layout(files):
     """Return the actual input order and every structural input. No shared subtrees."""
     check_files(files)
     header = files["main.tex"]
-    if (header not in (MAIN + START, MAIN + b"\\usepackage{amsmath}\n" + START, CJK + START)
+    if (header not in (MAIN + START, MAIN + b"\\usepackage{amsmath}\n" + START, AMS + START, CJK + START)
             or len(files) > 34 or any(len(data) > 65536 for data in files.values())):
         return None
     names = []
@@ -71,7 +98,7 @@ def layout(files):
             return False
         indexes[key] = files[key]
         count = len(names)
-        for line in files[key].removesuffix(b"\n").split(b"\n"):
+        for line in files[key].replace(b"\r\n", b"\n").removesuffix(b"\n").split(b"\n"):
             if line == br"\newpage":
                 continue
             match = INPUT.fullmatch(line)
@@ -93,6 +120,47 @@ def layout(files):
 def graph(files):
     parsed = layout(files)
     return parsed[0] if parsed else None
+
+
+def dependency_graph(files, folder):
+    """Record structural edges and settled label consumers only inside the grammar."""
+    parsed = layout(files)
+    if not parsed:
+        return None
+    names, indexes = parsed
+    inputs = {k: [n.decode() for n in INPUT.findall(data)] for k, data in indexes.items()}
+    inputs["main.tex"] = ["body.tex"]
+    labels, readers = {}, {}
+    for name in names:
+        if name in indexes:
+            continue
+        for command, raw in re.findall(rb"\\(label|ref|pageref)\{([^}]+)\}", files[name]):
+            key = raw.decode("ascii")
+            if command == b"label":
+                require(key not in labels, "Ambiguous label")
+                labels[key] = name
+            else:
+                readers.setdefault(key, []).append(dict(file=name, command=command.decode()))
+    targets = {}
+    for line in (folder / "main.aux").read_bytes().splitlines():
+        if match := LABEL.fullmatch(line):
+            targets[match[1].decode()] = bench.sha(line)
+    if (set(targets) != set(labels) or not readers.keys() <= labels.keys() or
+            [k for k in local_order(folder) if k in files] != ["main.tex", "body.tex", *names]):
+        return None
+    return dict(inputs=inputs, labels=labels, readers=readers, targets=targets)
+
+
+def affected(before, after, changed):
+    """Report semantic dependents, not a licence to reuse any of their pages."""
+    if not before or not after:
+        return None
+    names = set(changed)
+    for label in before["labels"].keys() | after["labels"].keys():
+        if any(before[key].get(label) != after[key].get(label) for key in ("targets", "labels")):
+            for tree in (before, after):
+                names.update(item["file"] for item in tree["readers"].get(label, []))
+    return sorted(names)
 
 
 def decline(before, after):
@@ -123,8 +191,18 @@ def trusted_seed(folder, files):
         return False
     if local_order(folder) != ["main.tex", "main.aux", "body.tex", *names, "main.aux"]:
         return False
-    return bool(re.fullmatch(rb"\\relax *\r?\n\\gdef \\@abspage@last\{[0-9]+\}\r?\n",
-                             (folder / "main.aux").read_bytes()))
+    aux = (folder / "main.aux").read_bytes().replace(b"\r\n", b"\n")
+    lines = aux.split(b"\n")
+    if len(lines) < 3 or lines[-1] or lines[0].rstrip(b" ") != br"\relax" or not re.fullmatch(
+            rb"\\gdef \\@abspage@last\{[0-9]+\}", lines[-2]):
+        return False
+    labels = set()
+    for line in lines[1:-2]:
+        match = LABEL.fullmatch(line)
+        if not match or match[1] in labels or (match[3] and match[3] != match[2]):
+            return False
+        labels.add(match[1])
+    return True
 
 
 # Register at the actual LaTeX hook. main.tex, the index and prose are not rewritten.

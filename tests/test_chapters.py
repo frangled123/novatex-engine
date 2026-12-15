@@ -4,10 +4,71 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools import chapter_replay as replay, check_chapters as controls
+from tools import chapter_replay as replay, check_chapters as controls, check_graph_edits, checked_editor
 
 
 class Chapters(unittest.TestCase):
+    def test_graph_propagates_and_cooldown_suppresses_costly_preparations(self):
+        first = dict(labels={"out": "x.tex"}, targets={"out": "old"},
+                     readers={"out": [dict(file="y.tex")]})
+        after = dict(first, targets={"out": "new"})
+        self.assertEqual(replay.affected(first, after, ["a.tex"]), ["a.tex", "y.tex"])
+        self.assertEqual(replay.affected(first, first, ["a.tex"]), ["a.tex"])
+        self.assertEqual(replay.affected(first, dict(first, targets={}, labels={}), []), ["y.tex"])
+        with tempfile.TemporaryDirectory() as tmp:
+            edit = checked_editor.Editor(Path(tmp) / "private", {}, "unused", {}, adaptive=True)
+            edit.debt_ms = 5
+            with patch.object(edit.state, "arm") as arm:
+                for _ in range(3):
+                    entry = {}
+                    edit.prepare({}, None, entry)
+                    self.assertEqual(entry["deferred"], "unrecovered-setup")
+                arm.assert_not_called()
+                edit.streak = 2
+                edit.prepare({}, None, {})
+                arm.assert_called_once()
+
+    def test_many_unregistered_trees_and_independent_holdout(self):
+        for seed in range(20):
+            edits = dict(check_graph_edits.trace(seed))
+            self.assertTrue(all(replay.layout(files) for files in edits.values()))
+            self.assertEqual(replay.decline(edits["add"], edits["reorder"]), "input-order-changed")
+            self.assertEqual(edits["seed"], edits["undo"])
+        self.assertTrue(all(replay.layout(files) for _, files in check_graph_edits.held_out()))
+
+    def test_crlf_indexes_keep_original_revision_and_unsafe_commands_decline(self):
+        seed = self.seed
+        win = {**seed, "body.tex": seed["body.tex"].replace(b"\n", b"\r\n"),
+               "clay.tex": (br"\refstepcounter{equation}\label{test:a}\ref{test:a}\pageref{test:a}"
+                            br"$\sqrt{1+\frac{\alpha}{x_1}}$" + b"\r\n")}
+        self.assertEqual(replay.graph(seed), replay.graph(win))
+        self.assertEqual(replay.decline(seed, win), "input-order-changed")
+        self.assertNotEqual(replay.edits.identify(win)["revision"], replay.edits.identify(seed)["revision"])
+        self.assertIsNone(replay.graph({**win, "body.tex": win["body.tex"][:-1]}))
+        for bad in (br"\ref{Invalid}", br"\label{a b}", br"\refstepcounter{section}",
+                    br"$\sqrt{\time}$", br"$\alphax$", br"$a}$", br"$\sqrt{x$", br"$\frac^^5c$",
+                    br"$\directlua{print(2)}$", br"\includegraphics{old.png}", b"$a\nb$"):
+            with self.subTest(value=bad):
+                self.assertIsNone(replay.graph({**win, "clay.tex": bad}))
+
+    def test_reject_aux_macros_duplicates_and_truncation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            replay.replay.stage(path, self.seed)
+            names = ("main.tex", "main.aux", "body.tex", "clay.tex", "salt-5.tex", "main.aux")
+            (path / "main.fls").write_text("".join("INPUT " + n + "\n" for n in names))
+            key = b"\\newlabel{test}{{1}{3}{}{}{}}\r\n"
+            aux = b"\\relax \r\n" + key + b"\\gdef \\@abspage@last{3}\r\n"
+            (path / "main.aux").write_bytes(aux)
+            self.assertTrue(replay.trusted_seed(path, self.seed))
+            (path / "main.aux").write_bytes(aux.replace(b"{}{}{}", b"{}{equation.1}{}"))
+            self.assertTrue(replay.trusted_seed(path, self.seed))
+            for bad in (aux[:-1], aux.replace(key, key*2), aux.replace(b"test", br"\input"),
+                        aux.replace(b"{}{}{}", b"{}{equation.2}{}"),
+                        aux.replace(b"{3}", b"{-3}"), aux.replace(b" \r", b"\t\r")):
+                (path / "main.aux").write_bytes(bad)
+                self.assertFalse(replay.trusted_seed(path, self.seed))
+
     def test_nested_math_changes_without_registered_names_or_sentences(self):
         a = {"main.tex": replay.CJK + replay.START, "body.tex": b"\\input{ledger.tex}\n",
              "ledger.tex": b"\\input{bay.tex}\n\\input{rocks.tex}\n",

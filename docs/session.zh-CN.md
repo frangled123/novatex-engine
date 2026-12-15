@@ -180,3 +180,18 @@ python3 tools/bench_preview.py --runs 30 --reuse --preview --overlap-reference -
 `workflow.json` 记录顺序、修订、轮次和差异。`builds` 里分列两路 `engine_ms`、含调度和退回的 `build_ms` 及 `inspect_ms`。`reference_wait_ms` 是主线程仍需等待的构建时间。`compare_ms` 是交叉核验，`publish_ms` 包含 `recheck_ms` 和原子替换。`preview_ms` 和 `published_ms` 都从接收请求起算。`total_ms` 再计准备与清理。`summary` 的编辑分位数排除首编，`including_first_ms` 包含首编。配对区间只对至少 30 对报告。预览等待不参与正式提速比。
 
 该接口仍为单个协作写入者，允许另一线程取消或发出更新的票据。截止时间控制能否替换成品，不保证立即中断正在退出的子进程。准备发生在成功发布之后，准备失败不撤回已核验成品。无跨进程锁、敌对文件系统隔离或崩溃持久性承诺。
+
+## 跨章编号、分页与准备成本
+
+```sh
+python3 tools/check_graph_edits.py --reuse --seed 179 --output out/graph
+python3 tools/check_graph_edits.py --reuse --seed 179 --adaptive --output out/deferred
+python3 tools/check_graph_edits.py --reuse --held-out --output out/independent
+python3 tools/check_chapters.py --extended --output out/lookups
+```
+
+生成器按整数种子选择未注册的文件名。另有独立撰写的双页中文混排工程，不通过生成器构造。入口仍接收可信文件映射。每个修订分别用原版保留辅助文件和会话路径构建，各自运行独立干净原版。`graphs.json` 的 `graph` 把实际输入顺序与索引逐项对齐，记录标签所属文件、引用者与已收敛的目标行摘要。`affected` 给出直接变化文件和目标变动牵涉的引用者，不是可跳过页面的清单。只复用导言区，仍重新执行正文和输出所有页。核对纸面前后引用、编号、页码和读数，连同正式发布和重建成本一起计时。
+
+两端都接受 LF / CRLF 索引与正文，散列和结构变更仍使用原始字节。主文件继续要求逐字节匹配受限导言区。增加 `amsmath,amssymb` 组合、有限的分数、根式、求和、希腊字母和比较符，花括号深度不超过 12。只接纳字面标签、`\ref`、`\pageref` 和 `\refstepcounter{equation}`，拒绝重复、未知结构及不一致的公式锚点。未支持的语法、外部图片、宏包遮蔽、目录写入、回调或时间随机输入退回完整排版。`.aux` 变化时丢弃第一轮 PDF，完成必要的重新收敛，结构稳定后才能重建。若实际输入资源集合变化，试算同样不能预览或发布。
+
+`--adaptive` 是可关闭的启发式策略。连续两次结构稳定后才准备。用额外完整准备轮的引擎时间减去一次会话构建耗时估算可抵销的准备成本。若失效时尚未回本，推迟三次准备。单次命中已比准备轮引擎慢时也关闭父进程。没有父进程且输入树稳定时从前一份核验过的辅助状态完整编译。估计只用于调度，绝不决定内容是否正确。`totals_ms` 直接加总逐次墙钟，包含首编、重试、核验、发布和准备。短序列可能比原版更慢。

@@ -4,6 +4,8 @@
 
 import argparse
 from pathlib import Path
+import struct
+import zlib
 
 if __package__:
     from . import chapter_replay as chapters, check_isolation as isolation
@@ -37,6 +39,15 @@ def warm_fonts(paths, out, report):
     require(any("Sans" in font for p in row["pages"] for font in p["fonts"]), "Missing sans control")
 
 
+def square(gray):
+    """Original one-pixel grayscale patch for a real external graphic lookup."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes([0, gray]))) + chunk(b"IEND", b""))
+
+
 def revisions(seed, extended):
     for label, name, text in (("first", "inlet.tex", b"A white pennant replaced both red flags."),
                               ("middle", "ridge-2.tex", b"The wind stopped.\n\nThe reeds stood still."),
@@ -60,6 +71,10 @@ def revisions(seed, extended):
     package = {**seed, "main.tex": main, "grove.tex": br"\ifdefined\wind Local.\else Installed.\fi"}
     yield "installed-package", package
     yield "shadow", {**package, "ifthen.sty": b"\\ProvidesPackage{ifthen}\n\\def\\wind{South}\n"}
+    for label, value in (("image", 32), ("repaint", 192)):
+        yield label, {**seed, "main.tex": chapters.MAIN + b"\\usepackage{graphicx}\n" + chapters.START,
+                      "ridge-2.tex": br"A patch \includegraphics[width=8mm]{mark.png}.",
+                      "mark.png": square(value)}
     toc = {**seed, "inlet.tex": b"\\tableofcontents\n\\section{Flag code}\n" + seed["inlet.tex"]}
     yield "contents", toc
     yield "lua-write", {**toc, "grove.tex": br"""\directlua{local f=assert(io.open("main.events","w"))
@@ -82,7 +97,7 @@ def verify_controls(report, extended):
         by_name = {e["step"]: e["builds"]["session"] for e in rows}
         require(by_name["lua-write"]["events"] == "Lanterns out", "Missing Lua output")
         require(".toc" in by_name["contents"]["aux"], "Contents missing")
-        for a, b in (("optional", "present"), ("installed-package", "shadow")):
+        for a, b in (("optional", "present"), ("installed-package", "shadow"), ("image", "repaint")):
             require(by_name[a]["pages"] != by_name[b]["pages"], "Lookup changed without effect")
 
 
