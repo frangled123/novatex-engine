@@ -32,6 +32,8 @@ def sequence(program, stage, env, entry, output, leaf, amended, label):
     stamp = leaf.stat()
     check(len(source) == len(amended) and source != amended, "Invalid edit")
     switches = ["--overlap-checks", "--cancel-file", cancel]
+    if label == "math":
+        switches.extend(["--engine-session", stage / "no-engine-here"])
     with stable.editor(program, entry, output, cwd=stage, env=env, switches=switches) as send:
         def read(seq):
             row = send(seq)
@@ -41,6 +43,11 @@ def sequence(program, stage, env, entry, output, leaf, amended, label):
             return row, stable.daily.check_pdf(pdf)
 
         first, before = read(1)
+        if label == "math":
+            expected = "session-unavailable" if sys.platform == "linux" else "linux-only"
+            check(first["engine_session"] == dict(decision="fallback", reason=expected),
+                  "Unexpected engine recovery on this host")
+            print("Engine session fallback", expected, flush=True)
         second, same = read(2)
         check(first["decision"] == "cold" and not stable.bench.differences(before, same)
               and before["glyphs"] == same["glyphs"], "Cold start or repeat mismatch")

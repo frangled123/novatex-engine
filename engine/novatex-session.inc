@@ -43,9 +43,8 @@ static int nv_identity(int fd, const char *path)
            S_ISREG(t.st_mode) && s.st_nlink == 1 && s.st_dev == t.st_dev && s.st_ino == t.st_ino;
 }
 
-static int nv_handles(struct nv_open_file *files, int history)
+static int nv_handles(struct nv_open_file *files, int history, const char **names)
 {
-    const char *names[] = {"main.tex", "main.aux", "main.log", "main.fls", "main.toc", "main.pdf"};
     const int expected = history ? 6 : 4;
     int count = 0, seen = 0;
     DIR *dir = opendir("/proc/self/fd");
@@ -79,30 +78,18 @@ static int nv_handles(struct nv_open_file *files, int history)
     return count;
 }
 
-static void nv_session_boundary(const char *filename)
+static void nv_pause(int history, long limit_kib, const char **names)
 {
-    static int entered;
     struct nv_open_file files[6];
     struct rusage usage;
-    int i, count, history;
-    long limit_kib = 262144;
-    const char *setting;
+    int i, count;
     char request;
-    if (entered || strcmp(filename, "body.tex") != 0)
-        return;
-    setting = getenv("NOVATEX_SESSION");
-    history = setting && !strcmp(setting, "history");
-    if (setting && !strcmp(setting, "field-cjk"))
-        limit_kib = 524288; /* Explicit four-file CJK experiment only. */
-    else if (!history && (!setting || strcmp(setting, "1")))
-        return;
-    entered = 1;
     if (lua_active || nest_ptr || cur_list.mode_field != vmode ||
         in_open != 1 || !nv_single_thread())
         nv_stop("unsafe-boundary");
     if (fflush(NULL))
         nv_stop("flush");
-    count = nv_handles(files, history);
+    count = nv_handles(files, history, names);
     if (history) {
         /* The history fixture reaches this file only after 20 real shipouts.
            Keep TeX's unflushed PDF buffer in the parent alongside its C state. */
@@ -147,4 +134,68 @@ static void nv_session_boundary(const char *filename)
     }
     /* A session parent never completes the document or publishes output. */
     _exit(0);
+}
+
+static void nv_session_boundary(const char *filename)
+{
+    static int entered;
+    const char *names[] = {"main.tex", "main.aux", "main.log", "main.fls", "main.toc", "main.pdf"};
+    const char *setting;
+    int history, cjk;
+    if (entered || strcmp(filename, "body.tex") != 0)
+        return;
+    setting = getenv("NOVATEX_SESSION");
+    history = setting && !strcmp(setting, "history");
+    cjk = setting && !strcmp(setting, "field-cjk");
+    if (!cjk && !history && (!setting || strcmp(setting, "1")))
+        return;
+    entered = 1;
+    nv_pause(history, cjk ? 524288 : 262144, names);
+}
+
+/* Called at a physical line refill, before input_ln or any Lua line filter.
+   The supervisor stages ONLY the prefix. Even libc cannot read ahead into
+   the first revision's body. The child resumes this exact refill after the
+   writer has installed the current suffix on the same inode. */
+static void nv_inline_refill(FILE *stream, int reader)
+{
+    static int enabled = -1;
+    const char *job, *size;
+    char *end;
+    long boundary;
+    struct stat st;
+    char paths[4][256];
+    const char *suffix[] = {".tex", ".aux", ".log", ".fls"};
+    const char *names[4];
+    int i, fd;
+    if (enabled < 0) {
+        const char *setting = getenv("NOVATEX_SESSION");
+        enabled = setting && !strcmp(setting, "inline");
+    }
+    if (!enabled || in_open != 1 || iindex != 1)
+        return;
+    if (reader > 0 || !stream)
+        nv_stop("custom-reader");
+    job = getenv("NOVATEX_PREFIX_JOB");
+    size = getenv("NOVATEX_PREFIX_BYTES");
+    if (!job || !*job || strchr(job, '/') || strlen(job) > 240 || !size)
+        nv_stop("prefix-config");
+    boundary = strtol(size, &end, 10);
+    if (*end || boundary < 1 || boundary > 262144)
+        nv_stop("prefix-length");
+    for (i = 0; i < 4; i++) {
+        snprintf(paths[i], sizeof(paths[i]), "%s%s", job, suffix[i]);
+        names[i] = paths[i];
+    }
+    fd = fileno(stream);
+    if (!nv_identity(fd, names[0]) || fstat(fd, &st) || st.st_size != boundary)
+        nv_stop("prefix-file");
+    if (ftello(stream) < boundary && !feof(stream) && !ferror(stream))
+        return;
+    if (ftello(stream) != boundary || lseek(fd, 0, SEEK_CUR) != boundary ||
+        ferror(stream) || total_pages != 0)
+        nv_stop("prefix-position");
+    enabled = 0;
+    nv_pause(0, 524288, names);
+    clearerr(stream);
 }

@@ -173,9 +173,18 @@ def resources(bench, folder, entry, files):
 
 
 class Session:
-    def __init__(self, side):
+    def __init__(self, side, engine=None):
         self.side = side
         self.space = self.saved = None
+        self.installation = self.worker = self.prefix = self.fallback = None
+        self.backend = None
+        if engine:
+            if __package__:
+                from . import novatex_prefix
+            else:
+                import novatex_prefix
+            self.installation, self.fallback = novatex_prefix.open_engine(engine)
+            self.backend = novatex_prefix
         self.issue = None
         self.program = Path(sys.argv[0]).resolve()
         self.program_sha = sha(self.program)
@@ -187,6 +196,9 @@ class Session:
 
     def drop(self):
         self.saved = None
+        if self.worker:
+            self.worker.close()
+            self.worker = None
         if self.space:
             self.space.cleanup()
             self.space = None
@@ -222,6 +234,17 @@ class Session:
         old = self.saved
         note["setup_ms"] = 0
         note["discard_ms"] = 0
+        if self.fallback:
+            note["engine_session"] = dict(decision="fallback", reason=self.fallback)
+        if self.installation:
+            self.prefix = None
+            engine = note["engine_session"] = dict(decision="fallback", reason="unsupported-profile")
+            if order and order[0][0]:
+                self.prefix = self.backend.boundary((root / entry.name).read_bytes())
+                engine["reason"] = "no-line-boundary"
+                if any(bench.ENV.get(k) for k in ("TEXINPUTS", "LUAINPUTS", "LUATEXINPUTS", "TEXMFOUTPUT")):
+                    order = self.prefix = None
+                    engine["reason"] = "custom-search"
         if self.cooldown:
             self.cooldown -= 1
             reason = "setup-cooldown"
@@ -234,6 +257,10 @@ class Session:
                 reason = "tools-changed"
             elif order != old["order"]:
                 reason = "input-order-changed"
+            elif self.prefix != old.get("prefix"):
+                reason = "prefix-changed"
+            elif self.worker and self.worker.process and self.worker.process.poll() is not None:
+                reason = "engine-exit"
             elif local_files(folder) != old["private"]:
                 reason = "private-state-changed"
             elif target.is_symlink() or not target.is_file() or sha(target) != old["result"]["sha256"]:
@@ -247,8 +274,17 @@ class Session:
             else:
                 note["guard_ms"] = elapsed(t)
                 note["decision"] = "result" if files == old["files"] else "retained"
+                if self.prefix:
+                    if note["decision"] == "result":
+                        note["engine_session"] = dict(decision="result")
+                    else:
+                        note["engine_session"] = {}
+                        if not self.worker or not self.worker.process:
+                            self.worker = self.backend.Worker(folder, entry, self.prefix)
                 return folder, order, old
         note.update(decision="cold", reason=reason, guard_ms=elapsed(t))
+        if self.prefix:
+            note["engine_session"] = dict(decision="seed" if order else "fallback", reason=reason)
         d = time.monotonic()
         self.drop()
         if old and self.debt > old["cold_ms"] / 2:
@@ -256,7 +292,12 @@ class Session:
         self.debt = 0
         self.space = tempfile.TemporaryDirectory(prefix="edit-", dir=self.side)
         note["discard_ms"] = elapsed(d)
-        return Path(self.space.name) / "preview", order, None
+        folder = Path(self.space.name) / "preview"
+        if self.prefix and order:
+            # Use the mandatory second pass to initialise. Nothing survives
+            # the request unless the aux stabilises and remember() succeeds.
+            self.worker = self.backend.Worker(folder, entry, self.prefix)
+        return folder, order, None
 
     def remember(self, bench, folder, entry, files, runtime, order, row, result, old):
         # Do fallible reads before publication. Keep the private tree alive until
@@ -305,5 +346,5 @@ class Session:
             result["retired"] = "cost"
             self.debt, self.cooldown = 0, 3
             return
-        self.saved = dict(folder=folder, files=files, runtime=runtime, order=order, private=private,
+        self.saved = dict(folder=folder, files=files, runtime=runtime, order=order, private=private, prefix=self.prefix,
                           env=bench.ENV.copy(), resources=key, manifest=row["manifest"], result=result, aux=row["aux"], cold_ms=budget)

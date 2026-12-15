@@ -16,10 +16,11 @@ import tempfile
 import time
 from xml.etree.ElementTree import ParseError
 
-VERSION = "0.1.dev4"
+VERSION = "0.1.dev5"
 SUFFIXES = (".aux", ".toc", ".lof", ".lot", ".out", ".fls", ".log", ".synctex.gz", ".bcf", ".blg")
 DISABLE = ("NOVATEX_PROFILE", "NOVATEX_SESSION", "NOVATEX_FORMAT", "NOVATEX_TOKENS", "NOVATEX_NODES",
-           "NOVATEX_DISPATCH", "NOVATEX_READAHEAD", "NOVATEX_ARGUMENT", "NOVATEX_SLOTS")
+           "NOVATEX_DISPATCH", "NOVATEX_READAHEAD", "NOVATEX_ARGUMENT", "NOVATEX_SLOTS",
+           "NOVATEX_PREFIX_BYTES", "NOVATEX_PREFIX_JOB")
 
 
 def digest(path):
@@ -55,20 +56,26 @@ def fail(exc):
     raise exc
 
 
-def check_runtime(bench, overlap=False):
+def check_runtime(bench, overlap=False, installation=None):
     bench.ENV.clear()
     bench.ENV.update(os.environ)
     for name in DISABLE:
         bench.ENV.pop(name, None)
+    if installation:
+        installation.check()
+        bench.ENV.update(installation.settings)
 
     def probe(name):
-        path = bench.executable(name)
+        path = installation.launcher if installation and name == "lualatex" else bench.executable(name)
         proc = subprocess.run([path, "--version" if name == "lualatex" else "-v"],
                               capture_output=True, env=bench.ENV, check=True, timeout=15)
         lines = (proc.stdout or proc.stderr).decode(errors="replace").splitlines()
         check(lines, f"No version reported for {name}")
         version = lines[0]
-        return name, dict(version=version, sha256=digest(Path(path)))
+        item = dict(version=version, sha256=digest(Path(path)))
+        if installation and name == "lualatex":
+            item["binary_sha256"] = installation.binary
+        return name, item
 
     names = ("lualatex", "pdftoppm", "pdftotext", "pdfinfo")
     if overlap:
@@ -104,7 +111,7 @@ def pass_reason(bench, before, aux, log, simple):
 
 
 def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=None, normal=False,
-          retained=None, observe=None):
+          retained=None, observe=None, worker=None, replay=None):
     folder.mkdir(exist_ok=retained is not None)
     job = entry.stem
     for name, expected in files.items():
@@ -113,7 +120,8 @@ def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=
         if retained is not None:
             if digest(dest) == expected:
                 continue
-            dest.unlink()
+            if not worker or dest != worker.entry:
+                dest.unlink()
         shutil.copy2(root / name, dest)
         check(digest(dest) == expected, "Source changed during copy")
     pdf = folder / (job + ".pdf")
@@ -122,22 +130,27 @@ def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=
     times = []
     for index in range(bench.MAX_PASSES):
         start = time.monotonic()
+        active = worker if before is not None else None
         pdf.unlink(missing_ok=True)
-        log.unlink(missing_ok=True)
+        if not active or not active.process:
+            log.unlink(missing_ok=True)
         check_request(deadline, cancel)
         call = dict(stage=folder.name, number=index+1, reason="initial" if not index else calls[-1]["end"],
                     end="failed")
         calls.append(call)
         try:
-            proc = subprocess.run([engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
-                                   "-no-shell-escape", "--nosocket", "-recorder", "./" + entry.name],
-                                  cwd=folder, env=bench.ENV, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=deadline-start)
+            argv = [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
+                    "-no-shell-escape", "--nosocket", "-recorder", "./" + entry.name]
+            if active:
+                active.run(argv, bench.ENV, lambda: check_request(deadline, cancel), replay, before)
+            else:
+                proc = subprocess.run(argv, cwd=folder, env=bench.ENV, stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=deadline-start)
         finally:
             call["ms"] = round(1000*(time.monotonic()-start), 3)
             times.append(call["ms"])
         check_request(deadline, cancel)
-        if proc.returncode:
+        if not active and proc.returncode:
             raise RuntimeError(proc.stdout.decode(errors="replace")[-1400:])
         text = log.read_text(errors="replace")
         if issue := bench.BAD.search(text):
@@ -150,6 +163,12 @@ def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=
                                   normal and not index and ordinary_aux(folder, entry, aux))
         if call["end"] in ("plain-article", "stable"):
             break
+        if active:
+            # The snapshot has already consumed the old .aux. Repeat normally
+            # on the newly written bytes and prepare again on the next edit.
+            worker.close()
+            worker = None
+            replay["retired"] = call["end"]
         before = aux
     else:
         raise RuntimeError("Unresolved references or unstable auxiliary files")
@@ -189,7 +208,8 @@ def compare(bench, a, b):
 def compile_entry(bench, args, runtime, root, output, session=None):
     start = time.monotonic()
     deadline = start + args.timeout
-    original = bench.executable("lualatex")
+    installation = session.installation if session else None
+    original = installation.launcher if installation else bench.executable("lualatex")
     job = args.entry.stem
     files = snapshot(root, job)
     check(Path(args.entry.name) in files, "Missing source")
@@ -203,11 +223,12 @@ def compile_entry(bench, args, runtime, root, output, session=None):
             if session is None:
                 print("Building", name, file=sys.stderr)
             return build(bench, engine, root, files, args.entry, work / name, deadline,
-                         calls=calls, cancel=args.cancel_file, normal=normal, retained=retained, observe=observe)
+                         calls=calls, cancel=args.cancel_file, normal=normal, retained=retained, observe=observe,
+                         worker=session.worker if session else None, replay=note.get("engine_session"))
 
         def publish(target, pdf, inspected):
             t = time.monotonic()
-            check(runtime == check_runtime(bench, args.overlap_checks), "Local TeX or PDF tools changed")
+            check(runtime == check_runtime(bench, args.overlap_checks, installation), "Local TeX or PDF tools changed")
             for item, directory in inspected:
                 folder = work / directory
                 check(bench.measurements.tex_inputs(folder, jobname=job, all_recorded=True) == item["manifest"],
@@ -241,7 +262,7 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                 folder, order, old = session.select(bench, root, args.entry, files, target, runtime, note)
                 if note["decision"] == "result":
                     prior = old["result"]
-                    check(runtime == check_runtime(bench, args.overlap_checks), "Local tools changed")
+                    check(runtime == check_runtime(bench, args.overlap_checks, installation), "Local tools changed")
                     session.check_version()
                     check(snapshot(root, job) == files, "Source revision changed")
                     check(digest(target) == prior["sha256"], "Draft changed")
@@ -251,15 +272,29 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                     hit.update(note)
                     return dict(hit, mode="preview", status="unverified", passes_ms=[], inspect_ms=0,
                                 publish_ms=0, elapsed_ms=round(1000*(time.monotonic()-start), 3))
-            aux = old["aux"] if old else None
-            if session and order and args.overlap_checks:
-                with ThreadPoolExecutor(max_workers=1) as pool:
-                    def observe():
-                        return pool.submit(session.prepare, bench, folder, args.entry, files)
-                    trial, pdf = run(folder, original, normal=True, retained=aux, observe=observe)
-                note["join_ms"] = trial["join_ms"]
+            def attempt():
+                aux = old["aux"] if old else None
+                if session and order and args.overlap_checks:
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        def observe():
+                            return pool.submit(session.prepare, bench, folder, args.entry, files)
+                        trial, pdf = run(folder, original, normal=True, retained=aux, observe=observe)
+                    note["join_ms"] = trial["join_ms"]
+                    return trial, pdf
+                return run(folder, original, normal=True, retained=aux)
+
+            if installation:
+                try:
+                    trial, pdf = attempt()
+                except session.backend.Retire as exc:
+                    session.drop()
+                    check_request(deadline, args.cancel_file)
+                    folder, order, old = work / mode, None, None
+                    note.update(decision="cold", reason="engine-rejected", discarded_calls=len(calls))
+                    note["engine_session"].update(decision="fallback", reason=str(exc))
+                    trial, pdf = attempt()
             else:
-                trial, pdf = run(folder, original, normal=True, retained=aux)
+                trial, pdf = attempt()
             result = dict(note, mode=mode, status="unverified" if args.preview else "native")
             if session:
                 session.remember(bench, folder, args.entry, files, runtime, order, trial, result, old)
@@ -269,6 +304,8 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                     session.drop()
                     folder = work / mode
                     result.update(decision="cold", reason="post-pass-evidence", discarded_calls=len(calls))
+                    if installation:
+                        result["engine_session"].update(decision="fallback", reason="post-pass-evidence")
                     trial, pdf = run(folder, original, normal=True)
             result.update(publish(target, pdf, [(trial, folder)]))
             if session:
@@ -310,7 +347,7 @@ def serve(bench, args, root, output):
         from . import novatex_state
     else:
         import novatex_state
-    session = novatex_state.Session(output / ".novatex")
+    session = novatex_state.Session(output / ".novatex", args.engine_session)
     last = 0
     try:
         for line in sys.stdin:
@@ -321,7 +358,7 @@ def serve(bench, args, root, output):
                 check(type(seq) is int and last < seq, "Expected a newer positive request number")
                 last = seq
                 session.check_version()
-                runtime = check_runtime(bench, args.overlap_checks)
+                runtime = check_runtime(bench, args.overlap_checks, session.installation)
                 result = compile_entry(bench, args, runtime, root, output, session)
             except (RuntimeError, OSError, ValueError, subprocess.SubprocessError, ParseError) as exc:
                 session.drop()
@@ -349,8 +386,14 @@ def main():
                      help="overlap independent read-only checks in a single unverified build")
     cli.add_argument("--stable-session", action="store_true",
                      help="preview only, trusted immutable distribution, request numbers on stdin")
+    cli.add_argument("--engine-session", type=Path, metavar="DIR",
+                     help="stable preview using trusted Linux build_session output when eligible")
     cli.add_argument("--cancel-file", type=Path, help="stop at pass and publication boundaries if present")
     args = cli.parse_args()
+    if args.engine_session:
+        if not args.preview or args.audit:
+            cli.error("Use --engine-session with --preview alone")
+        args.stable_session = True
     if args.overlap_checks and (not (args.native or args.preview) or args.audit):
         cli.error("--overlap-checks requires --preview or --native without audit")
     if args.audit and not args.preview:

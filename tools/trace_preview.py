@@ -61,7 +61,7 @@ def capture(app):
     def emit(message, *args, **kwargs):
         if "file" not in kwargs:
             row = json.loads(message)
-            if row.get("status") == "unverified":
+            if row.get("status") in ("unverified", "verified"):
                 row.update(receipt)
             message = json.dumps(row)
         print(message, *args, **kwargs)

@@ -133,3 +133,9 @@ The default CLI builds two independent full copies. It writes to a separate, pro
 Use `--native` for ordinary typesetting and `--preview` for an unverified draft. Only opt into `--stable-session` with a stable, trusted installation. Keep draft output separate from the last audited document. Run `tools/bench_daily.py` and `tools/check_stable.py` for end-to-end timings. See the [Worker controls](memory.zh-CN.md) for the separate single-project review sequence, cross-project recovery and public-format tests.
 
 The [canopy experiment](slots.zh-CN.md) uses an isolated patched build. The Linux job checks the previous argument build and the new callback build in separate trees. Each platform also runs the installed CLI on a fresh copy of the nine-page report. Run the full interleaved study and held-out lecture on a quiet local host. Report any unmeasured stage separately.
+
+### Linux inline engine experiment
+
+The opt-in `--preview --engine-session DIR` path accepts a trusted local `tools/build_session.py` build. Read the [prefix boundary, lifecycle and timing protocol](cli.zh-CN.md#导言结束处的引擎会话) before using it. Keep the stock reference and the candidate on the same source, flags, distribution, format and font cache. Do not ship the generated binary or its local installation record.
+
+Run `python3 tools/check_inline.py --output out/inline` after building the session engine. The Linux PDF job overlaps this short correctness check with the independent isolation test. Use `--faults` in a separate local directory for destructive tests on scratch copies. Run `tools/bench_prefix.py` locally with one timing process at a time. Report cold and changed drafts, actual replay, invalidation, shutdown and independently verified output separately. Keep the platform matrix checking the installed fallback even on machines without the Linux backend. Do not infer speed or support for a different platform from those checks.

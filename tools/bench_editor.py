@@ -46,12 +46,17 @@ def history(case, runs):
 
 
 class Client:
-    def __init__(self, program, source, output, session, overlap):
+    def __init__(self, program, source, output, session, overlap, *, env=None, strict=False, engine=None):
         self.output = output
         self.session = session
+        self.env = bench.ENV if env is None else env
+        self.strict = strict
         self.process = None
         self.cmd = [sys.executable, "-I", Path(__file__).with_name("trace_preview.py").absolute(),
-                    "--receipts", program, source / "main.tex", "--output", output, "--preview"]
+                    "--receipts", program, source / "main.tex", "--output", output,
+                    "--full" if strict else "--preview"]
+        if engine:
+            self.cmd.extend(["--engine-session", engine])
         if session:
             self.cmd.append("--stable-session")
         if overlap:
@@ -82,7 +87,7 @@ class Client:
         start = time.perf_counter()
         if self.process is None:
             self.process = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                            env=bench.ENV, stderr=subprocess.DEVNULL)
+                                            env=self.env, stderr=subprocess.DEVNULL)
         p = self.process
         if self.session:
             p.stdin.write(f"{seq}\n".encode())
@@ -101,8 +106,8 @@ class Client:
             self.close()
         wall = elapsed(start)
         row = json.loads(future.result())
-        require(row.get("seq", seq) == seq and row["status"] == "unverified" and not row["verified"],
-                "Missing or wrong preview response")
+        require(row.get("seq", seq) == seq and row["status"] == ("verified" if self.strict else "unverified")
+                and row["verified"] is self.strict, "Missing or wrong CLI response")
         path = self.output / row["output"]
         require(row["sha256"] == daily.build_twins.sha(path), "Published bytes changed")
         row.update(ms=wall, peak_rss_kib=monitor.report()["sampled_max_rss_sum_kib"])
