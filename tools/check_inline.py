@@ -23,6 +23,29 @@ def equivalent(a, b):
     require(not bench.differences(a, b) and a["glyphs"] == b["glyphs"], "Wrong complete PDF")
 
 
+def settle(send, seq, row, proof, dest):
+    """Establish the precondition for the next fault, despite a real cost cooldown."""
+    # Two pauses after expensive invalidation or three after retirement,
+    # at most one reinitialisation, then a genuine same-revision response.
+    for _ in range(5):
+        seq += 1
+        current = send(seq)
+        require(current["status"] == "unverified" and current["revision"] == row["revision"],
+                "Unexpected revision while checking recovery")
+        decision = current["engine_session"]["decision"]
+        if decision == "result":
+            require(not current["calls"] and current["sha256"] == row["sha256"]
+                    and native.sha(dest / current["output"]) == row["sha256"], "Invalid recovery hit")
+            return seq, row
+        require(len(current["calls"]) >= 2 and current["decision"] == "cold"
+                and (decision, current["reason"]) in (("fallback", "setup-cooldown"), ("prepare", "cold")),
+                "Unexpected recovery path")
+        print(seq, "recovery", decision, current["reason"], flush=True)
+        equivalent(proof, daily.check_pdf(dest / current["output"]))
+        row = current
+    raise RuntimeError("Session did not recover after the cooldown")
+
+
 def crash(pid, binary):
     # Only the idle direct child of this particular test CLI may be killed.
     children = live_rss.children(pid)
@@ -45,9 +68,10 @@ def exercise(base, program, engine, reference, extended):
     side = dest / ".novatex"
     with st.editor(program, entry, dest, switches=switches) as send:
         seq = 0
+        next_edit = "prepare"
 
         def request(files, decision, calls=None, *, reason=None, compare=False):
-            nonlocal seq
+            nonlocal seq, next_edit
             seq += 1
             stamp = entry.stat()
             st.stage(source, files, entry.name)
@@ -62,6 +86,9 @@ def exercise(base, program, engine, reference, extended):
                         for k, v in files.items()), "Source modified")
             require(not (dest / "ledger.pdf").exists(), "Draft published as final")
             proof = daily.check_pdf(dest / row["output"])
+            if extended and seq > 5 and decision != "fallback":
+                seq, last = settle(send, seq, row, proof, dest)
+                next_edit = "prepare" if last["engine_session"].get("retired") else "hit"
             if compare:
                 folder = base / ("clean-" + str(seq))
                 st.stage(folder, files)
@@ -88,12 +115,12 @@ def exercise(base, program, engine, reference, extended):
             heading = bp.change(main, "main.tex", "用回声测量距离", "用回声估算距离")
             request(heading, "hit", 2, compare=True)
             long = {**main, leaf: "新增一页。\\newpage\n".encode() + original[leaf]}
-            moved = request(long, "prepare", compare=True)
+            moved = request(long, next_edit, 2, compare=True)
             require(len(moved["pages"]) == 3 and moved["glyphs"][0] != amended["glyphs"][0],
                     "Page reference did not propagate")
-            equivalent(amended, request(main, "prepare", compare=True))
-            equivalent(moved, request(long, "prepare", compare=True))
-            request(original, "prepare", compare=True)
+            equivalent(amended, request(main, next_edit, 2, compare=True))
+            equivalent(moved, request(long, next_edit, 2, compare=True))
+            request(original, next_edit, 2, compare=True)
             extra = r"\input{data/note.tex}"
             read = r"\input{data/echo.tex}"
             more = {**bp.change(original, "main.tex", read, extra + "\n" + read),

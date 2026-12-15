@@ -11,7 +11,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from tools import bench_prefix as bp, novatex_cli as cli, novatex_prefix as prefix, novatex_state as state
+from tools import (bench_prefix as bp, check_inline, novatex_cli as cli, novatex_prefix as prefix,
+                   novatex_state as state)
 
 
 class Prefix(unittest.TestCase):
@@ -129,3 +130,19 @@ class Prefix(unittest.TestCase):
         bp.summarize(report)
         self.assertEqual(report["break_even"]["retained"]["sustained_after_edits"], 2)
         self.assertIsNone(report["groups"]["main"]["retained_over_current"])
+
+    def test_fault_sequence_checks_cold_outputs_before_rearming(self):
+        pdf = self.base / "preview.pdf"
+        pdf.write_bytes(b"good")
+        def step(mode, reason, calls=2):
+            return dict(status="unverified", revision="same", decision="cold", reason=reason, output=pdf.name,
+                        sha256=state.sha(pdf), calls=[{}]*calls, engine_session=dict(decision=mode))
+        rows = [step("fallback", "setup-cooldown") for _ in range(3)]
+        rows += [step("prepare", "cold"), step("result", "", 0)]
+        proof = dict(glyphs=["good"], pages=[])
+        with patch.object(bp.daily, "check_pdf", return_value=proof) as read:
+            seq, last = check_inline.settle(lambda i: rows[i-1], 0, rows[0], proof, self.base)
+            self.assertEqual((seq, last, read.call_count), (5, rows[3], 4))
+        with patch.object(bp.daily, "check_pdf", return_value=dict(proof, glyphs=["stale"])):
+            with self.assertRaisesRegex(RuntimeError, "Wrong complete PDF"):
+                check_inline.settle(lambda i: rows[i-1], 0, rows[0], proof, self.base)
