@@ -23,9 +23,31 @@ pub fn names(index: &str) -> Result<Vec<&str>> {
     Ok(names)
 }
 
-fn text(body: &str) -> bool {
-    !body.trim().is_empty() && body.len() <= 65536 &&
-        body.bytes().all(|b| b.is_ascii_alphanumeric() || b" ,.!?:;-\n".contains(&b))
+pub const CJK: &str = "\\documentclass[UTF8,fontset=fandol]{ctexart}\n\
+                        \\usepackage{amsmath,unicode-math}\n\\setmathfont{XITSMath-Regular.otf}\n";
+
+// Only literal, single-line formulas. Never let TeX's ^^ input conversion
+// synthesize a control sequence after this check.
+fn text(mut body: &str, chinese: bool) -> bool {
+    if body.trim().is_empty() || body.len() > 65536 || body.contains("^^") || body.contains("$$") {
+        return false;
+    }
+    while !body.is_empty() {
+        let c = body.chars().next().unwrap();
+        if c.is_ascii_alphanumeric() || " ,.!?:;-\n".contains(c)
+            || chinese && (('\u{4e00}'..='\u{9fff}').contains(&c) || "，。！？、：；（）".contains(c)) {
+            body = &body[c.len_utf8()..];
+            continue;
+        }
+        let (source, close) = if let Some(v) = body.strip_prefix('$') { (v, "$") }
+            else if let Some(v) = body.strip_prefix(r"\[") { (v, r"\]") }
+            else { return false };
+        let Some((formula, rest)) = source.split_once(close) else { return false };
+        if formula.trim().is_empty() || !formula.bytes().all(|b|
+            b.is_ascii_alphanumeric() || b" +-*/=(),.^_".contains(&b)) { return false; }
+        body = rest;
+    }
+    true
 }
 
 fn read(name: &str) -> Result<String> {
@@ -34,17 +56,52 @@ fn read(name: &str) -> Result<String> {
     fs::read_to_string(name).map_err(|_| "chapter-read")
 }
 
+#[derive(Default)]
+struct Tree {
+    order: Vec<String>,
+    indexes: String,
+    leaves: String,
+}
+
+impl Tree {
+    fn walk(&mut self, index: &str, chinese: bool, depth: usize) -> Result<()> {
+        if depth > 8 { return Err("chapter-depth"); }
+        self.indexes.push_str(index);
+        self.indexes.push('\0');
+        for name in names(index)? {
+            if self.order.len() == 32 || self.order.iter().any(|n| n == name) {
+                return Err("chapter-repeat-or-limit");
+            }
+            self.order.push(name.to_owned());
+            let source = read(name)?;
+            if text(&source, chinese) {
+                self.leaves.push_str(&source);
+                self.leaves.push('\0');
+            } else {
+                self.indexes.push_str(name);
+                self.indexes.push('\0');
+                self.walk(&source, chinese, depth + 1)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn order() -> Result<Vec<String>> {
+    let mut tree = Tree::default();
+    tree.walk(&read("body.tex")?, read("main.tex")?.starts_with(CJK), 1)?;
+    Ok(tree.order)
+}
+
 pub fn project() -> Result<(Vec<u8>, String, String)> {
     let main = read("main.tex")?;
-    let mut lines = main.lines().filter(|s| !s.is_empty());
-    if lines.next() != Some(r"\documentclass{article}") { return Err("article-class"); }
-    let mut first = lines.next();
-    if first == Some(r"\usepackage{amsmath}") { first = lines.next(); }
-    if first != Some(r"\begin{document}") ||
-        !lines.eq([r"\input{body.tex}", r"\end{document}"]) { return Err("article-prefix"); }
-    let index = read("body.tex")?;
-    let order = names(&index)?;
-    let mut files: BTreeSet<&str> = order.iter().copied().collect();
+    let Some(header) = main.strip_suffix("\\begin{document}\n\\input{body.tex}\n\\end{document}\n")
+        else { return Err("article-prefix") };
+    if !matches!(header, "\\documentclass{article}\n" |
+        "\\documentclass{article}\n\\usepackage{amsmath}\n" | CJK) { return Err("article-class"); }
+    let mut tree = Tree::default();
+    tree.walk(&read("body.tex")?, header == CJK, 1)?;
+    let mut files: BTreeSet<&str> = tree.order.iter().map(String::as_str).collect();
     files.extend(["main.tex", "body.tex", "main.log", "main.fls", "main.aux", "main.pdf"]);
     for entry in fs::read_dir(".").map_err(|_| "project")? {
         let entry = entry.map_err(|_| "entry")?;
@@ -55,20 +112,12 @@ pub fn project() -> Result<(Vec<u8>, String, String)> {
             return Err("unsafe-file");
         }
     }
-    // NUL cannot occur in any accepted chapter. Bind both bytes and file boundaries.
-    let mut content = String::new();
-    for name in order {
-        let value = read(name)?;
-        if !text(&value) { return Err("chapter-grammar"); }
-        content.push_str(&value);
-        content.push('\0');
-    }
-    Ok((main.into_bytes(), index, content))
+    Ok((main.into_bytes(), tree.indexes, tree.leaves))
 }
 
-pub fn validate_seed(index: &str, recorder: &str, aux: &[u8]) -> Result<()> {
+pub fn validate_seed(names: &[String], recorder: &str, aux: &[u8]) -> Result<()> {
     let mut order = vec!["main.tex", "main.aux", "body.tex"];
-    order.extend(names(index)?);
+    order.extend(names.iter().map(String::as_str));
     order.push("main.aux");
     let actual = recorder.lines().filter_map(|s| s.strip_prefix("INPUT "))
         .map(|s| s.strip_prefix("./").unwrap_or(s)).filter(|s| !Path::new(s).is_absolute());
@@ -88,9 +137,11 @@ mod tests {
     use super::*;
     #[test]
     fn arbitrary_names_and_prose_only() {
-        assert!(text("Ten swifts crossed at noon.\n\nA second line."));
-        for body in [r"\input{evil}", "^^5c", "%", "~", "a{b}", "a\rb", ""] {
-            assert!(!text(body));
+        assert!(text("Ten swifts crossed at noon.\n\nA second line.", false));
+        assert!(text(r"两边 $x^2$ 相等。\[2a+b=c\]", true));
+        assert!(!text("两边", false));
+        for body in [r"\input{evil}", "^^5c", "$^^5c$", r"$\time$", "$x", "%", "~", "a{b}", "a\rb", ""] {
+            assert!(!text(body, true));
         }
         assert_eq!(names("\\input{glade-9.tex}\n\\newpage\n\\input{delta.tex}").unwrap(),
                    ["glade-9.tex", "delta.tex"]);
@@ -101,7 +152,7 @@ mod tests {
 
     #[test]
     fn recorder_and_auxiliary_bytes_are_required() {
-        let index = r"\input{grove.tex}";
+        let index = &["grove.tex".to_owned()];
         let trace = "INPUT main.tex\nINPUT main.aux\nINPUT body.tex\nINPUT ./grove.tex\nINPUT main.aux";
         let aux = b"\\relax \n\\gdef \\@abspage@last{1}\n";
         assert!(validate_seed(index, trace, aux).is_ok());

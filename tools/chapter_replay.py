@@ -26,6 +26,11 @@ require = check_twins.require
 FILE = re.compile(r"[a-z][a-z0-9-]{0,47}\.(?:tex|sty)")
 INPUT = re.compile(rb"\\input\{([a-z][a-z0-9-]{0,47}\.tex)\}")
 MAIN = br"\documentclass{article}" + b"\n"
+CJK = br"""\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math}
+\setmathfont{XITSMath-Regular.otf}
+"""
+FORMULA = re.compile(r"\$([A-Za-z0-9 +*/=(),.^_-]+)\$|\\\[([A-Za-z0-9 +*/=(),.^_-]+)\\\]")
 START = br"""\begin{document}
 \input{body.tex}
 \end{document}
@@ -39,30 +44,55 @@ def check_files(files):
             "Only flat trusted project files")
 
 
-def graph(files):
-    """Parse a small positive grammar. TeX expansion is never inferred from a substring."""
+def leaf(data, chinese):
+    try:
+        value = data.decode("utf-8")
+    except UnicodeError:
+        return False
+    if not value.strip() or "^^" in value or "$$" in value:
+        return False
+    prose = FORMULA.sub(lambda m: " " if (m[1] or m[2]).strip() else "$", value)
+    extra = r"\u4e00-\u9fff，。！？、：；（）" if chinese else ""
+    return bool(re.fullmatch(r"[a-zA-Z0-9 ,.!?:;\n" + extra + "-]+", prose))
+
+
+def layout(files):
+    """Return the actual input order and every structural input. No shared subtrees."""
     check_files(files)
-    header = files["main.tex"].replace(b"\r\n", b"\n")
-    if header not in (MAIN + START, MAIN + b"\\usepackage{amsmath}\n" + START):
+    header = files["main.tex"]
+    if (header not in (MAIN + START, MAIN + b"\\usepackage{amsmath}\n" + START, CJK + START)
+            or len(files) > 34 or any(len(data) > 65536 for data in files.values())):
         return None
     names = []
-    for line in files["body.tex"].removesuffix(b"\n").split(b"\n"):
-        if line == br"\newpage":
-            continue
-        match = INPUT.fullmatch(line)
-        if not match:
-            return None
-        name = match[1].decode()
-        if name in names or name in ("main.tex", "body.tex"):
-            return None
-        names.append(name)
-    if (not 1 <= len(names) <= 32 or set(files) != {"main.tex", "body.tex", *names}
-            or any(len(data) > 65536 for data in files.values())):
-        return None
-    if any(not files[key].strip() or not re.fullmatch(rb"[a-zA-Z0-9 ,.!?:;\n-]+", files[key])
-           for key in names):
-        return None
-    return names
+    indexes = {}
+
+    def walk(key, depth):
+        if depth > 8:
+            return False
+        indexes[key] = files[key]
+        count = len(names)
+        for line in files[key].removesuffix(b"\n").split(b"\n"):
+            if line == br"\newpage":
+                continue
+            match = INPUT.fullmatch(line)
+            if not match:
+                return False
+            name = match[1].decode()
+            if name not in files or name in names or name in ("main.tex", "body.tex"):
+                return False
+            names.append(name)
+            if not leaf(files[name], header == CJK + START) and not walk(name, depth + 1):
+                return False
+        return len(names) > count
+
+    if walk("body.tex", 1) and set(files) == {"main.tex", "body.tex", *names}:
+        return names, indexes
+    return None
+
+
+def graph(files):
+    parsed = layout(files)
+    return parsed[0] if parsed else None
 
 
 def decline(before, after):
@@ -73,8 +103,11 @@ def decline(before, after):
         return "preamble-changed"
     if before["body.tex"] != after["body.tex"]:
         return "input-order-changed"
-    if not graph(before) or not graph(after):
+    a, b = layout(before), layout(after)
+    if not a or not b:
         return "outside-grammar"
+    if a != b:
+        return "input-order-changed"
     return None
 
 
@@ -156,6 +189,8 @@ def resume(engine, folder, seed, before, after, row, *, cancel=False):
 def sample(folder, sources, row, report, evidence):
     start = CLOCK()
     replay.inspect(folder, row, sources, report, evidence, validate=lambda *_: None)
+    with bench.pdf_semantics.pymupdf.open(folder / "main.pdf") as pdf:
+        row["glyphs"] = [bench.measurements.digest(bench.pdf_semantics.glyph_trace(p)) for p in pdf]
     row["local_order"] = local_order(folder)
     events = folder / "main.events"
     if events.is_file():
@@ -170,7 +205,8 @@ def compare(entry, report, evidence):
         # Read counts for auxiliary files can differ on a fresh project.
         for row in (rows[name], rows["clean"]):
             row["project_order"] = [k for k in row["local_order"] if k in entry["source_sha256"]]
-        require(rows[name]["project_order"] == rows["clean"]["project_order"] and
+        require(rows[name]["glyphs"] == rows["clean"]["glyphs"] and
+                rows[name]["project_order"] == rows["clean"]["project_order"] and
                 rows[name].get("events") == rows["clean"].get("events"), "Changed read order or write")
 
 

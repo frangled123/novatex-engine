@@ -140,15 +140,15 @@ impl Dependencies {
         deps.include(launcher)?;
         deps.include(&launcher.with_file_name("novatex"))?;
         let recorder = fs::read_to_string("main.fls").map_err(|_| "recorder")?;
-        let index = if kind == Kind::Chapters { chapters::project()?.1 } else { String::new() };
         let names = if kind == Kind::Chapters {
-            chapters::validate_seed(&index, &recorder, &auxiliary(false)?.0)?;
-            chapters::names(&index)?
+            let names = chapters::order()?;
+            chapters::validate_seed(&names, &recorder, &auxiliary(false)?.0)?;
+            names
         } else { Vec::new() };
         let mut format = false;
         for file in recorder.lines().filter_map(|line| line.strip_prefix("INPUT ")) {
             let local = file.strip_prefix("./").unwrap_or(file);
-            if matches!(local, "main.tex" | "main.aux" | "body.tex") || names.contains(&local)
+            if matches!(local, "main.tex" | "main.aux" | "body.tex") || names.iter().any(|n| n == local)
                 || kind == Kind::History && local == "main.toc"
                 || kind.field() && matches!(local, "station.tex" | "data.tex") {
                 continue;
@@ -201,8 +201,13 @@ impl Drop for Worker {
 }
 
 impl Worker {
-    fn start(program: &Path, kind: Kind) -> Result<Self> {
-        let mode = match kind { Kind::History => "history", Kind::Cjk => "field-cjk", _ => "1" };
+    fn start(program: &Path, kind: Kind, main: &[u8]) -> Result<Self> {
+        let mode = match kind {
+            Kind::History => "history",
+            Kind::Cjk => "field-cjk",
+            Kind::Chapters if main.starts_with(chapters::CJK.as_bytes()) => "field-cjk",
+            _ => "1",
+        };
         let mut child = Command::new(program)
             .args(["-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
                    "-no-shell-escape", "--nosocket", "-recorder", "main.tex"])
@@ -253,12 +258,14 @@ fn auxiliary(history: bool) -> Result<(Vec<u8>, Vec<u8>)> {
 struct Prefix(Vec<(&'static str, Vec<u8>)>);
 
 impl Prefix {
-    fn capture(pages: u64, pdf_offset: u64, field: bool) -> Result<Self> {
+    fn capture(pages: u64, pdf_offset: u64, kind: Kind) -> Result<Self> {
         let trace = fs::read_to_string("main.fls").map_err(|_| "recorder")?;
         let inputs: Vec<_> = trace.lines().filter_map(|line| line.strip_prefix("INPUT "))
             .map(|path| path.strip_prefix("./").unwrap_or(path))
             .filter(|path| !Path::new(path).is_absolute()).collect();
-        if field {
+        if kind == Kind::Chapters {
+            if inputs != ["main.tex", "main.aux"] { return Err("unexpected-chapter-prefix"); }
+        } else if kind.field() {
             if inputs != ["main.tex", "station.tex", "main.aux"] {
                 return Err("unexpected-field-prefix");
             }
@@ -267,7 +274,7 @@ impl Prefix {
         }
         let mut files = Vec::new();
         for name in ["main.pdf", "main.log", "main.fls", "main.aux", "main.toc"] {
-            if field && matches!(name, "main.pdf" | "main.toc") { continue; }
+            if kind != Kind::History && matches!(name, "main.pdf" | "main.toc") { continue; }
             let bytes = fs::read(name).map_err(|_| "prefix-read")?;
             if name == "main.pdf" && (bytes.len() as u64 != pdf_offset || !bytes.starts_with(b"%PDF-")) {
                 return Err("pdf-offset");
@@ -312,13 +319,13 @@ fn run() -> Result<()> {
     let initial = check_project(kind)?;
     let deps = Dependencies::capture(&launcher, kind)?;
     let settled = auxiliary(history)?;
-    let mut worker = Worker::start(&launcher, kind)?;
+    let mut worker = Worker::start(&launcher, kind, &initial.0)?;
     let (pages, pdf_offset) = if history { worker.event("history")? } else { (0, 0) };
     let (rss, fds) = worker.event("ready")?;
     if check_project(kind)? != initial {
         return Err("input-race");
     }
-    let prefix = if history || kind.field() { Prefix::capture(pages, pdf_offset, kind.field())? }
+    let prefix = if kind != Kind::Basic { Prefix::capture(pages, pdf_offset, kind)? }
                  else { Prefix(Vec::new()) };
     deps.validate()?;
     let mut current_aux = auxiliary(history)?;
