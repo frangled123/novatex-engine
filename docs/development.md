@@ -127,3 +127,9 @@ The first native twin run primes the shared TeX cache serially. In the existing 
 Use the [installation and CLI guide](cli.zh-CN.md) for a trusted, self-contained project in an existing TeX Live installation. Run `python3 tools/check_preview_install.py --output out/local-preview` to check the reproducible source archive, installation into a new private directory, isolated execution and removal. Keep the installer at the same revision. The archive contains no external binaries or fonts and requires the Python readers listed above. This test uses a clean prefix and the installed dependencies.
 
 The default CLI builds two independent full copies. It writes to a separate, project-specific output directory only after checking convergence, recorded inputs, outputs and PDF semantics. A missing candidate or a mismatch triggers a fresh original build. The CLI does not opt in to session replay. Use only with trusted inputs which can safely be executed repeatedly. Do not install over a TeX distribution, publish a release, create a tag or upload the archive.
+
+### Editor and whole-project controls
+
+Use `--native` for ordinary typesetting and `--preview` for an unverified draft. Only opt into `--stable-session` with a stable, trusted installation. Keep draft output separate from the last audited document. Run `tools/bench_daily.py` and `tools/check_stable.py` for end-to-end timings. See the [Worker controls](memory.zh-CN.md) for the separate single-project review sequence, cross-project recovery and public-format tests.
+
+The [canopy experiment](slots.zh-CN.md) uses an isolated patched build. The Linux job checks the previous argument build and the new callback build in separate trees. Each platform also runs the installed CLI on a fresh copy of the nine-page report. Run the full interleaved study and held-out lecture on a quiet local host. Report any unmeasured stage separately.

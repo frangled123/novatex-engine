@@ -11,9 +11,10 @@ import subprocess
 import sys
 
 if __package__:
-    from . import build_twins, package_preview as package
+    from . import build_twins, canopy, package_preview as package
 else:
     import build_twins
+    import canopy
     import package_preview as package
 
 
@@ -111,6 +112,16 @@ def run(args):
     execute(entry, "--output", project, success=False)
     check(not (project / "survey.pdf").exists() and chapter.read_bytes() == source, "Wrote original project")
     check(set(project.rglob("*")) == {entry, chapter, project / "tables"}, "Generated project files")
+    report = canopy.stage(root / "canopy")
+    result = json.loads(execute(report, "--output", root / "field-copy", "--native"))
+    warning = "Package canopy Warning: Synthetic observations only on input line "
+    line = next(n for n, s in enumerate((report.parent / "rounds.tex").read_bytes().splitlines(), 1)
+                if s.startswith(br"\PackageWarning"))
+    check(result["status"] == "native" and not result["verified"] and result["pages"] == 9
+          and warning + str(line) + "." in result["warnings"]
+          and build_twins.sha(root / "field-copy" / result["output"]) == result["sha256"]
+          and not (report.parent / "main.events").exists(), "Missing canopy warning or CLI isolation")
+    print("Verified native CLI canopy", result["pages"], "pages, warning at rounds.tex", line, flush=True)
     package.manage("uninstall", prefix)
     check(not prefix.exists() and not list(stage.iterdir()), "Installation debris")
     print("Verified isolated preview install, full, fallback, candidate, error, busy and uninstall", flush=True)

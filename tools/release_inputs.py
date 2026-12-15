@@ -89,7 +89,7 @@ def experiments(source, inputs):
                 "session": (build_session.PATCH, build_session.FILES)}
     variants.update({k: (v["diff"], v["files"]) for k, v in build_experiment.EXPERIMENTS.items()})
     patches = [diff for diff, _ in variants.values()]
-    require(len(set(patches)) == len(patches) == 8 and
+    require(len(set(patches)) == len(patches) == 9 and
             set(patches) == {p for p in inputs if p.startswith("patches/")}, "Unexpected patch family")
     records = {}
     for name, (diff, files) in variants.items():
