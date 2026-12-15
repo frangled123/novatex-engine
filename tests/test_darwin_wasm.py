@@ -131,7 +131,8 @@ class WorkerCache(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.object(host, "safari_version", return_value="Safari"), \
                 patch.object(host, "exercise", return_value=result), redirect_stdout(StringIO()), \
                 self.assertRaisesRegex(RuntimeError, "No cross-Worker cache reuse"):
-            check.exercise(Path(temp), report, Mock(safari=True, chromium=None, firefox=None), "initex",
+            opts = Mock(safari=True, chromium=None, firefox=None, repeat=True, reuse_module=True)
+            check.exercise(Path(temp), report, opts, "initex",
                            self.assets, {}, {"station.tex": b"input"}, {})
         row = report["initex"]["browsers"]["safari"]
         self.assertFalse(report["checked"])

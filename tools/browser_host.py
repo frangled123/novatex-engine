@@ -89,6 +89,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                          "worker-src 'self'; connect-src 'self'")
         self.end_headers()
         self.server.counts[name] += 1
+        if name == "config.json":
+            self.server.config_sent = time.monotonic()
         self.wfile.write(data)
 
     def do_POST(self):
@@ -202,6 +204,8 @@ def exercise(folder, name, binary, content):
             thread.join()
     data = json.loads(server.result)
     data["process_rss"] = monitor.report()
+    if hasattr(server, "config_sent"):
+        data["process_rss"]["config_ms"] = (server.config_sent - monitor.start) * 1000
     if server.manual:
         data["process_rss"].update(status="unsupported", scope="manually opened Safari")
     check_error(name, data)

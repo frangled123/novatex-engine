@@ -67,7 +67,7 @@ jobs:
         run: python3 tools/build_profile.py --archive out/texlive-source.tar.gz --jobs 4
       - name: Check both timing modes against unpatched LuaHBTeX
         run: |
-          python3 tools/profile_engine.py --output out/profile-checks
+          python3 tools/profile_engine.py --suite-jobs 2 --output out/profile-checks
           python3 tools/profile_engine.py --case core --runs 6 --output out/profile-smoke
       - name: Check Linux preamble replay and full fallback
         run: |
@@ -80,9 +80,14 @@ jobs:
         run: |
           rustc --edition=2021 --test engine/session.rs -o out/field-tests
           out/field-tests
-          python3 tools/bench_field.py --output out/field
-          python3 tools/check_chapters.py --output out/chapters
-          python3 tools/check_folios.py --output out/folios
+          python3 tools/bench_field.py --output out/field >out/field.log 2>&1 &
+          field=$!
+          status=0
+          python3 tools/check_chapters.py --output out/chapters || status=1
+          python3 tools/check_folios.py --output out/folios || status=1
+          wait "$field" || status=1
+          cat out/field.log
+          test "$status" = 0
           python3 tools/check_memory.py --edits 3 --output out/native-memory
       - name: Reject stale sessions and protect the last successful PDF
         run: python3 tools/check_isolation.py --output out/isolation
@@ -99,7 +104,7 @@ jobs:
           python3 tools/check_startup.py --output out/startup
           python3 tools/check_font_seed.py --prime --output out/font-seed
           python3 tools/bench_font_index.py --twins out/twins --smoke --file-only --output out/index
-          python3 tools/bench_experiment.py format --output out/format-controls
+          python3 tools/bench_experiment.py format --suite-jobs 2 --output out/format-controls
           python3 tools/bench_experiment.py format --case math --output out/format-smoke
       - name: Verify macro token spans, scanner order and diagnostic context
         run: |
@@ -107,7 +112,7 @@ jobs:
           NOVATEX_TOKENS=1 out/token-control
           python3 tools/build_experiment.py tokens --archive out/texlive-source.tar.gz --jobs 4
           python3 tools/check_tokens.py --output out/token-traces
-          python3 tools/bench_experiment.py tokens --output out/token-controls
+          python3 tools/bench_experiment.py tokens --suite-jobs 2 --output out/token-controls
           python3 tools/bench_experiment.py tokens --case micro --output out/micro-smoke
           python3 tools/bench_experiment.py tokens --case survey --output out/survey-smoke
       - name: Check callback mutations, line breaks and node identity
@@ -116,14 +121,14 @@ jobs:
           NOVATEX_NODES=1 out/node-control
           python3 tools/build_experiment.py nodes --archive out/texlive-source.tar.gz --jobs 4
           python3 tools/check_nodes.py --output out/line-traces
-          python3 tools/bench_experiment.py nodes --output out/node-controls
+          python3 tools/bench_experiment.py nodes --suite-jobs 2 --output out/node-controls
           python3 tools/bench_experiment.py nodes --case survey --output out/line-smoke
       - name: Check the opt-in single-token decoder without the span patch
         timeout-minutes: 9
         run: |
           python3 tools/build_experiment.py dispatch --archive out/texlive-source.tar.gz --jobs 4
           python3 tools/check_tokens.py --experiment dispatch --output out/decoder-traces
-          python3 tools/bench_experiment.py dispatch --output out/decoder-controls
+          python3 tools/bench_experiment.py dispatch --suite-jobs 2 --output out/decoder-controls
           python3 tools/bench_experiment.py dispatch --case math --output out/decoder-math
           python3 tools/bench_experiment.py dispatch --case cjk --output out/decoder-cjk
       - name: Check isolated format read-ahead and read failures
@@ -138,7 +143,16 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends emscripten
           python3 tools/build_wasm.py --archive out/texlive-source.tar.gz --jobs 4 --compact
-          python3 tools/check_wasm.py --chromium google-chrome --firefox firefox --compact --output out/browser
+          check_browser() {
+            python3 -u tools/check_wasm.py --compact --floor --reuse-module --repeat "$@"
+          }
+          check_browser --chromium google-chrome --output out/browser/chrome >out/chrome.log 2>&1 &
+          chrome=$!
+          status=0
+          check_browser --firefox firefox --output out/browser/gecko >out/firefox.log 2>&1 || status=1
+          wait "$chrome" || status=1
+          cat out/chrome.log out/firefox.log
+          exit "$status"
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
@@ -149,6 +163,6 @@ jobs:
             grep -E 'error:|not found|undefined symbol|\*\*\*' out/wasm/build.log | tail -n 12 || true
             tail -n 12 out/wasm/build.log
           fi
-          for file in out/browser/*/*/browser.log; do
+          for file in out/browser/*/*/*/browser.log; do
             if test -f "$file"; then tail -n 12 "$file"; fi
           done

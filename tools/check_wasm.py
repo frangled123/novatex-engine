@@ -222,16 +222,48 @@ def check_memory(row):
                 math.isfinite(row["copy_ms"]) and row["copy_ms"] >= 0, "Incomplete memory-copy evidence")
 
 
-def verify_browser(folder, data, reference, assets, *, article=False, survey=False, mib=512):
+def check_instances(data, reuse):
+    """Count explicit JS compilations, with a fresh instance after every edit."""
+    for load in data["loads"]:
+        ms = load["module_ms"]
+        require(load["compilations"] == int(reuse) and
+                ((isinstance(ms, (float, int)) and math.isfinite(ms) and ms >= 0) if reuse else ms is None),
+                "Wrong module preparation count or time")
+    worker, serial = 1, 0
+    rss = data["process_rss"]
+    for row in data["rows"]:
+        require(row["worker"] == worker, "Unexpected Worker handoff")
+        # Align the client clock approximately with the config response. Short
+        # runs may have no 200 ms process-tree samples. Never substitute heap size.
+        if "config_ms" in rss:
+            end = rss["config_ms"] + row["end_ms"]
+            values = [s["rss_sum_kib"] for s in rss["samples"] if s["rss_sum_kib"] is not None
+                      and end - row["elapsed_ms"] <= s["ms"] <= end]
+            row["sampled_rss_sum_max_kib"] = max(values, default=None)
+        if row["kind"] != "cancel":
+            serial += 1
+            require(row["instance"] == serial and row["from_module"] is reuse,
+                    "Wrong instance or module reuse")
+        if row["kind"] in ("cancel", "cached"):
+            worker, serial = worker + 1, 0
+    require(worker == len(data["loads"]), "Wrong number of Worker loads")
+
+
+def verify_browser(folder, data, reference, assets, *, article=False, survey=False, mib=512,
+                   reuse=False, repeat=False):
     require(not survey or (article and mib in (192, 320, 512)), "Invalid survey limit")
     check_loads(data, assets, article, survey)
     expected = ["format", "first", "edit"] if article else list(CASES)
+    if repeat:
+        pos = expected.index("edit") + 1
+        expected[pos:pos] = ["first", "edit"]
     if survey:
         expected.extend(("cancel", "format", "repaired"))
     require([row["kind"] for row in data["rows"]] == expected, "Wrong worker sequence")
     files = sorted(name for name in assets if not name.startswith("engine."))
     earlier = {}
     current_format = None
+    seen = set()
     for row in data["rows"]:
         key = row["kind"]
         if key == "cancel":
@@ -247,7 +279,9 @@ def verify_browser(folder, data, reference, assets, *, article=False, survey=Fal
         if not article:
             check_memory(row)
         require(row["names"] == files, "Virtual filesystem leaked between builds")
-        dest = folder / ("format-retry" if key == "format" and current_format else key)
+        suffix = ("-retry" if key == "format" else "-again") if key in seen else ""
+        seen.add(key)
+        dest = folder / (key + suffix)
         dest.mkdir()
         encoded = row.pop("pdf")
         if encoded:
@@ -274,6 +308,7 @@ def verify_browser(folder, data, reference, assets, *, article=False, survey=Fal
         require(not row["differences"], f"Browser PDF mismatch {key} {row['differences']}")
         require(earlier.setdefault(row["revision"], result["pdf_sha256"]) == result["pdf_sha256"],
                 "Browser output changed on repeated revision")
+    check_instances(data, reuse)
 
 
 def validate_build(root):
@@ -298,6 +333,7 @@ def exercise(root, report, args, case, programs, reference, files, changes):
     mib = {"compact": 320, "floor": 192}.get(case, 512)
     bundle = {**files, **{"engine." + ext: programs[prefix + "." + ext] for ext in ("js", "wasm")}}
     config = dict(manifest={k: bench.sha(v) for k, v in bundle.items()},
+                  reuseModule=args.reuse_module, repeat=args.repeat,
                   args=ARTICLE_ARGS if article else ARGS, variants=changes, survey=survey, surveyMiB=mib)
     if article:
         config["formatArgs"] = ["--utc", *native.FORMAT_ARGS]
@@ -332,7 +368,8 @@ def exercise(root, report, args, case, programs, reference, files, changes):
             print("Survey retry", name, mib, "OOM, requires a new 512 MiB Worker", flush=True)
             continue
         try:
-            verify_browser(folder, data, reference, bundle, article=article, survey=survey, mib=mib)
+            verify_browser(folder, data, reference, bundle, article=article, survey=survey, mib=mib,
+                           reuse=args.reuse_module, repeat=args.repeat)
         except RuntimeError as error:
             row["error"] = str(error)
             raise
@@ -365,7 +402,8 @@ def run(args):
     files = inputs(mac_root)
     changes = variants(files)
     report = bench.report_header({"reference": engine}, 120, "browser-wasm32")
-    report.update(build=build, baseline=baseline, checked=False)
+    report.update(build=build, baseline=baseline, checked=False, reuse_module=args.reuse_module,
+                  repeat=args.repeat)
     for p in (Path(__file__), Path(browser_host.__file__), Path(browser_host.live_rss.__file__),
               Path(mactex.__file__), browser_host.SCRIPTS / "client.js",
               browser_host.SCRIPTS / "worker.js"):
@@ -405,6 +443,8 @@ def main():
     parser.add_argument("--safari", action="store_true",
                         help="Open each printed loopback URL manually in a separate regular Safari window")
     parser.add_argument("--compact", action="store_true", help="Also check the 320 MiB survey")
+    parser.add_argument("--reuse-module", action="store_true", help="Compile once per Worker, instantiate per run")
+    parser.add_argument("--repeat", action="store_true", help="Add an undo and redo before error and recovery")
     parser.add_argument("--floor", action="store_true", help="Try the survey at 192 MiB before the 512 MiB control")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()

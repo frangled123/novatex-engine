@@ -30,25 +30,34 @@ function dispatch(worker, command) {
 }
 
 async function check() {
-  const {manifest, args, variants, formatArgs, survey, surveyMiB} = await (await fetch("config.json")).json();
+  const {manifest, args, variants, formatArgs, survey, surveyMiB, reuseModule, repeat} =
+    await (await fetch("config.json")).json();
+  const origin = performance.now();
   const rows = [], loads = [];
   let worker;
   async function open() {
     worker = new Worker("worker.js");
-    loads.push(await dispatch(worker, {manifest, survey}));
+    loads.push(await dispatch(worker, {manifest, survey, reuseModule}));
   }
   async function run(kind, copyBudget = 64 * 1024 * 1024) {
     const result = await dispatch(worker, {kind, args: kind === "format" ? formatArgs : args,
                                            article: !!formatArgs, survey, surveyMiB, station: variants[kind], copyBudget});
     if (kind === "cancel" && !result.cancelled) throw new Error("Missed cancellation");
-    rows.push(result);
+    rows.push({...result, worker: loads.length, end_ms: performance.now() - origin});
+  }
+  async function edits() {
+    await run("first");
+    await run("edit");
+    if (repeat) {
+      await run("first");
+      await run("edit");
+    }
   }
   try {
     await open();
     if (formatArgs) {
       await run("format");
-      await run("first");
-      await run("edit");
+      await edits();
       if (survey) {
         await run("cancel");
         const cache = await caches.open(cacheId);
@@ -59,8 +68,7 @@ async function check() {
       }
       return {loads, rows};
     }
-    await run("first");
-    await run("edit");
+    await edits();
     await run("error");
     await run("retry", 0);
     await run("cancel");

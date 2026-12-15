@@ -5,6 +5,35 @@ from unittest.mock import patch
 from tools import browser_host, build_wasm, check_memory, check_wasm, live_rss
 
 
+class Modules(unittest.TestCase):
+    def test_instances_reset_only_on_worker_replacement(self):
+        first = dict(kind="first", worker=1, instance=1, from_module=True)
+        edit = dict(first, kind="edit", instance=2)
+        cancel = dict(kind="cancel", worker=1)
+        restart = dict(first, kind="repaired", worker=2)
+        load = dict(compilations=1, module_ms=0.2)
+        data = dict(loads=[load, load], rows=[first, edit, cancel, restart], process_rss={})
+        check_wasm.check_instances(data, True)
+        for fault in (dict(edit, instance=1), dict(edit, from_module=False), dict(edit, worker=2)):
+            with self.assertRaises(RuntimeError):
+                check_wasm.check_instances(dict(data, rows=[first, fault, cancel, restart]), True)
+        for fault in (dict(load, compilations=2), dict(load, module_ms=-1), dict(load, module_ms=None)):
+            with self.assertRaises(RuntimeError):
+                check_wasm.check_instances(dict(data, loads=[load, fault]), True)
+        with self.assertRaises(RuntimeError):
+            check_wasm.check_instances(data, False)
+
+    def test_missing_sample_does_not_become_memory_limit(self):
+        first = dict(kind="first", worker=1, instance=1, from_module=False,
+                     elapsed_ms=90, end_ms=100, memory_bytes=67108864)
+        second = dict(first, kind="edit", end_ms=200, instance=2)
+        data = dict(loads=[dict(compilations=0, module_ms=None)], rows=[first, second],
+                    process_rss=dict(config_ms=500, samples=[dict(ms=650, rss_sum_kib=83000)]))
+        check_wasm.check_instances(data, False)
+        self.assertIsNone(first["sampled_rss_sum_max_kib"])
+        self.assertEqual(second["sampled_rss_sum_max_kib"], 83000)
+
+
 class Memory(unittest.TestCase):
     def test_sample_specific_tree_and_drop_reparented_child(self):
         with patch.object(live_rss.sys, "platform", "linux"), \
