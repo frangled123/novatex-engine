@@ -146,6 +146,11 @@ jobs:
           NOVATEX_READAHEAD=1 out/readahead-control
           python3 tools/build_experiment.py readahead --archive out/texlive-source.tar.gz --jobs 4
           python3 tools/bench_projects.py --twins out/twins --variant out/readahead --readahead --output out/read-projects
+      - name: Verify isolated argument scanning, mixed-script report and diagnostics
+        timeout-minutes: 9
+        run: |
+          python3 tools/build_experiment.py argument --archive out/texlive-source.tar.gz --jobs 4
+          python3 tools/check_reservoir.py --output out/reservoir
       - name: Cross-compile the pinned source and check disposable browser profiles
         timeout-minutes: 22
         run: |
@@ -165,7 +170,7 @@ jobs:
       - name: Show native build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes,dispatch,readahead}/candidate/build.log; do
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes,dispatch,readahead,argument}/candidate/build.log; do
             if test -f "$file"; then tail -n 25 "$file"; fi
           done
           if test -f out/wasm/build.log; then

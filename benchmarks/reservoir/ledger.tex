@@ -1,0 +1,18 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\clearpage\section{三个时段的记录}\label{ledger}\reading{ledger}
+\def\cellcode#1{[#1]}
+\def\stopcode#1;{(#1)}
+\def\readingcode{C}
+\typeout{RESERVOIR-CHECK=\cellcode A\cellcode{B}\cellcode\readingcode\stopcode DE;}
+初始蓄水量为 $4\,\unit L$，容量为 $20\,\unit{L}$。
+各时段独立读数，最后一列是累计流入下槽的体积。
+\begin{center}
+\begin{tabular}{r|rrr}
+时段 & 净流入 & 期末蓄水量 & 累计溢流 \\\hline
+1 &  8 & 12 & 0 \\
+2 & 10 & 20 & 2 \\
+3 &  6 & 20 & 8
+\end{tabular}
+\end{center}
+第~\ref{basin}~节的恒等式给出 $8+10+6=20-4+8$。
+若只观察上槽，第三个时段的流入就会被漏记。

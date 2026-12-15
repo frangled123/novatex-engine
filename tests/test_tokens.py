@@ -3,10 +3,24 @@
 
 import unittest
 
-from tools import bench_experiment, check_tokens as tokens
+from tools import bench_experiment, check_tokens as tokens, check_reservoir
 
 
 class TokenControls(unittest.TestCase):
+    def test_reservoir_edits_are_cumulative_and_external_only_at_the_end(self):
+        edits = dict(check_reservoir.revisions())
+        self.assertEqual(list(edits), ["first", "preamble", "early", "middle", "late", "external"])
+        seed = edits["first"]
+        for key in ("main.tex", "basin.tex", "ledger.tex", "bounds.tex", "constants.tex"):
+            self.assertNotEqual(seed[key], edits["external"][key])
+        self.assertEqual([k for k in seed if edits["late"][k] != edits["external"][k]], ["constants.tex"])
+
+    def test_argument_scan_requires_both_general_and_single_paths(self):
+        for counts, enabled in [("1 0", True), ("0 10", True), ("5 10", False), ("1 2 3", True)]:
+            proc = dict(tool="engine", experiments=["NOVATEX_ARGUMENT_V1 " + counts])
+            with self.subTest(counts=counts), self.assertRaises(RuntimeError):
+                bench_experiment.check_sample("argument", dict(passes=1, processes=[proc]), enabled)
+
     def test_trace_needs_scanner_events_and_correct_expansion_order(self):
         trace = "\n".join(["NVT9-OPEN", r"\labeltext #1->", r"\pair #1/#2", "#1<-!",
                            "!->reed", r"\site ->B", *tokens.EXPECTED, "NVT9-CLOSE", ""])

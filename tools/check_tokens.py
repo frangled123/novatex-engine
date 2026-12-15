@@ -61,8 +61,8 @@ def check_error(out, launcher, mode, experiment="tokens"):
                             capture_output=True, timeout=120, text=True)
     if result.returncode != 1 or (folder / "main.pdf").exists():
         raise RuntimeError("Expected TeX failure before any PDF")
-    if mode == "invalid" and "NovaTeX dispatch off: unknown setting" not in result.stderr:
-        raise RuntimeError("Missing reason for disabled dispatch")
+    if mode == "invalid" and f"NovaTeX {experiment} off: unknown setting" not in result.stderr:
+        raise RuntimeError(f"Missing reason for disabled {experiment}")
     prefix = "NOVATEX_" + experiment.upper() + "_V1 "
     markers = [s for s in result.stderr.splitlines() if s.startswith(prefix)]
     bench_experiment.check_sample(experiment, {"passes": 1, "processes": [
