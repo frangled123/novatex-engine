@@ -1,0 +1,16 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math}
+\setmathfont{XITSMath-Regular.otf}
+\begin{document}
+\section{用回声测量距离}\label{method}
+在空走廊里拍一次手，录下直达声和墙面反射的回声。若声速为每秒
+\(340\) 米，两个脉冲相距 \(t\) 毫秒，则到墙面的距离为
+\[
+  d=\frac{340t}{2\times 1000}\,\mathrm{m}.
+\]
+声音往返一次，所以分母里有一个因子 \(2\)。
+第~\pageref{record}~页的记录给出一次实测演算。
+\newpage
+\input{data/echo.tex}
+\end{document}

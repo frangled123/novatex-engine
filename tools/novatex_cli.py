@@ -16,7 +16,7 @@ import tempfile
 import time
 from xml.etree.ElementTree import ParseError
 
-VERSION = "0.1.dev3"
+VERSION = "0.1.dev4"
 SUFFIXES = (".aux", ".toc", ".lof", ".lot", ".out", ".fls", ".log", ".synctex.gz", ".bcf", ".blg")
 DISABLE = ("NOVATEX_PROFILE", "NOVATEX_SESSION", "NOVATEX_FORMAT", "NOVATEX_TOKENS", "NOVATEX_NODES",
            "NOVATEX_DISPATCH", "NOVATEX_READAHEAD", "NOVATEX_ARGUMENT", "NOVATEX_SLOTS")
@@ -241,10 +241,10 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                 folder, order, old = session.select(bench, root, args.entry, files, target, runtime, note)
                 if note["decision"] == "result":
                     prior = old["result"]
-                    check(snapshot(root, job) == files, "Source revision changed")
-                    check(digest(target) == prior["sha256"], "Draft changed")
                     check(runtime == check_runtime(bench, args.overlap_checks), "Local tools changed")
                     session.check_version()
+                    check(snapshot(root, job) == files, "Source revision changed")
+                    check(digest(target) == prior["sha256"], "Draft changed")
                     check_request(deadline, args.cancel_file)
                     session.debt = max(0, session.debt + note["guard_ms"] - old["cold_ms"])
                     hit = {k: prior[k] for k in ("output", "sha256", "pages", "warnings", "engine", "inputs")}
@@ -260,10 +260,20 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                 note["join_ms"] = trial["join_ms"]
             else:
                 trial, pdf = run(folder, original, normal=True, retained=aux)
-            result = dict(note, mode=mode, status="unverified" if args.preview else "native",
-                          **publish(target, pdf, [(trial, folder)]))
+            result = dict(note, mode=mode, status="unverified" if args.preview else "native")
             if session:
                 session.remember(bench, folder, args.entry, files, runtime, order, trial, result, old)
+                if old and result.get("retired") == "incomplete-evidence":
+                    # A lookup changed across the retained pass. Count that work,
+                    # then build independently without any of its auxiliary files.
+                    session.drop()
+                    folder = work / mode
+                    result.update(decision="cold", reason="post-pass-evidence", discarded_calls=len(calls))
+                    trial, pdf = run(folder, original, normal=True)
+            result.update(publish(target, pdf, [(trial, folder)]))
+            if session:
+                if not session.saved:
+                    session.drop()
                 result["elapsed_ms"] = round(1000*(time.monotonic()-start), 3)
             if not args.audit:
                 return result
