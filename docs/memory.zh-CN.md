@@ -1,6 +1,6 @@
 # 内存核验
 
-在 [Linux 会话](session.zh-CN.md) 与 [浏览器](qualification.zh-CN.md) 的本地准备完成后用全新输出目录运行。默认关闭 320 MiB 试验。CI 启用该档和三次会话编辑。192 MiB 混排压力仅限手动。
+在 [Linux 会话](session.zh-CN.md) 与 [浏览器](qualification.zh-CN.md) 的本地准备完成后用全新输出目录运行。普通命令默认关闭 320 MiB 和 192 MiB 混排试验。CI 对 Chromium 与 Firefox 显式启用两档及 512 MiB 对照，并运行三次原生会话编辑。百次编辑长测仅在本地运行。
 
 ```sh
 python3 tools/check_memory.py --twins out/twins --session out/session --edits 12 --output out/memory
@@ -46,3 +46,25 @@ Linux x64，Chromium 156 与 Firefox 153 ESR，Emscripten 3.1.69。相同产物�
 |Firefox 512|200|248/150/101/214|21/8/8/12|5289/5085/4338/4842|5806/7871/5403/5484|1549/1636/1712/1697|
 
 初始编译的代价移到 Worker 准备期。实例初始化通常较短，完整执行有时变慢。Chromium 的混排进程树采样值随连续操作增长。本次没有证明长会话内存稳定，也没有达到可报告提速区间的样本门槛。
+
+## 长会话与轮换
+
+`tools/bench_workers.py` 使用同一固定 WASM 和同机原生引擎，独立于已有 `check_wasm.py` 的短套件。默认 6 次编辑，沿用 Emscripten 实例化，不轮换。`--reuse-module` 只复用不可变模块。`--rotate N` 按每个 Worker 的成功排版次数限寿，0 关闭。另有一次实际运行中取消、XITS 缓存破坏与修复、一次工程切换和最终退出。两份工程更换主文图线、站名和读数。切换时销毁旧 Worker，重新准备和制格式。两个工程的源码不进共享缓存。每次执行都验证初始 MEMFS 文件清单并创建新实例、内存及文件系统。
+
+```sh
+python3 tools/bench_workers.py --wasm out/wasm-budget --chromium google-chrome --firefox firefox --mib 512 --steps 6 --output out/default-workers
+python3 tools/bench_workers.py --wasm out/wasm-budget --chromium google-chrome --firefox firefox --mib 512 --steps 6 --reuse-module --output out/reuse-workers
+python3 tools/bench_workers.py --wasm out/wasm-budget --chromium google-chrome --firefox firefox --mib 320 --steps 100 --reuse-module --rotate 20 --output out/long-workers
+```
+
+macOS 在[原生和 WASM 准备](qualification.zh-CN.md)之后，用新建的普通 Safari 窗口打开终端打印的本地地址。保持隐私设置不变。换新输出目录再去掉 `--reuse-module` 或 `--rotate 20` 作对照。
+
+```sh
+python3 tools/bench_workers.py --wasm out/wasm-budget --safari --mib 320 --steps 100 --reuse-module --rotate 20 --output out/safari-series
+```
+
+每个不同的公开修订都从头运行一次本机原生排版，核实两页文字、公式符号、字体、图和语义，再把对应 SHA-256 用于逐次核验。100 次编辑另加两个初版，共检查 102 份实际由浏览器重新编译的 PDF，包括重复读数、撤销、重做和恢复。每次转移二进制 PDF 到客户端，立即取摘要并释放，不在驱动保存 PDF、日志或实例数组。只累积有界的测量记录。源修订和原生摘要由 Python 独立绑定，浏览器不接收原生 PDF 或期望 PDF 摘要。任何一份不一致都失败。该长测不把 OOM 当通过。
+
+`series.json` 中的 `loads` 含清单读取和核验、导入、模块编译与资源总字节。`elapsed_ms` 是发消息至接收结果。`gap_ms` 扣除初始化、暂存和引擎时间后，包含引擎返回后的格式摘要、提取和回包准备，以及收发、排队与调度余量 `outside_worker_ms`。不能把余量全部归到传输或回收。`digest_ms` 是客户端收包后另计的取摘要时间。`request_ms` 还把资源准备和格式创建计入每个新 Worker 的首份 PDF。`total_ms` 记录从读取配置后到结束的整段墙钟，包含取消和退出后额外的 800 毫秒空闲观察。P95 至少需要 20 个观测。实例内存上限、资源字节和 OS 采样 RSS 分开记录。按配置响应近似对齐，退出前后只用完整采样。没有强制 GC，下降或未下降均不能说明对象的具体生存期。手动 Safari 没有受控进程树 RSS。
+
+审查方在此前版本的 macOS 27.3 arm64、Safari 27.3、Emscripten 3.1.69 上用 `check_wasm.py --compact --repeat` 比对默认和模块复用，42 份 PDF 与各自同机原生逐字节一致。其中复用时一次撤销在 320 / 512 MiB 下客户端为 2634 / 2598 ms，引擎为 1624 / 1587 ms。只作为新增分项的复测线索，不能据此归因或推断长会话性能。本次新增路径仍需单独在 Safari 验证。

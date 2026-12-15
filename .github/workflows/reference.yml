@@ -160,7 +160,8 @@ jobs:
           check_browser --firefox firefox --output out/browser/gecko >out/firefox.log 2>&1 || status=1
           wait "$chrome" || status=1
           cat out/chrome.log out/firefox.log
-          exit "$status"
+          test "$status" = 0
+          python3 tools/bench_workers.py --chromium google-chrome --mib 512 --steps 6 --output out/browser/session
       - name: Show native build diagnostics on failure
         if: failure()
         run: |

@@ -157,18 +157,19 @@ def disposable_profile(manual):
                 time.sleep(.1 * (attempt + 1))
 
 
-def drive(server, url, folder, name, binary, monitor, profile=None):
+def drive(server, url, folder, name, binary, monitor, profile=None, *, session_timeout=None):
     if server.manual:
         print("Open this local URL once in a separate regular Safari window. "
               "A temporary regular profile is also suitable. Close the tab after the report is sent.",
               url, sep="\n", flush=True)
         print("This check requires cross-Worker cache sharing.", CACHE_HINT, flush=True)
-        if not server.done.wait(600):
+        if not server.done.wait(session_timeout or 600):
             raise RuntimeError("Manual Safari timed out")
         return
     with (folder / "browser.log").open("wb") as log:
         with start(name, binary, url, profile, log) as process:
-            deadline = time.monotonic() + (360 if "XITSMath-Regular.otf" in server.resources else 180)
+            default = 360 if "XITSMath-Regular.otf" in server.resources else 180
+            deadline = time.monotonic() + (session_timeout or default)
             try:
                 while not server.done.wait(.2):
                     monitor.sample(process)
@@ -184,7 +185,7 @@ def drive(server, url, folder, name, binary, monitor, profile=None):
                         process.wait(timeout=10)
 
 
-def exercise(folder, name, binary, content):
+def exercise(folder, name, binary, content, *, session_timeout=None):
     with disposable_profile(name == "safari") as profile, \
             http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         server.manual = name == "safari"
@@ -198,7 +199,7 @@ def exercise(folder, name, binary, content):
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
-            drive(server, url, folder, name, binary, monitor, profile)
+            drive(server, url, folder, name, binary, monitor, profile, session_timeout=session_timeout)
         finally:
             server.shutdown()
             thread.join()
