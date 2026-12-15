@@ -1,0 +1,27 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math}
+\setmathfont{XITSMath-Regular.otf}
+\begin{document}
+\section{织带样卡的缩率}\label{loom}
+织带离开织机后会略微缩短。裁一段标称长 \(500\) 毫米的样带，在恒温室放置一夜，次日量得 \(490\) 毫米。相对于标称长度，缩短的比例为
+\[
+ s=\frac{500-490}{500}=0.020.
+\]
+分母选取的是放置前的长度。如果误用放置后的长度，估计的缩率会变大还是变小？
+
+练习的答案写在第~\pageref{key}~页。先用第~\ref{repeat}~节的测量表检查尺子的起点。
+\newpage
+\input{lab/ruler.tex}
+\newpage
+\section{怎样预留接头}\label{join}
+两段带子拼接时，每个接头重叠 \(15\) 毫米。若每段放置后的长度为 \(b\)，排成一条直线的 \(n\) 段带子可用长度为
+\[
+ L=nb-15(n-1).
+\]
+试画出三段带子的位置，分别标出两个接头。若把两端再接成一个圈，接头数会怎样变化？这里的重叠量按放置后的尺寸测量。
+\newpage
+\section{核对答案}\label{key}
+第~\ref{loom}~节中分子保持不变，分母变小，商会变大。第~\ref{join}~节的圆环有 \(n\) 个接头，长度为 \(n(b-15)\) 毫米。
+把第~\pageref{repeat}~页的误差上限代入，估计成品可能的长度范围。
+\end{document}

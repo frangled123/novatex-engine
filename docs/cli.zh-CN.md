@@ -1,6 +1,6 @@
 # 本地开发者预览
 
-本地源码工具的版本为 `0.1.dev5`。该编号只用于识别开发构建，未创建发布或标签。预览包只装一个名为 `novatex-dev.pyz` 的 Python 源码归档。不会安装 TeX 引擎、模板、字体或系统命令，不改 PATH、发行版或注册表。请保留用于安装的源码版本供核验和卸载。查看[外部依赖与许可范围](third-party.zh-CN.md)。
+本地源码工具的版本为 `0.1.dev6`。该编号只用于识别开发构建，未创建发布或标签。预览包只装一个名为 `novatex-dev.pyz` 的 Python 源码归档。不会安装 TeX 引擎、模板、字体或系统命令，不改 PATH、发行版或注册表。请保留用于安装的源码版本供核验和卸载。查看[外部依赖与许可范围](third-party.zh-CN.md)。
 
 ## 安装和卸载
 
@@ -165,3 +165,48 @@ done
 同机、同源、同档、同格式和同一已建立的字体缓存。每次落盘后串行轮换原版保留辅助、#58 安装版、当前候选关闭复用、候选开启复用及当前安装版使用原版的严格核验。三个预览都开稳定会话和并行只读检查。严格核验每次启动独立进程并在两个新目录编译，单列正式成品时间。直接原版计到正常收敛，CLI 从启动或提交请求到完整响应。轻量记录器只转交清理前已生成的辅助和外写摘要。逐次核对文字、字形、位置、像素、导航、页码、辅助、警告和可见写入，额外跨路复核不计入请求。共享 CI 只跑短回归。
 
 `echo` 和独立的[方格纸讲义](../benchmarks/grid/main.tex)各测 30 次主文件改稿与 30 次外部改稿，每一步只改一个文件并要求像素改变。另测首编、无改动、撤销、导言变动和退出。`session` 为三页稿，`holdout` 和 `canopy` 为四页与九页复杂稿，使用各自的短历史。`comparison.json` 保存次序、修订、轮次、各阶段耗时、证据摘要和差异。沿用上文配对统计和 RSS 口径。不足 20 次不报 P95，不足 30 对不报区间。`totals_ms` 计入全部请求和退出。`break_even` 只累计首编、真实改稿及退出，取累计净节省从此保持为正的首个改稿次数，未达到时返回空值。
+
+### 真实改稿与依赖查找
+
+在上述安装命令的 `--engine-session out/session --overlap-checks` 后加 `--parallel-lookups` 启用。省略即关闭。正式成品与同步审计拒绝该开关。在已准入且有引擎边界的 Linux 会话中，将同一轮 `kpsewhich -all` 的有序名字分成三个连续区段，每段末尾都查必需的 `article.cls`。各段的类文件序列必须相同。按请求次序保留每段的名字、完整返回字节、缺项和状态码。工具与所有发现路径仍复核真实目标和文件内容。不同阶段之间不缓存查询，也不跳过一次完整 PDF 检查。
+
+`lookup_groups` 的 3、1、0 分别表示分组查找、普通查找和未进入查找。任何一组超时、报错或证据不全都不能据此复用。前置证据改变时冷编，复用后的证据改变时计入废弃尝试并独立重编。仍要求发行版和搜索环境稳定。三次进程启动会增加负载，不能证明在所有机器上有利。自定义搜索、动态 Lua、外部写入等限制不变。
+
+在已按上文构建同源引擎的 Linux 主机上复测。每个输出目录只用一次。先运行正确性检查，再单独做诊断，最后串行计时。长测、跟踪及破坏性反例只在本地运行。
+
+```sh
+set -e
+mkdir out/src59
+git archive 3fe16e18dc0a392a64d211af66a27cfcd5c49017 | tar -x -C out/src59
+python3 out/src59/tools/package_preview.py build out/59.pyz
+python3 tools/check_inline.py --faults --output out/lecture-faults
+for probe in memory phases; do
+  for project in shuttle loom echo grid; do
+    python3 tools/profile_lecture.py --twins out/twins --engine out/session \
+      --baseline out/59.pyz --probe "$probe" --case "$project" --output "out/$probe-$project"
+  done
+done
+for project in shuttle loom; do
+  python3 tools/bench_prefix.py --lecture --short --baseline out/59.pyz \
+    --case "$project" --output "out/short-$project"
+done
+for project in shuttle loom echo grid session holdout canopy; do
+  python3 tools/bench_prefix.py --lecture --baseline out/59.pyz --runs 30 \
+    --case "$project" --output "out/lecture-$project"
+done
+```
+
+[渡船排班](../benchmarks/shuttle/main.tex)从首章引用末页。每组按次序修改主文、检票口和末章的观测数据及推导。撤销后追加四十条记录，正文自然增加一页，再撤销。检验页数、首页可读页码与 `.aux` 标签均从 8 到 9 再回到 8。[织带样卡](../benchmarks/loom/main.tex)独立留出，修改正文与嵌套测量文件。两稿均有无修改、导言失效和恢复。短序列从冷启动独立执行一组，长序列执行三十组。既有五稿沿用原修订。先固定轨迹，`comparison.json` 中的 `plan` 绑定按序排列的操作和实际源码摘要。每一修订在一台机器上按编辑类别轮换下列五路，含冷启动、初始化、废弃重试和退出。
+
+| 路径 | 执行内容 |
+| --- | --- |
+| `retained` | 直接调用同源原版，保留辅助文件至收敛 |
+| `baseline` | #59 安装版，开启引擎会话及并行只读检查 |
+| `off`、`current` | 同一个新安装包、同一引擎配置，分组查找分别关闭、开启 |
+| `strict` | 新安装版 `--full`，同源原版在两个新目录独立收敛，单独计时 |
+
+读回每份完整 PDF，用上面的逐页及文档检查，另比较辅助文件、警告与工作目录内可观察的额外写入。报告保存各自摘要和差异，摘要本身不能代替这些检查。`groups.edits` 对两份新稿和 echo、grid 仅合并各类重复真实编辑。短历史不外推。盈亏平衡沿用上面的成本定义，四页与九页复杂稿计入全部五次修改。正式计时不扫描进程树。
+
+`probes.json` 仅用于定位。`phases` 需要本机 `strace` 和跟踪自有子进程的权限。只跟踪父引擎，用首次输出截断、创建子进程和成功等待的边界估计复位、创建及子进程区间。其余协议与复核留在 `resume`。启动时跟踪扰动大，缺分界记为 `missing_splits`。`ns` 只给前台各嵌套调用的独占时间，包含等待，和为 `wall_ns`。请求外计时 `ms` 另含启动及响应传输等。后台 `parallel_work_ns` 已与前台重叠，不加入总账。`read_bytes` 只统计 Python 的 `Path.read_bytes`，不代表磁盘流量。
+
+`memory` 以约 50 毫秒间隔对原版引擎树或安装版 CLI 树做相同的 Linux `smaps_rollup` 扫描。用父子关系和启动时刻复核身份，区分 CLI、引擎、子进程和其他工具。各项先按同一扫描求和再分别取峰值。RSS 会重复计算共享页，PSS 按共享者分摊，私有页计干净、脏及私有大页。顺序扫描并非原子快照，可能漏掉短进程。保留各次耗时、缺样、响应后驻留及退出后观察到的进程是否消失。没有可靠样本时留空。采样运行不用于加速结论。

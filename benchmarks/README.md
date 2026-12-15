@@ -93,3 +93,5 @@ The PDF evidence introduced in schema 2 includes reader versions, page fonts, ma
 ## Inline Chinese math edits
 
 `echo` and the independent `grid` worksheet exercise inline explanations, displayed arithmetic, nested files and forward references. In `grid` the first edit changes the width of a map in cells and metres. The second changes the number of interior cells and the resulting area, without changing the half-cell error bound. `tools/bench_prefix.py` alternates 30 distinct edits of each type per project. See the [installed CLI protocol](../docs/cli.zh-CN.md#导言结束处的引擎会话) for the five serial controls, invalidation and memory accounting.
+
+The original GPL-2.0-or-later [ferry lecture](shuttle/main.tex) and [textile worksheet](loom/main.tex) contain nested inputs and computed readings. The ferry log grows through ordinary paragraph insertion and moves the page referenced by the first section. The independent textile worksheet exercises limited changes to measurements. Use the [lecture replay protocol](../docs/cli.zh-CN.md#真实改稿与依赖查找) for the locked short and sustained sessions, five serial controls, separate diagnostics and negative tests.

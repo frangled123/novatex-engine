@@ -108,7 +108,7 @@ def stage(folder, files, main="main.tex"):
             p.unlink()
     for k, v in files.items():
         path = folder / (main if k == "main.tex" else k)
-        path.parent.mkdir(exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         if not path.is_file() or path.read_bytes() != v:
             path.write_bytes(v)
 
