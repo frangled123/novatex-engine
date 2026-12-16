@@ -5,7 +5,9 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 from pathlib import Path
+import re
 import tempfile
 
 if __package__:
@@ -46,6 +48,23 @@ def rotate(i):
     # A complete block places every mode in every position and every
     # ordered pair of distinct modes side by side exactly once.
     return tuple(MODES[(i+j) % 6] for j in (0, 1, 5, 2, 4, 3))
+
+
+def byte_difference(clean, actual):
+    """Diagnose only the pinned writer's xref stream. Never alter PDF validation."""
+    if actual == clean:
+        return "identical"
+    start = re.search(rb"\nstartxref\n([0-9]{1,12})\n%%EOF\s*\Z", clean)
+    if start and len(actual) == len(clean):
+        offset = int(start[1])
+        match = re.compile(rb"\d+ 0 obj\n<< /Type /XRef [^<>\n]* /ID \[ "
+                           rb"<([0-9A-F]{32})> <([0-9A-F]{32})> \]").match(clean, offset)
+        if match and all(re.fullmatch(rb"[0-9A-F]{32}", actual[s:e]) for s, e in match.regs[1:]):
+            a, b = match.span(1)
+            c, d = match.span(2)
+            if clean[:a] == actual[:a] and clean[b:c] == actual[b:c] and clean[d:] == actual[d:]:
+                return "xref-id-only"
+    return "other"
 
 
 def phases(row):
@@ -166,6 +185,11 @@ def run(args):
                     last = (9 if label == "grow" else 8) if args.case == "shuttle" else None
                     diff = item["differences"] = bp.compare(builds, paths, reference="clean", last_page=last)
                     require(not any(diff.values()), str(diff))
+                    clean_pdf = paths["clean"].read_bytes()
+                    for k, path in paths.items():
+                        data = path.read_bytes()
+                        require(hashlib.sha256(data).hexdigest() == builds[k]["pdf_sha256"], "Changed PDF")
+                        builds[k]["byte_comparison"] = byte_difference(clean_pdf, data)
                     if label in edits.EDITS:
                         prev = report["rows"][-2]["builds"]["clean"]
                         require(prev["visual_sha256"] != builds["clean"]["visual_sha256"]

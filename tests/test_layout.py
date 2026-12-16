@@ -81,6 +81,17 @@ class Layout(unittest.TestCase):
                 cli.main()
             self.assertEqual(err.exception.code, 2)
 
+    def test_identifier_diagnosis_is_limited_to_the_xref_dictionary(self):
+        ids = b"<" + b"A"*32 + b"> <" + b"B"*32 + b">"
+        pdf = (b"data\n1 0 obj\n<< /Type /XRef /Size 2 /ID [ " + ids +
+               b" ] >>\nstream\n" + ids + b"\nendstream\nendobj\nstartxref\n5\n%%EOF\n")
+        changed = pdf.replace(b"A"*32, b"C"*32, 1)
+        self.assertEqual(study.byte_difference(pdf, pdf), "identical")
+        self.assertEqual(study.byte_difference(pdf, changed), "xref-id-only")
+        for bad in (changed.replace(b"data", b"else"), changed.replace(b"C", b"Z"),
+                    changed.replace(b"A", b"D"), changed + b"\n"):
+            self.assertEqual(study.byte_difference(pdf, bad), "other")
+
     def test_control_order_and_clean_reference_are_fixed(self):
         plan = [(label, study.bp.daily.bench_edits.identify(files)["revision"])
                 for label, files in study.history("sundial")]
