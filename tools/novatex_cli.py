@@ -16,7 +16,7 @@ import tempfile
 import time
 from xml.etree.ElementTree import ParseError
 
-VERSION = "0.1.dev6"
+VERSION = "0.1.dev7"
 SUFFIXES = (".aux", ".toc", ".lof", ".lot", ".out", ".fls", ".log", ".synctex.gz", ".bcf", ".blg")
 DISABLE = ("NOVATEX_PROFILE", "NOVATEX_SESSION", "NOVATEX_FORMAT", "NOVATEX_TOKENS", "NOVATEX_NODES",
            "NOVATEX_DISPATCH", "NOVATEX_READAHEAD", "NOVATEX_ARGUMENT", "NOVATEX_SLOTS",
@@ -111,19 +111,26 @@ def pass_reason(bench, before, aux, log, simple):
 
 
 def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=None, normal=False,
-          retained=None, observe=None, worker=None, replay=None):
-    folder.mkdir(exist_ok=retained is not None)
+          retained=None, observe=None, worker=None, replay=None, seed=None):
+    continuing = retained is not None and seed is None
+    folder.mkdir(exist_ok=continuing)
     job = entry.stem
     for name, expected in files.items():
         dest = folder / name
         dest.parent.mkdir(exist_ok=True, parents=True)
-        if retained is not None:
+        if continuing:
             if digest(dest) == expected:
                 continue
             if not worker or dest != worker.entry:
                 dest.unlink()
         shutil.copy2(root / name, dest)
         check(digest(dest) == expected, "Source changed during copy")
+    if seed is not None:
+        aux = folder / (job + ".aux")
+        check(worker is None and retained == {aux.name: hashlib.sha256(seed).hexdigest()}, "Invalid layout seed")
+        with aux.open("xb") as stream:
+            stream.write(seed)
+        check(digest(aux) == retained[aux.name], "Layout seed changed during copy")
     pdf = folder / (job + ".pdf")
     log = folder / (job + ".log")
     before = retained
@@ -219,12 +226,12 @@ def compile_entry(bench, args, runtime, root, output, session=None):
     with tempfile.TemporaryDirectory(dir=output) as d:
         work = Path(d)
 
-        def run(name, engine, *, normal=False, retained=None, observe=None):
+        def run(name, engine, *, normal=False, retained=None, observe=None, seed=None):
             if session is None:
                 print("Building", name, file=sys.stderr)
             return build(bench, engine, root, files, args.entry, work / name, deadline,
                          calls=calls, cancel=args.cancel_file, normal=normal, retained=retained, observe=observe,
-                         worker=session.worker if session else None, replay=note.get("engine_session"))
+                         worker=session.worker if session else None, replay=note.get("engine_session"), seed=seed)
 
         def publish(target, pdf, inspected):
             t = time.monotonic()
@@ -274,14 +281,15 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                                 publish_ms=0, elapsed_ms=round(1000*(time.monotonic()-start), 3))
             def attempt():
                 aux = old["aux"] if old else None
+                seed = old.get("seed") if old else None
                 if session and order and args.overlap_checks:
                     with ThreadPoolExecutor(max_workers=1) as pool:
                         def observe():
                             return pool.submit(session.prepare, bench, folder, args.entry, files)
-                        trial, pdf = run(folder, original, normal=True, retained=aux, observe=observe)
+                        trial, pdf = run(folder, original, normal=True, retained=aux, observe=observe, seed=seed)
                     note["join_ms"] = trial["join_ms"]
                     return trial, pdf
-                return run(folder, original, normal=True, retained=aux)
+                return run(folder, original, normal=True, retained=aux, seed=seed)
 
             if installation:
                 try:
@@ -304,6 +312,8 @@ def compile_entry(bench, args, runtime, root, output, session=None):
                     session.drop()
                     folder = work / mode
                     result.update(decision="cold", reason="post-pass-evidence", discarded_calls=len(calls))
+                    if "seed" in old:
+                        result["layout_aux"] = "discarded"
                     if installation:
                         result["engine_session"].update(decision="fallback", reason="post-pass-evidence")
                     trial, pdf = run(folder, original, normal=True)
@@ -347,7 +357,7 @@ def serve(bench, args, root, output):
         from . import novatex_state
     else:
         import novatex_state
-    session = novatex_state.Session(output / ".novatex", args.engine_session, args.parallel_lookups)
+    session = novatex_state.Session(output / ".novatex", args.engine_session, args.parallel_lookups, args.layout_aux)
     last = 0
     try:
         for line in sys.stdin:
@@ -390,6 +400,8 @@ def main():
                      help="stable preview using trusted Linux build_session output when eligible")
     cli.add_argument("--parallel-lookups", action="store_true",
                      help="split eligible engine-session search checks into three ordered groups")
+    cli.add_argument("--layout-aux", action="store_true",
+                     help="stable preview only, carry checked labels across static paragraph settings")
     cli.add_argument("--cancel-file", type=Path, help="stop at pass and publication boundaries if present")
     args = cli.parse_args()
     if args.parallel_lookups and not args.engine_session:
@@ -398,6 +410,8 @@ def main():
         if not args.preview or args.audit:
             cli.error("Use --engine-session with --preview alone")
         args.stable_session = True
+    if args.layout_aux and not args.stable_session:
+        cli.error("--layout-aux requires a stable preview session")
     if args.overlap_checks and (not (args.native or args.preview) or args.audit):
         cli.error("--overlap-checks requires --preview or --native without audit")
     if args.audit and not args.preview:

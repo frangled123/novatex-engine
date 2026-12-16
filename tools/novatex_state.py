@@ -25,16 +25,18 @@ def sha(path):
 INPUT = re.compile(r"\\input\{([\w./ -]+\.tex)\}")
 BODY = re.compile(r"(?:[\w\s.,:!?()=+~\-，。！？、：；（）]|\\(?:newpage|par)\b|\\section\{[\w .-]+\}"
                   r"|\\(?:ref|pageref|label)\{[A-Za-z0-9:.-]+\})*")
+LENGTH = r"\\setlength\{\\(?:parindent|parskip)\}\{[0-9]{1,2}(?:\.[0-9]{1,2})?(?:pt|em|ex|mm)\}"
 MAIN = re.compile(r"\s*\\documentclass(?:\{article\}|"
                   r"(?P<cjk>\[UTF8,fontset=fandol\]\{ctexart\}\s*"
                   r"\\usepackage\{amsmath,unicode-math\}\s*\\setmathfont\{XITSMath-Regular\.otf\}))"
-                  r"\s*\\begin\{document\}(?P<body>.*?)\\end\{document\}\s*", re.S)
+                  r"\s*(?P<layout>(?:" + LENGTH + r"\s*){0,2})"
+                  r"\\begin\{document\}(?P<body>.*?)\\end\{document\}\s*", re.S)
 SYMBOLS = (r"(?:[A-Za-z0-9\s_.,+=(){}^/\-]|\\,|"
            r"\\(?:frac|sqrt|mathrm|sum|times|cdot|le|ge|Delta|alpha|beta|pi)(?![A-Za-z]))+")
 MATH = re.compile(r"\\\(" + SYMBOLS + r"\\\)|\\\[" + SYMBOLS + r"\\\]")
 
 
-def admitted(root, entry, files):
+def admitted(root, entry, files, *, layout=None):
     if len(files) > 64 or any(f.suffix != ".tex" or not re.fullmatch(r"[\w./ -]+", f.as_posix())
                               for f in files):
         return None
@@ -48,7 +50,10 @@ def admitted(root, entry, files):
                 or path.as_posix() != name or (root / path).stat().st_size > 256*1024):
             return False
         order.append(path)
-        text = (root / path).read_text(encoding="utf-8")
+        data = (root / path).read_bytes()
+        if layout is not None and hashlib.sha256(data).hexdigest() != files[path]:
+            raise RuntimeError("Source changed during layout admission")
+        text = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         # ^^ processing precedes comment removal, including in the preamble.
         if "^^" in text:
             return False
@@ -57,6 +62,11 @@ def admitted(root, entry, files):
             found = MAIN.fullmatch(text)
             if not found:
                 return False
+            if layout is None and found["layout"]:
+                return False
+            if layout is not None:
+                neutral = text[:found.start("layout")] + text[found.end("layout"):]
+                layout.update(style=found["layout"], neutral=hashlib.sha256(neutral.encode()).digest())
             cjk = found["cjk"] is not None
             text = found["body"]
         children = INPUT.findall(text)
@@ -73,6 +83,33 @@ def admitted(root, entry, files):
     except (OSError, UnicodeError):
         pass
     return None
+
+
+# This deliberately recognises a small subset of actual LaTeX output.
+# Neither an extension nor a matching checksum makes arbitrary TeX safe.
+SECTION = re.compile(r"\\@writefile\{toc\}\{\\contentsline \{section\}\{\\numberline \{[0-9]+\}"
+                     r"[\w .-]+\}\{[0-9]+\}\{\}\\protected@file@percent \}")
+LABEL = re.compile(r"\\newlabel\{[A-Za-z0-9:.-]+\}\{\{[0-9]+\}\{[0-9]+\}\{\}\{section\.[0-9]+\}\{\}\}")
+
+
+def layout_seed(folder, entry, hashes):
+    """Read exactly the sole auxiliary produced by our last checked full pass."""
+    name = entry.stem + ".aux"
+    try:
+        path = folder / name
+        if path.is_symlink() or path.stat().st_size > 1024*1024:
+            return None
+        data = path.read_bytes()
+        if hashes != {name: hashlib.sha256(data).hexdigest()}:
+            return None
+        lines = data.decode("utf-8").replace("\r\n", "\n").split("\n")
+    except (OSError, UnicodeError):
+        return None
+    if (len(lines) < 3 or lines[0] != "\\relax " or lines[-1]
+            or not re.fullmatch(r"\\gdef \\@abspage@last\{[0-9]+\}", lines[-2])
+            or any(not (SECTION.fullmatch(s) or LABEL.fullmatch(s)) for s in lines[1:-2])):
+        return None
+    return data
 
 
 def local_files(folder, *, skip=None):
@@ -201,9 +238,11 @@ def resources(bench, folder, entry, files, *, parallel=False):
 
 
 class Session:
-    def __init__(self, side, engine=None, parallel_lookups=False):
+    def __init__(self, side, engine=None, parallel_lookups=False, layout_aux=False):
         self.side = side
         self.parallel_lookups = parallel_lookups
+        self.layout_aux = layout_aux
+        self.layout = {}
         self.space = self.saved = None
         self.installation = self.worker = self.prefix = self.fallback = None
         self.backend = None
@@ -259,9 +298,15 @@ class Session:
 
     def select(self, bench, root, entry, files, target, runtime, note):
         t = time.monotonic()
-        order = admitted(root, entry, files)
+        self.layout = {}
+        order = admitted(root, entry, files, layout=self.layout if self.layout_aux else None)
         reason = "cold"
         old = self.saved
+        style = self.layout.get("style")
+        previous = old.get("layout", {}) if old else {}
+        ordinary = bool(style or previous.get("style"))
+        if self.layout_aux:
+            note["layout_aux"] = "unsupported" if not order else "cold" if ordinary else "inactive"
         note["setup_ms"] = 0
         note["discard_ms"] = 0
         if self.parallel_lookups:
@@ -277,6 +322,11 @@ class Session:
                 if any(bench.ENV.get(k) for k in ("TEXINPUTS", "LUAINPUTS", "LUATEXINPUTS", "TEXMFOUTPUT")):
                     order = self.prefix = None
                     engine["reason"] = "custom-search"
+        if style and order and any(bench.ENV.get(k) for k in ("TEXINPUTS", "LUAINPUTS", "LUATEXINPUTS", "TEXMFOUTPUT")):
+            order = None
+            note["layout_aux"] = "custom-search"
+        if style and self.installation and order:
+            engine["reason"] = "layout-only"
         if self.cooldown:
             self.cooldown -= 1
             reason = "setup-cooldown"
@@ -289,7 +339,11 @@ class Session:
                 reason = "tools-changed"
             elif order != old["order"]:
                 reason = "input-order-changed"
-            elif self.prefix != old.get("prefix"):
+            elif ordinary and style != previous.get("style") and (
+                    self.layout["neutral"] != previous.get("neutral") or
+                    any(files[k] != old["files"][k] for k in files if k != Path(entry.name))):
+                reason = "mixed-layout-edit"
+            elif style == previous.get("style") and self.prefix != old.get("prefix"):
                 reason = "prefix-changed"
             elif self.worker and self.worker.process and self.worker.process.poll() is not None:
                 reason = "engine-exit"
@@ -297,6 +351,8 @@ class Session:
                 reason = "private-state-changed"
             elif target.is_symlink() or not target.is_file() or sha(target) != old["result"]["sha256"]:
                 reason = "draft-changed"
+            elif ordinary and (seed := layout_seed(folder, entry, old["aux"])) is None:
+                reason = "unsafe-aux"
             elif (self.evidence(bench, folder, entry, old["files"]) != old["resources"]
                   or bench.measurements.tex_inputs(folder, jobname=entry.stem,
                                                    all_recorded=True) != old["manifest"]):
@@ -307,6 +363,16 @@ class Session:
                 if self.parallel_lookups:
                     note["lookup_groups"] = 3 if self.prefix else 1
                 note["guard_ms"] = elapsed(t)
+                if ordinary:
+                    # No inherited directory, engine, open file or cached PDF.
+                    # Carry the checked bytes across this single call only.
+                    discard = time.monotonic()
+                    self.drop()
+                    self.space = tempfile.TemporaryDirectory(prefix="edit-", dir=self.side)
+                    note.update(decision="retained", layout_aux="seeded", discard_ms=elapsed(discard))
+                    if self.installation:
+                        note["engine_session"] = dict(decision="fallback", reason="layout-only")
+                    return Path(self.space.name) / "preview", order, dict(old, seed=seed)
                 note["decision"] = "result" if files == old["files"] else "retained"
                 if self.prefix:
                     if note["decision"] == "result":
@@ -317,7 +383,7 @@ class Session:
                             self.worker = self.backend.Worker(folder, entry, self.prefix)
                 return folder, order, old
         note.update(decision="cold", reason=reason, guard_ms=elapsed(t))
-        if self.prefix:
+        if self.prefix and not style:
             note["engine_session"] = dict(decision="seed" if order else "fallback", reason=reason)
         d = time.monotonic()
         self.drop()
@@ -327,7 +393,7 @@ class Session:
         self.space = tempfile.TemporaryDirectory(prefix="edit-", dir=self.side)
         note["discard_ms"] = elapsed(d)
         folder = Path(self.space.name) / "preview"
-        if self.prefix and order:
+        if self.prefix and order and not style:
             # Use the mandatory second pass to initialise. Nothing survives
             # the request unless the aux stabilises and remember() succeeds.
             self.worker = self.backend.Worker(folder, entry, self.prefix)
@@ -366,6 +432,8 @@ class Session:
             raise RuntimeError("Recorded inputs changed before publication")
         elif set(row["generated"]) != {entry.stem + ".aux"} or row["generated"] != row["aux"]:
             issue = "unexpected-generated-files"
+        elif (self.layout.get("style") or (old and "seed" in old)) and layout_seed(folder, entry, row["aux"]) is None:
+            issue = "unsafe-aux"
         cost = elapsed(t)
         result["setup_ms"] = cost
         if issue:
@@ -382,5 +450,6 @@ class Session:
             result["retired"] = "cost"
             self.debt, self.cooldown = 0, 3
             return
-        self.saved = dict(folder=folder, files=files, runtime=runtime, order=order, private=private, prefix=self.prefix,
+        self.saved = dict(folder=folder, files=files, runtime=runtime, order=order, layout=self.layout,
+                          private=private, prefix=self.prefix,
                           env=bench.ENV.copy(), resources=key, manifest=row["manifest"], result=result, aux=row["aux"], cold_ms=budget)
