@@ -1,0 +1,18 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[landscape]{article}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+\pagestyle{empty}
+\begin{document}
+\section*{Regional bicycle routes}
+\begin{tikzpicture}[every node/.style={draw,rounded corners,inner sep=5pt}]
+  \node (west) {Orchard};
+  \node[right=22mm of west] (lock) {Canal lock};
+  \node[right=26mm of lock] (park) {Gardens};
+  \node[below=12mm of lock] (pier) {Ferry};
+  \draw[very thick,blue] (west) -- (lock) -- (park);
+  \draw[thick,dashed] (lock) -- (pier) -- (park);
+\end{tikzpicture}
+
+The blue route is paved throughout. The riverside path closes at dusk.
+\end{document}
