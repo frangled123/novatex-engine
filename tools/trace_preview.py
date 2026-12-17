@@ -48,7 +48,7 @@ class Phases:
         return data
 
 
-def capture(app):
+def capture(app, report=None):
     """Expose only evidence already produced in both archives before cleanup."""
     build = app["build"]
     receipt = {}
@@ -63,6 +63,8 @@ def capture(app):
             row = json.loads(message)
             if row.get("status") in ("unverified", "verified"):
                 row.update(receipt)
+                if report:
+                    row["profile"] = report()
             message = json.dumps(row)
         print(message, *args, **kwargs)
 
@@ -70,7 +72,7 @@ def capture(app):
     app["main"]()
 
 
-def run():
+def run(inspector=None):
     trace = Phases()
     # Only run our own archived CLI. Use its modules, including its PDF readers
     # and runtime checks. Do not enable timing instrumentation in timing pairs.
@@ -86,7 +88,7 @@ def run():
     app = dict(__name__="editor", __package__=None, __file__=program)
     exec(code, app)
     if receipts:
-        return capture(app)
+        return capture(app, inspector(app) if inspector else None)
     import bench
     import novatex_state as state
 

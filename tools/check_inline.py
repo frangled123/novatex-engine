@@ -3,6 +3,7 @@
 """Exercise the installed prefix worker. Extended destructive tests use only our scratch copies."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import signal
@@ -46,23 +47,42 @@ def settle(send, seq, row, proof, dest):
     raise RuntimeError("Session did not recover after the cooldown")
 
 
-def crash(pid, binary):
-    # Only the idle direct child of this particular test CLI may be killed.
+def private_engine(pid, binary):
     children = live_rss.children(pid)
     if children is None:
         children = live_rss.parents().get(pid, [])
     child, = children
     require(live_rss.status(child)[0] == pid and (Path("/proc") / str(child) / "exe").samefile(binary),
             "Expected our private engine")
-    os.kill(child, signal.SIGKILL)
+    return child
+
+
+def crash(pid, binary):
+    os.kill(private_engine(pid, binary), signal.SIGKILL)
     time.sleep(.1)
+
+
+def during_child(send, seq, binary, interrupt):
+    """Inject one fault during the private worker's actual typesetting pass."""
+    parent = private_engine(send.pid, binary)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(send, seq)
+        deadline = time.monotonic() + 30
+        while not pending.done() and time.monotonic() < deadline:
+            if live_rss.parents().get(parent):
+                child = private_engine(parent, binary)
+                require(live_rss.status(parent)[0] == send.pid, "Worker parent changed")
+                interrupt(child)
+                return pending.result(timeout=210)
+            time.sleep(.01)
+    raise RuntimeError("No live replay child observed")
 
 
 def exercise(base, program, engine, reference, extended):
     source, dest = base / "project", base / "output"
     entry, leaf = source / "ledger.tex", "data/echo.tex"
     cancel = base / "cancel"
-    switches = ["--engine-session", engine, "--overlap-checks", "--cancel-file", cancel]
+    switches = ["--engine-session", engine, "--parallel-lookups", "--overlap-checks", "--cancel-file", cancel]
     original = bp.change(st.echo(20), "main.tex", r"\label{method}", r"\label{method}走廊甲。")
     st.stage(source, original, entry.name)
     side = dest / ".novatex"
@@ -82,6 +102,8 @@ def exercise(base, program, engine, reference, extended):
             print(seq, status, len(row["calls"]), row.get("evidence_issue", "-"), flush=True)
             require(status["decision"] == decision and (calls is None or len(row["calls"]) == calls)
                     and (reason is None or row["reason"] == reason), "Unexpected worker path")
+            if decision in ("prepare", "hit", "result"):
+                require(row["lookup_groups"] == 3, "Expected three complete search probes")
             require(all((source / (entry.name if k == "main.tex" else k)).read_bytes() == v
                         for k, v in files.items()), "Source modified")
             require(not (dest / "ledger.pdf").exists(), "Draft published as final")
@@ -109,6 +131,7 @@ def exercise(base, program, engine, reference, extended):
         require(amended["glyphs"][1] != second["glyphs"][1], "Stale external file")
         equivalent(first, request(original, "hit", 1))
         print("Verified installed inline prefix, main edit, nested edit, clean PDF and undo", flush=True)
+        print("Verified three search groups with the installed CLI", flush=True)
         if extended:
             crash(send.pid, engine / "bin/novatex")
             request(main, "prepare", 2, reason="engine-exit")
@@ -153,6 +176,30 @@ def exercise(base, program, engine, reference, extended):
             seq += 1
             require(native.sha(target) == last, "Replaced a good preview")
             equivalent(first, request(original, "prepare", 2))
+            binary = engine / "bin/novatex"
+            st.stage(source, main, entry.name)
+            seq += 1
+            row = during_child(send, seq, binary, lambda child: os.kill(child, signal.SIGKILL))
+            require(row["status"] == "unverified" and row["reason"] == "engine-rejected"
+                    and row["engine_session"]["reason"] == "child-error" and row["discarded_calls"] == 1
+                    and len(row["calls"]) == 3, "Child failure did not discard and retry")
+            equivalent(amended, daily.check_pdf(target))
+            equivalent(first, request(original, "prepare", 2))
+            last = native.sha(target)
+            st.stage(source, main, entry.name)
+
+            def replace_entry(_):
+                stamp = entry.stat()
+                replacement = base / "replacement"
+                replacement.write_bytes(original["main.tex"])
+                os.utime(replacement, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                os.replace(replacement, entry)
+
+            seq += 1
+            row = during_child(send, seq, binary, replace_entry)
+            require(row["status"] == "failed" and "Source revision changed" in row["error"]
+                    and native.sha(target) == last, "Concurrent revision published")
+            print("Verified child death and same-name replacement during replay", flush=True)
             print("Verified crash, page feedback, reorder, retirement, stale request and cancellation", flush=True)
     require(not list(side.glob("edit-*")) and not (dest / ".busy").exists(), "Leaked private state")
 
@@ -169,7 +216,7 @@ def run(args):
     program = prefix / daily.package_preview.PROGRAM
     exercise(base, program, engine, launchers["reference"], args.faults)
     if args.faults:
-        st.faults(base, program, switches=["--engine-session", engine])
+        st.faults(base, program, switches=["--engine-session", engine, "--parallel-lookups"])
     daily.package_preview.manage("uninstall", prefix)
 
 

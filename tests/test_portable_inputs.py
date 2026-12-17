@@ -89,12 +89,13 @@ class PortableInputs(unittest.TestCase):
             return subprocess.CompletedProcess([], len(args[0])-3-2, data.encode(), b"")
 
         def proof():
-            return state.resources(bench, self.root, self.entry, cli.snapshot(self.root, "main"))
+            return tuple(state.resources(bench, self.root, self.entry, cli.snapshot(self.root, "main"),
+                                         parallel=p) for p in (False, True))
 
         with patch.object(bench, "executable", return_value=str(tool)), patch.object(subprocess, "run", probe):
             expected = proof()
             seen.insert(1, shadow)
-            self.assertNotEqual(proof(), expected)
+            self.assertTrue(all(a != b for a, b in zip(proof(), expected)))
             seen.pop(1)
             for p in (package, tool, font):
                 stamp = p.stat()
@@ -102,7 +103,7 @@ class PortableInputs(unittest.TestCase):
                 replacement.write_bytes(b"diff")
                 os.replace(replacement, p)
                 os.utime(p, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
-                self.assertNotEqual(proof(), expected)
+                self.assertTrue(all(a != b for a, b in zip(proof(), expected)))
                 p.write_bytes(b"same")
                 self.assertEqual(proof(), expected)
             package.unlink()

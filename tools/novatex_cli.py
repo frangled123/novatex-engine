@@ -16,7 +16,7 @@ import tempfile
 import time
 from xml.etree.ElementTree import ParseError
 
-VERSION = "0.1.dev5"
+VERSION = "0.1.dev6"
 SUFFIXES = (".aux", ".toc", ".lof", ".lot", ".out", ".fls", ".log", ".synctex.gz", ".bcf", ".blg")
 DISABLE = ("NOVATEX_PROFILE", "NOVATEX_SESSION", "NOVATEX_FORMAT", "NOVATEX_TOKENS", "NOVATEX_NODES",
            "NOVATEX_DISPATCH", "NOVATEX_READAHEAD", "NOVATEX_ARGUMENT", "NOVATEX_SLOTS",
@@ -347,7 +347,7 @@ def serve(bench, args, root, output):
         from . import novatex_state
     else:
         import novatex_state
-    session = novatex_state.Session(output / ".novatex", args.engine_session)
+    session = novatex_state.Session(output / ".novatex", args.engine_session, args.parallel_lookups)
     last = 0
     try:
         for line in sys.stdin:
@@ -388,8 +388,12 @@ def main():
                      help="preview only, trusted immutable distribution, request numbers on stdin")
     cli.add_argument("--engine-session", type=Path, metavar="DIR",
                      help="stable preview using trusted Linux build_session output when eligible")
+    cli.add_argument("--parallel-lookups", action="store_true",
+                     help="split eligible engine-session search checks into three ordered groups")
     cli.add_argument("--cancel-file", type=Path, help="stop at pass and publication boundaries if present")
     args = cli.parse_args()
+    if args.parallel_lookups and not args.engine_session:
+        cli.error("--parallel-lookups requires --engine-session")
     if args.engine_session:
         if not args.preview or args.audit:
             cli.error("Use --engine-session with --preview alone")

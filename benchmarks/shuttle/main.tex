@@ -1,0 +1,22 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math}
+\setmathfont{XITSMath-Regular.otf}
+\begin{document}
+\section{怎样给渡船排班}\label{start}
+一条公交船往返于书院码头与芦苇码头。我们用三个观测量拟一张班表，再用另一天的记录检验它。只统计步行乘船的人，每人占一个座位。
+
+先看一段等速试航。岸上的两根标杆相距 \(480\) 米，船头从第一根移到第二根用了 \(120\) 秒。这段航程的平均速度为
+\[
+ v=\frac{480}{120}=4.00\,\mathrm{m}/\mathrm{s}.
+\]
+两次记录用同一只表，可以抵消固定的钟面误差。表的走时快慢仍会影响结果。请解释把读数精确到秒与把速度写到小数点后两位的区别。
+
+第~\pageref{flow}~页给出票口记录。算完第~\ref{interval}~节的班距后，请与末页即第~\pageref{last}~页的实测结果比较。末页的题目也会用到这里的距离单位。
+\newpage
+\input{units/time.tex}
+\newpage
+\input{units/capacity.tex}
+\newpage
+\input{units/review.tex}
+\end{document}

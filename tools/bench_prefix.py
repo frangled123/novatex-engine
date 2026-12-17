@@ -77,7 +77,7 @@ def tool_env(base, key, launcher):
     return dict(bench.ENV, PATH=str(directory) + os.pathsep + bench.ENV["PATH"])
 
 
-def compare(builds, paths):
+def compare(builds, paths, *, last_page=None):
     proofs = {}
     for key, path in paths.items():
         row = builds[key]
@@ -87,6 +87,12 @@ def compare(builds, paths):
         row["evidence_sha256"] = bench.measurements.digest(proof)
         row["visual_sha256"] = bench.measurements.digest([p["pixels"] for p in proof["pages"]])
     ref = proofs["retained"]
+    if last_page is not None:
+        first = "".join(ref["pages"][0]["words"])
+        label = (r"\newlabel{last}{{8}{" + str(last_page) + "}").encode()
+        require(len(ref["pages"]) == last_page and f"末页即第{last_page}页" in first
+                and label in paths["retained"].with_suffix(".aux").read_bytes(),
+                "The page reference on the first page did not propagate")
     return {key: bench.differences(ref, proof) +
             [field for field in ("glyphs", "generated", "warnings") if ref[field] != proof[field]]
             for key, proof in proofs.items() if key != "retained"}
@@ -99,7 +105,12 @@ def summarize(report):
     report["break_even"] = {}
     # Charge cold, setup (inside the first edit), all real edits and shutdown.
     # Exclude unchanged hits, undo and the independent invalidation trial.
-    sequence = [r["builds"] for r in rows if r["label"] in ("first", "main", "external", "edit")]
+    edits = ("main", "external")
+    if report.get("case") == "shuttle":
+        edits = ("main", "middle", "external")
+    if "plan" in report and report["case"] in ("holdout", "canopy"):
+        edits = ("preamble", "early", "middle", "late", "external")
+    sequence = [r["builds"] for r in rows if r["label"] in ("first", "edit", *edits)]
     for base in ("retained", "baseline", "off"):
         net = report["exit_ms"].get(base, 0) - report["exit_ms"]["current"]
         savings = []
@@ -108,9 +119,10 @@ def summarize(report):
             savings.append(round(net, 3))
         report["break_even"][base] = dict(savings_ms=savings,
             sustained_after_edits=next((n for n in range(1, len(savings)) if min(savings[n:]) > 0), None))
-    for label in dict.fromkeys([r["label"] for r in rows] + ["both"]):
+    aggregate = "edits" if "plan" in report else "both"
+    for label in dict.fromkeys([r["label"] for r in rows] + [aggregate]):
         group = [r["builds"] for r in rows if r["label"] == label
-                 or (label == "both" and r["label"] in ("main", "external"))]
+                 or (label == aggregate and r["label"] in edits)]
         if not group:
             continue
         data = report.setdefault("groups", {})[label] = {k: bench.summary([r[k] for r in group]) for k in MODES}
@@ -127,8 +139,8 @@ def summarize(report):
             data[base + "_slower_than_current"] = sum(a["ms"] > b["ms"] for a, b in pairs)
 
 
-def run(args):
-    require(sys.platform == "linux" and native.sha(args.baseline) == BASELINE, "Expected Linux and #58 archive")
+def setup(args, baseline):
+    require(sys.platform == "linux" and native.sha(args.baseline) == baseline, "Expected Linux and pinned archive")
     twins, engine = args.twins.resolve(), args.engine.resolve()
     launchers, build, record = session.engines(twins, engine)
     settings, configs = native.runtime(twins, create=False)
@@ -143,20 +155,44 @@ def run(args):
     current = prefix / daily.package_preview.PROGRAM
     reference = tool_env(base, "original", launchers["reference"])
     candidate = tool_env(base, "candidate", launchers["candidate"])
+    return base, current, reference, candidate, launchers, build, record
+
+
+def run(args):
+    twins, engine = args.twins.resolve(), args.engine.resolve()
+    baseline, series = BASELINE, history(args.case, args.runs)
+    if args.lecture:
+        if __package__:
+            from . import lecture_edits as edits
+        else:
+            import lecture_edits as edits
+        baseline = edits.BASELINE
+        series = edits.history(args.case, args.runs, args.short)
+    base, current, reference, candidate, launchers, build, record = setup(args, baseline)
     source = base / "input"
-    clients = {k: ed.Client(args.baseline.resolve() if k == "baseline" else current, source, base / k,
-               k != "strict", k != "strict", env=reference if k in ("baseline", "strict") else candidate,
-               strict=k == "strict", engine=engine if k == "current" else None) for k in MODES[1:]}
-    report = dict(checked=False, rows=[], case=args.case, baseline=BASELINE, exit_ms={}, cli=native.sha(current),
+    clients = {}
+    for k in MODES[1:]:
+        session_mode = k != "strict"
+        preview = session_mode and (args.lecture or k != "baseline")
+        clients[k] = ed.Client(args.baseline.resolve() if k == "baseline" else current, source, base / k,
+                               session_mode, session_mode, env=candidate if preview else reference,
+                               strict=not session_mode, engine=engine if k == "current" or
+                               (args.lecture and session_mode) else None)
+    report = dict(checked=False, rows=[], case=args.case, baseline=baseline, exit_ms={}, cli=native.sha(current),
                   upstream=build["upstream"]["commit"], optimization=build.get("optimization", "O0"),
                   fmt=build["format_sha256"], original=build["binaries"]["reference"]["sha256"],
                   candidate=record["binary"]["sha256"], host=bench.measurements.host(),
                   rss="retained: maximum engine HWM, CLI: sampled 50 ms tree sum (shared pages repeated)")
+    if args.lecture:
+        clients["current"].cmd.append("--parallel-lookups")
+        report.update(plan=edits.plan(args.case, args.runs, args.short), short=args.short,
+                      rss="No sampler in timing runs. See profile_lecture.py for separate rollups.")
     counts = Counter()
     try:
         with ThreadPoolExecutor(max_workers=1) as pool:
-            for i, (label, files) in enumerate(history(args.case, args.runs)):
-                order = rotate(counts[label] + (2 if label == "external" else 0))
+            for i, (label, files) in enumerate(series):
+                offset = 2 if label == "external" else int(label == "middle" and args.lecture)
+                order = rotate(counts[label] + offset)
                 counts[label] += 1
                 item = dict(label=label, order=order, builds={}, **daily.bench_edits.identify(files))
                 report["rows"].append(item)
@@ -168,13 +204,14 @@ def run(args):
                     if key == "retained":
                         row, path = ed.original(launchers["reference"], base / key, files)
                     else:
-                        row, path = clients[key].request(pool, i+1, label)
+                        row, path = clients[key].request(pool, i+1, label, monitor=not args.lecture)
                         require(row["revision"] == revision_hash, "Wrong CLI revision")
                     item["builds"][key] = row
                     paths[key] = path
-                diff = item["differences"] = compare(item["builds"], paths)
+                expected = (9 if label == "grow" else 8) if args.case == "shuttle" else None
+                diff = item["differences"] = compare(item["builds"], paths, last_page=expected)
                 require(not any(diff.values()), str(diff))
-                if label in ("main", "external"):
+                if label in ("main", "external") or (args.lecture and label == "middle"):
                     prior = report["rows"][-2]["builds"]["retained"]
                     require(prior["visual_sha256"] != item["builds"]["retained"]["visual_sha256"]
                             and all(row["passes_ms"] for row in item["builds"].values()),
@@ -183,7 +220,10 @@ def run(args):
                       item["builds"]["current"]["engine_session"], flush=True)
         for k, client in clients.items():
             report["exit_ms"][k] = client.close()
-        require(native.sha(args.baseline) == BASELINE and native.sha(current) == report["cli"]
+        if args.lecture:
+            actual = [(r["label"], r["revision"]) for r in report["rows"]]
+            require(bench.measurements.digest(actual) == report["plan"], "Edit trajectory changed")
+        require(native.sha(args.baseline) == baseline and native.sha(current) == report["cli"]
                 and session.engines(twins, engine) == (launchers, build, record), "Installation changed")
         summarize(report)
         report["checked"] = True
@@ -200,9 +240,16 @@ if __name__ == "__main__":
     cli.add_argument("--twins", type=Path, default=native.ROOT / "out/twins")
     cli.add_argument("--engine", type=Path, default=native.ROOT / "out/session")
     cli.add_argument("--output", required=True, type=Path)
-    cli.add_argument("--case", choices=("echo", "grid", "session", "canopy", "holdout"), required=True)
+    cli.add_argument("--case", choices=("echo", "grid", "session", "canopy", "holdout", "shuttle", "loom"),
+                     required=True)
+    cli.add_argument("--lecture", action="store_true", help="compare #59 with parallel lookups off and on")
+    cli.add_argument("--short", action="store_true", help="independent short shuttle or loom session")
     cli.add_argument("--runs", type=int, default=30)
     options = cli.parse_args()
+    if (options.short or options.case in ("shuttle", "loom")) and not options.lecture:
+        cli.error("The lecture histories require --lecture")
+    if options.short and options.case not in ("shuttle", "loom"):
+        cli.error("--short requires shuttle or loom")
     if not 1 <= options.runs <= 100:
         cli.error("Choose 1..100 revision pairs per edit class")
     run(options)

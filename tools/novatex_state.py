@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Private working tree for a cooperating editor and explicitly stable TeX installation."""
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 from pathlib import Path
@@ -120,7 +121,36 @@ def lookup_paths(folder, completed, count):
     return matches
 
 
-def resources(bench, folder, entry, files):
+def search(probe, env, folder, names, parallel):
+    """Keep the full ordered evidence of every invocation, including negative slots."""
+    def query(group):
+        return subprocess.run([probe, "-progname=lualatex", "-all", *group], cwd=folder, env=env,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+
+    if not parallel:
+        p = query(names)
+        return lookup_paths(folder, p, len(names)), (tuple(names), p.returncode, p.stdout)
+
+    # Contiguous slices keep query order independent of worker completion.
+    # End each with the same required class so even an otherwise all-miss
+    # range has a positive control and no ambiguous terminal miss.
+    rest = [name for name in names if name != "article.cls"]
+    n = len(rest)
+    groups = [(*rest[i*n//3:(i+1)*n//3], "article.cls") for i in range(3)]
+    paths, evidence, classes = [], [], None
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for group, p in zip(groups, pool.map(query, groups)):
+            found = lookup_paths(folder, p, len(group))
+            current = tuple(path for path in found if path.name.casefold() == "article.cls")
+            if classes is not None and classes != current:
+                raise Unobserved("lookup-inconsistent-class")
+            classes = current
+            evidence.append((group, p.returncode, p.stdout))
+            paths.extend(found)
+    return paths, tuple(evidence)
+
+
+def resources(bench, folder, entry, files, *, parallel=False):
     """Bind absolute resolved reads locally. Search probes also see earlier shadows."""
     paths, read = {}, set()
     private = folder.resolve(strict=True)
@@ -160,21 +190,20 @@ def resources(bench, folder, entry, files):
                                                         "fonttext.cfg", "language.dat", "luaotfload.conf"})
     if any(n.startswith("-") for n in names) or len(names) > 256:
         raise Unobserved("probe-name-or-budget")
-    p = subprocess.run([probe, "-progname=lualatex", "-all", *names], cwd=folder, env=bench.ENV,
-                       stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
-    for path in lookup_paths(folder, p, len(names)):
+    matches, results = search(probe, bench.ENV, folder, names, parallel)
+    for path in matches:
         paths[str(path)] = path
     # Keep raw bytes (including negative slots, aliases and search order) and
     # the exact requests in process memory. Never serialize the local paths.
-    results = (tuple(names), p.returncode, p.stdout)
     tool = (probe, str(Path(probe).resolve(strict=True)), sha(Path(probe)))
     return (tool, results, tuple((name, str(path.resolve(strict=True)), sha(path))
                                  for name, path in sorted(paths.items())))
 
 
 class Session:
-    def __init__(self, side, engine=None):
+    def __init__(self, side, engine=None, parallel_lookups=False):
         self.side = side
+        self.parallel_lookups = parallel_lookups
         self.space = self.saved = None
         self.installation = self.worker = self.prefix = self.fallback = None
         self.backend = None
@@ -206,7 +235,8 @@ class Session:
     def evidence(self, bench, folder, entry, files):
         self.issue = None
         try:
-            return resources(bench, folder, entry, files)
+            return resources(bench, folder, entry, files,
+                             parallel=self.parallel_lookups and self.prefix is not None)
         except Unobserved as exc:
             self.issue = str(exc)
         except (RuntimeError, OSError, UnicodeError, subprocess.SubprocessError) as exc:
@@ -234,6 +264,8 @@ class Session:
         old = self.saved
         note["setup_ms"] = 0
         note["discard_ms"] = 0
+        if self.parallel_lookups:
+            note["lookup_groups"] = 0
         if self.fallback:
             note["engine_session"] = dict(decision="fallback", reason=self.fallback)
         if self.installation:
@@ -272,6 +304,8 @@ class Session:
                 if self.issue:
                     note["evidence_issue"] = self.issue
             else:
+                if self.parallel_lookups:
+                    note["lookup_groups"] = 3 if self.prefix else 1
                 note["guard_ms"] = elapsed(t)
                 note["decision"] = "result" if files == old["files"] else "retained"
                 if self.prefix:
@@ -305,6 +339,8 @@ class Session:
         self.saved = None
         if not order:
             return
+        if self.parallel_lookups:
+            result["lookup_groups"] = 3 if self.prefix else 1
         t = time.monotonic()
         if "observation" in row:
             before, key, result["observer_ms"] = row["observation"]

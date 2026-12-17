@@ -1,0 +1,12 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\section{核对一天的记录}\label{check}
+把班表的预计时刻与实际离岸时刻逐一相减。偏差有正有负，直接相加可能互相抵消。可以先求平方，再开平方。三班分别晚 \(1\) 分钟、早 \(1\) 分钟和晚 \(2\) 分钟，计算得到
+\[
+ e=\sqrt{\frac{1^2+(-1)^2+2^2}{3}}=\sqrt{2}.
+\]
+单位仍是分钟。若所有船都晚两分钟，班距可能完全没有变化。第~\ref{wait}~节的模型能否反映这种情况？
+
+讨论记录要同时保留出发时刻和载客人数。排班误差与客流压力是两件不同的事。
+\input{records/notes.tex}
+\newpage
+\input{records/return.tex}

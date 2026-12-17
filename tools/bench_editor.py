@@ -77,13 +77,14 @@ class Client:
             p.stdout.close()
         return elapsed(start)
 
-    def request(self, pool, seq, label):
+    def request(self, pool, seq, label, *, monitor=True):
         if label == "corrupt-aux":
             aux, = (self.output / ".novatex").rglob("*.aux")
             aux.write_bytes(br"\input{absent}")
         if label == "corrupt-draft":
             (self.output / ".novatex/preview.pdf").write_bytes(b"not a PDF")
-        monitor = live_rss.Monitor()
+        if monitor is True:
+            monitor = live_rss.Monitor()
         start = time.perf_counter()
         if self.process is None:
             self.process = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -94,7 +95,8 @@ class Client:
             p.stdin.flush()
         future = pool.submit(p.stdout.readline)
         while not future.done():
-            monitor.sample(p)
+            if monitor:
+                monitor.sample(p)
             if time.perf_counter() - start > 240:
                 p.kill()
                 raise TimeoutError("Missing preview response")
@@ -110,7 +112,7 @@ class Client:
                 and row["verified"] is self.strict, "Missing or wrong CLI response")
         path = self.output / row["output"]
         require(row["sha256"] == daily.build_twins.sha(path), "Published bytes changed")
-        row.update(ms=wall, peak_rss_kib=monitor.report()["sampled_max_rss_sum_kib"])
+        row.update(ms=wall, peak_rss_kib=monitor.report()["sampled_max_rss_sum_kib"] if monitor else None)
         return row, path
 
 
