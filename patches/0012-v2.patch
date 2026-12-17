@@ -6,11 +6,12 @@
 +#include "v2/context.inc"
 
  /*tex
-@@ -422,8 +423,10 @@
+@@ -422,8 +423,11 @@
          Array memory allocation
      */
 +    nv2_open();
 +    nv2_macro_open();
++    nv2_history_open();
      buffer = xmallocarray(packed_ASCII_code, (unsigned) buf_size);
 -    nest = xmallocarray(list_state_record, (unsigned) nest_size);
 -    save_stack = xmallocarray(save_record, (unsigned) save_size);
@@ -20,7 +21,7 @@
 +    input_stack = nv2_lease ? nv2_job.slots[NV_INPUT].data : xmallocarray(in_state_record, (unsigned) stack_size);
      input_file = xmallocarray(alpha_file, (unsigned) max_in_open);
      input_file_callback_id = xmallocarray(int, (unsigned) max_in_open);
-@@ -434,5 +437,5 @@
+@@ -434,5 +438,5 @@
      source_filename_stack = xmallocarray(str_number, (unsigned) max_in_open);
      full_source_filename_stack = xmallocarray(char *, (unsigned) max_in_open);
 -    param_stack = xmallocarray(halfword, (unsigned) param_size);
@@ -82,13 +83,31 @@
          /*tex A control sequence token */
 --- a/texk/web2c/luatexdir/tex/texfileio.c
 +++ b/texk/web2c/luatexdir/tex/texfileio.c
-@@ -1095,4 +1095,5 @@
+@@ -21,4 +21,5 @@
+
+ #include "ptexlib.h"
++#include "v2/context.h"
+
+ #include <string.h>
+@@ -281,4 +282,5 @@
+ boolean lua_a_open_in(alpha_file * f, char *fn, int n)
+ {
++    NV2_FILE(7, fn, n);
+     int k;
+     char *fnam;
+@@ -327,4 +329,5 @@
+ boolean lua_a_open_out(alpha_file * f, char *fn, int n)
+ {
++    NV2_FILE(8, fn, n);
+     boolean test;
+     char *fnam = NULL;
+@@ -1095,4 +1098,5 @@
 
  static gzFile gz_fmtfile = NULL;
 +#include "v2/image.inc"
 
  /*tex
-@@ -1237,4 +1238,8 @@
+@@ -1237,4 +1241,8 @@
      if (nitems == 0)
          return;
 +    if (nv2_image.read_only) {
@@ -97,19 +116,19 @@
 +    }
      if (gzread(gz_fmtfile, (void *) p, (unsigned) (item_size * nitems)) <= 0) {
          fprintf(stderr, "Could not undump %d %d-byte item(s): %s.\n", nitems, item_size, gzerror(gz_fmtfile, &err));
-@@ -1244,4 +1249,5 @@
+@@ -1244,4 +1252,5 @@
      swap_items(p, nitems, item_size);
  #endif
 +    if (nv2_image.base) nv2_record(p, item_size, nitems);
  }
 
-@@ -1275,4 +1281,5 @@
+@@ -1275,4 +1284,5 @@
      }
      if (res) {
 +        nv2_format_begin(*f, callbackid);
          gz_fmtfile = gzdopen(fileno(*f), "rb" COMPRESSION);
      }
-@@ -1300,4 +1307,5 @@
+@@ -1300,4 +1310,5 @@
  {
      (void) f;
 +    nv2_format_end();
@@ -123,32 +142,34 @@
 +#include "v2/macro.inc"
 
  /*tex
-@@ -652,4 +653,12 @@
+@@ -652,4 +653,14 @@
      ref_count = cur_chr;
      r = token_link(ref_count);
 +    struct nv2_attempt attempt;
 +#ifdef NV2_AUDIT
 +    attempt.check = 0;
 +#endif
++    NV2_EVENT(0, cur_cs, eq_type(cur_cs), ref_count);
++    if (nv2_d && nv2_resume(ref_count, &r, &n, &attempt)) goto NV2_READY;
 +    if (nv2_c) {
 +        if (nv2_dispatch(ref_count, &r, &n, &attempt)) goto NV2_READY;
 +        NV2_COUNT(3);
 +    }
      if (tracing_macros_par > 0) {
          /*tex Show the text of the macro being expanded. */
-@@ -714,4 +723,5 @@
+@@ -714,4 +725,5 @@
              /*tex Set |cur_tok| to the next token of input: */
              get_token();
 +            nv2_step(&attempt);
              if (cur_tok == token_info(r)) {
                  /*tex
-@@ -817,4 +827,5 @@
+@@ -817,4 +829,5 @@
                          fast_store_new_token(cur_tok);
                          get_token();
 +                        nv2_step(&attempt);
                          if (cur_tok == par_token) {
                              if (long_state != long_call_cmd) {
-@@ -922,4 +933,6 @@
+@@ -922,4 +935,6 @@
 
      */
 +  NV2_READY:
@@ -183,3 +204,118 @@
 +    if (nv2_c && p != undefined_control_sequence) nv2_names[h] = p;
      return p;
  }
+--- a/texk/web2c/luatexdir/tex/equivalents.c
++++ b/texk/web2c/luatexdir/tex/equivalents.c
+@@ -23,4 +23,5 @@
+
+ #include "ptexlib.h"
++#include "v2/context.h"
+
+ halfword last_cs_name = null_cs;
+@@ -643,4 +644,5 @@
+ void eq_define(halfword p, quarterword t, halfword e)
+ {
++    NV2_EVENT(1, p, t + 0, e);
+     boolean trace = tracing_assigns_par > 0;
+     if ((eq_type(p) == t) && (equiv(p) == e)) {
+@@ -673,4 +675,5 @@
+ void eq_word_define(halfword p, int w)
+ {
++    NV2_EVENT(2, p, 0, w);
+     boolean trace = tracing_assigns_par > 0;
+     if (eqtb[p].cint == w) {
+@@ -701,4 +704,5 @@
+ void geq_define(halfword p, quarterword t, halfword e)
+ {
++    NV2_EVENT(1, p, t + 256, e);
+     boolean trace = tracing_assigns_par > 0;
+     if (trace)
+@@ -714,4 +718,5 @@
+ void geq_word_define(halfword p, int w)
+ {
++    NV2_EVENT(2, p, 1, w);
+     boolean trace = tracing_assigns_par > 0;
+     if (trace)
+--- a/texk/web2c/luatexdir/tex/textcodes.c
++++ b/texk/web2c/luatexdir/tex/textcodes.c
+@@ -23,4 +23,5 @@
+
+ #include "ptexlib.h"
++#include "v2/context.h"
+
+ /*tex
+@@ -42,4 +43,5 @@
+ void set_cat_code(int h, int n, halfword v, quarterword gl)
+ {
++    NV2_EVENT(3, h, n, v);
+     sa_tree_item sa_value = { 0 };
+     sa_tree s = catcode_heads[h];
+@@ -66,5 +68,7 @@
+         catcode_heads[h] = s;
+     }
+-    return (halfword) get_sa_item(s, n).int_value;
++    halfword result = (halfword) get_sa_item(s, n).int_value;
++    NV2_EVENT(4, h, n, result);
++    return result;
+ }
+
+--- a/texk/web2c/luatexdir/tex/scanning.c
++++ b/texk/web2c/luatexdir/tex/scanning.c
+@@ -19,4 +19,5 @@
+
+ #include "ptexlib.h"
++#include "v2/context.h"
+
+ static int nesting = 0;
+@@ -212,19 +213,25 @@
+     switch (cmd) {
+         case assign_toks_cmd:
++            NV2_EVENT(5, cmd, m, equiv(m));
+             scanned_result(equiv(m), tok_val_level);
+             break;
+         case assign_int_cmd:
++            NV2_EVENT(5, cmd, m, eqtb[m].cint);
+             scanned_result(eqtb[m].cint, int_val_level);
+             break;
+         case assign_attr_cmd:
++            NV2_EVENT(5, cmd, m, eqtb[m].cint);
+             scanned_result(eqtb[m].cint, int_val_level);
+             break;
+         case assign_dimen_cmd:
++            NV2_EVENT(5, cmd, m, eqtb[m].cint);
+             scanned_result(eqtb[m].cint, dimen_val_level);
+             break;
+         case assign_glue_cmd:
++            NV2_EVENT(5, cmd, m, equiv(m));
+             scanned_result(equiv(m), glue_val_level);
+             break;
+         case assign_mu_glue_cmd:
++            NV2_EVENT(5, cmd, m, equiv(m));
+             scanned_result(equiv(m), mu_val_level);
+             break;
+@@ -805,4 +812,5 @@
+                 /*tex Fetch a register */
+                 scan_register_num();
++                NV2_EVENT(5, register_cmd, m, cur_val);
+                 switch (m) {
+                     case int_val_level:
+--- a/texk/web2c/luatexdir/lua/lcallbacklib.c
++++ b/texk/web2c/luatexdir/lua/lcallbacklib.c
+@@ -19,4 +19,5 @@
+
+ #include "ptexlib.h"
++#include "v2/context.h"
+ #include "lua/luatex-api.h"
+
+@@ -273,4 +274,5 @@
+ int do_run_callback(int special, const char *values, va_list vl)
+ {
++    NV2_EVENT(6, special, 0, 0);
+     int ret;
+     size_t len;
+@@ -517,4 +519,5 @@
+ static int callback_register(lua_State * L)
+ {
++    NV2_EVENT(6, -1, 0, 0);
+     int cb;
+     const char *s;

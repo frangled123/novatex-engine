@@ -28,6 +28,8 @@ class Session:
             raise ValueError("Unknown V2 module")
         self.modules = modules
         self.base = None
+        self.previous = None
+        self.pending = None
         self.busy = False
         self.closed = False
 
@@ -42,9 +44,11 @@ class Session:
     def close(self):
         self.closed = True
         self.busy = False
-        if self.base is not None:
-            os.close(self.base)
-            self.base = None
+        for key in ("base", "previous", "pending"):
+            fd = getattr(self, key)
+            if fd is not None:
+                os.close(fd)
+                setattr(self, key, None)
 
     def begin(self, env):
         if self.closed or self.busy:
@@ -60,6 +64,15 @@ class Session:
                 raise ValueError("Lost immutable format")
             cfg["NOVATEX_V2_BASE"] = str(self.base)
             fds.append(self.base)
+        if "D" in self.modules:
+            if self.previous is not None:
+                if not sealed(self.previous):
+                    raise ValueError("Changed execution history")
+                cfg["NOVATEX_V2_READ"] = str(self.previous)
+                fds.append(self.previous)
+            self.pending = os.memfd_create("novatex-v2-write", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+            cfg["NOVATEX_V2_WRITE"] = str(self.pending)
+            fds.append(self.pending)
         return cfg, tuple(fds)
 
     def finish(self):
@@ -67,7 +80,14 @@ class Session:
             raise ValueError("Invalid session state")
         if self.base is not None and (not sealed(self.base) or os.fstat(self.base).st_size <= 0):
             raise ValueError("Format did not seal")
+        if self.pending is not None:
+            if not sealed(self.pending) or not 0 < os.fstat(self.pending).st_size <= 8 << 20:
+                raise ValueError("Invalid execution history")
+            if self.previous is not None:
+                os.close(self.previous)
+            self.previous, self.pending = self.pending, None
         self.busy = False
 
     def resident_bytes(self):
-        return 0 if self.base is None else os.fstat(self.base).st_size
+        return sum(os.fstat(fd).st_size for fd in (self.base, self.previous, self.pending)
+                   if fd is not None)
