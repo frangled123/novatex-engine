@@ -17,8 +17,11 @@ else:
 
 native, need, ROOT = recipe.native, recipe.need, recipe.ROOT
 PATCH = "patches/0012-v2.patch"
-FILES = ("engine/v2/arena.rs", "engine/v2/context.h", "engine/v2/context.inc", "engine/v2/image.inc")
+FILES = ("engine/v2/arena.rs", "engine/v2/context.h", "engine/v2/context.inc",
+         "engine/v2/image.inc", "engine/v2/spans.rs", "engine/v2/macro.inc")
 SOURCES = {
+    "tex/primitive.c": "a5f2bd4c817a8cd31dbf55005ff8599411827bbfe15f94e486b6bf8dd244abe4",
+    "tex/expand.c": "296e1d202b21e9c1eb8825fff099188c6cfe738f8b7fe479ccd18dad7f83d12e",
     "tex/texfileio.c": recipe.SOURCES["tex/texfileio.c"],
     "tex/mainbody.c": "1d56b3ce6d92b61c996757151b887eaf2442ce10f7f55bfb15a932ce6cc08901",
     "tex/dumpdata.c": recipe.SOURCES["tex/dumpdata.c"],
