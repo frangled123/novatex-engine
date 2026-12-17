@@ -66,7 +66,7 @@ def variants(files):
 ''')
 
 
-def inspect(folder, kind, code, log, *, article=False, survey=False):
+def inspect(folder, kind, code, log, *, article=False, survey=False, reading=None, station="Brook"):
     pdf = folder / "main.pdf"
     require("LuaHBTeX, Version 1.24.0" in log and ("LaTeX2e" if article else "(INITEX)") in log,
             "Wrong engine banner")
@@ -82,8 +82,9 @@ def inspect(folder, kind, code, log, *, article=False, survey=False):
             f"Incomplete Lua or TeX output for {kind}")
     result = bench.fingerprint(pdf, 120, include_words=True)
     words = [" ".join(page.pop("words")) for page in result["pages"]]
-    reading = 71 if kind in ("edit", "retry") else 64
-    expected = [f"The gauge at Brook reads {reading} centimetres.", "Second reading for Brook confirmed."]
+    if reading is None:
+        reading = 71 if kind in ("edit", "retry") else 64
+    expected = [f"The gauge at {station} reads {reading} centimetres.", f"Second reading for {station} confirmed."]
     if survey:
         require(len(words) == 2 and expected[0] in words[0] and expected[1] in words[1]
                 and "潮位观测记录" in words[0].replace(" ", "") and "复核水尺读数" in words[1].replace(" ", "")

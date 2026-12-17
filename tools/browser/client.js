@@ -23,15 +23,83 @@ function dispatch(worker, command) {
         data.cancelled = true;
       }
       if (data.error) return reject(new Error(data.error + "\n" + data.stack));
-      resolve({...data, elapsed_ms: performance.now() - start});
+      const elapsed_ms = performance.now() - start;
+      resolve({...data, elapsed_ms, ...(data.worker_ms === undefined ? {} : {
+        outside_worker_ms: elapsed_ms - data.worker_ms,
+        gap_ms: elapsed_ms - data.init_ms - data.stage_ms - data.engine_ms,
+      })});
     };
     worker.postMessage(command);
   });
 }
 
+// Keep scalar evidence only. Transfer the PDF to the client, hash it and
+// release both the typed array and its buffer before the following edit.
+async function series(config) {
+  const origin = performance.now();
+  const loads = [], rows = [], stops = [];
+  let worker;
+  const {manifest, args, formatArgs, surveyMiB, reuseModule, plan} = config;
+  const options = {survey: true, article: true, compactProof: true, surveyMiB};
+  const now = () => performance.now() - origin;
+
+  async function retire(reason) {
+    const start_ms = now();
+    if (reason !== "cancel") worker.terminate();
+    worker = null;
+    const stopped_ms = now();
+    // Probe the actual live process tree during an idle window. No forced GC.
+    await new Promise(done => setTimeout(done, 800));
+    stops.push({reason, worker: loads.length, start_ms, stopped_ms, end_ms: now()});
+  }
+
+  async function step(item, kind) {
+    const command = {kind, ...options, args: kind === "format" ? formatArgs : args};
+    if (kind !== "format") Object.assign(command, {source: item.source, station: item.station});
+    const {pdf, ...row} = await dispatch(worker, command);
+    row.worker = loads.length;
+    row.end_ms = now();
+    if (kind === "run") {
+      if (!(pdf instanceof Uint8Array) || pdf.byteLength !== row.pdf_bytes) throw new Error("Missing PDF");
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", pdf));
+      row.sha256 = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("");
+      row.digest_ms = now() - row.end_ms;
+      row.index = item.index;
+    } else if (pdf || (kind === "cancel" && !row.cancelled)) {
+      throw new Error("Unexpected outcome for " + kind);
+    }
+    rows.push(row);
+  }
+
+  try {
+    for (const item of plan) {
+      if (item.kind === "open") {
+        if (worker) throw new Error("Worker still active");
+        worker = new Worker("worker.js");
+        loads.push(await dispatch(worker, {manifest, survey: true, reuseModule}));
+        await step(item, "format");
+      } else if (item.kind === "cancel") {
+        await step(item, "cancel");
+        await retire("cancel");
+        const cache = await caches.open(cacheId);
+        await cache.put(new URL("XITSMath-Regular.otf", location.href), new Response("damaged"));
+      } else if (item.kind === "run") {
+        await step(item, "run");
+      } else {
+        await retire(item.kind);
+      }
+    }
+    return {loads, rows, stops, total_ms: now()};
+  } finally {
+    if (worker) worker.terminate();
+    await caches.delete(cacheId);
+  }
+}
+
 async function check() {
-  const {manifest, args, variants, formatArgs, survey, surveyMiB, reuseModule, repeat} =
-    await (await fetch("config.json")).json();
+  const config = await (await fetch("config.json")).json();
+  if (config.plan) return series(config);
+  const {manifest, args, variants, formatArgs, survey, surveyMiB, reuseModule, repeat} = config;
   const origin = performance.now();
   const rows = [], loads = [];
   let worker;

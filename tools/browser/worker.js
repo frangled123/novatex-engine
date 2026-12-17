@@ -17,7 +17,7 @@ async function prepare(manifest, reuseModule) {
   if (files.size) throw new Error("A Worker belongs to one project");
   const start = performance.now();
   const cache = await caches.open("novatex-" + new URL(".", location.href).pathname);
-  let hits = 0, downloaded = 0, repaired = 0;
+  let hits = 0, downloaded = 0, repaired = 0, residentBytes = 0;
   for (const [name, sha] of Object.entries(manifest)) {
     const url = new URL(name, location.href);
     const stored = await cache.match(url);
@@ -34,7 +34,9 @@ async function prepare(manifest, reuseModule) {
       downloaded += data.byteLength;
     }
     files.set(name, new Uint8Array(data));
+    residentBytes += data.byteLength;
   }
+  const resourcesReady = performance.now();
   const url = URL.createObjectURL(new Blob([files.get("engine.js")], {type: "text/javascript"}));
   try {
     importScripts(url);
@@ -46,6 +48,7 @@ async function prepare(manifest, reuseModule) {
   const before = performance.now();
   if (reuseModule) program = await WebAssembly.compile(files.get("engine.wasm"));
   return {hits, downloaded, repaired, prepare_ms: performance.now() - start,
+          resource_bytes: residentBytes, resource_ms: resourcesReady - start, import_ms: before - resourcesReady,
           module_ms: program ? performance.now() - before : null,
           compilations: program ? 1 : 0};
 }
@@ -57,6 +60,7 @@ async function run(request) {
   const memoryBytes = (request.survey ? surveyMiB : request.article ? 192 : 64) * 1024 * 1024;
   const pages = memoryBytes / 65536;
   const memory = new WebAssembly.Memory({initial: pages, maximum: pages});
+  const allocated = performance.now();
   let refused = false;
   try {
     memory.grow(1);
@@ -113,6 +117,8 @@ async function run(request) {
   for (const [name, bytes] of files) {
     if (!name.startsWith("engine.")) fs.writeFile(name, bytes);
   }
+  const resourcesStaged = performance.now();
+  if (request.source !== undefined) fs.writeFile("main.tex", request.source);
   if (request.station !== undefined) fs.writeFile("station.tex", request.station);
   if (request.article && request.kind !== "format") {
     if (!latexFormat) throw new Error("No local format");
@@ -126,6 +132,7 @@ async function run(request) {
   const logName = request.kind === "format" ? "lualatex.log" : "main.log";
   const log = exists(logName) ? fs.readFile(logName, {encoding: "utf8"}) : "";
   const pdf = exists("main.pdf") ? fs.readFile("main.pdf") : null;
+  const extracted = performance.now();
   if (code && !log) throw new Error(messages.join("\n").slice(-900));
   if (request.kind === "format") {
     if (code || !exists("lualatex.fmt")) throw new Error("Format creation failed " + log.slice(-700));
@@ -141,20 +148,41 @@ async function run(request) {
     copy_bytes = copy.byteLength;
     if (await digest(copy) !== await digest(memory.buffer)) throw new Error("Memory copy mismatch");
   }
+  const verify = performance.now();
+  const format_sha256 = latexFormat && await digest(latexFormat);
+  const verified = performance.now();
+  const payload = request.compactProof ? pdf : pdf && btoa(Array.from(pdf, byte => String.fromCharCode(byte)).join(""));
+  if (request.compactProof) {
+    if (code || (request.kind === "format" ? (pdf || !log.includes("Beginning to dump on file lualatex.fmt")) :
+        (!pdf || !log.includes("tikz.sty") || !log.includes("lmroman10-regular.otf") ||
+         /Missing character:|Overfull \\[hv]box|LaTeX Font Warning:|undefined references|Rerun to get/i.test(log)))) {
+      throw new Error("Incomplete session " + request.kind + " " + log.slice(-400));
+    }
+    const expected = [...files.keys()].filter(k => !k.startsWith("engine."));
+    if (request.kind !== "format") expected.push("main.tex", "station.tex", "lualatex.fmt");
+    if (JSON.stringify(names) !== JSON.stringify(expected.sort())) throw new Error("MEMFS leak");
+  }
+  const finished = performance.now();
   return {
-    kind: request.kind, code, log, names, memory_bytes: memory.buffer.byteLength,
+    kind: request.kind, code, ...(request.compactProof ? {entries: names.length} : {log, names}),
+    memory_bytes: memory.buffer.byteLength,
     instance: ++sequence, from_module: instantiated === 1,
     growth_refused: refused, copy_bytes, copy_ms,
     fallback: (copy_bytes || request.article) ? null : "copy-budget",
-    format_bytes: latexFormat?.byteLength, format_sha256: latexFormat && await digest(latexFormat),
+    format_bytes: latexFormat?.byteLength, format_sha256,
+    allocation_ms: allocated - start, memfs_ms: resourcesStaged - initialized,
+    project_ms: before - resourcesStaged, extract_ms: extracted - done,
+    format_digest_ms: verified - verify, proof_ms: finished - verified,
+    worker_ms: finished - start, post_engine_ms: finished - done, pdf_bytes: pdf?.byteLength || 0,
     init_ms: initialized - start, stage_ms: before - initialized, engine_ms: done - before,
-    pdf: pdf && btoa(Array.from(pdf, byte => String.fromCharCode(byte)).join("")),
+    pdf: payload,
   };
 }
 
 self.onmessage = async ({data}) => {
   try {
-    postMessage(data.manifest ? await prepare(data.manifest, data.reuseModule) : await run(data));
+    const result = data.manifest ? await prepare(data.manifest, data.reuseModule) : await run(data);
+    postMessage(result, result.pdf instanceof Uint8Array ? [result.pdf.buffer] : []);
   } catch (error) {
     postMessage({error: String(error), stack: String(error.stack).slice(0, 800)});
   }
