@@ -12,7 +12,7 @@ import zlib
 try:
     import pymupdf
     import pypdf
-    from pypdf.generic import ArrayObject, DictionaryObject, NullObject
+    from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, NullObject
 except ImportError:
     print("Missing PDF dependency. Run python3 -m pip install -r requirements-pdf.txt", file=sys.stderr)
     raise SystemExit(2)
@@ -60,6 +60,41 @@ def page_number(reader, ref):
     return index + 1
 
 
+def _boolean(action, key, default):
+    if key not in action:
+        return default
+    flag = action[key]
+    if not isinstance(flag, BooleanObject):
+        raise RuntimeError("Invalid PDF action flag")
+    return flag.value
+
+
+def remote_target(action):
+    """Describe the file and its own destination without opening external resources."""
+    spec = action["/F"]
+    if isinstance(spec, DictionaryObject):
+        if (not {"/UF", "/F"}.intersection(spec) or
+                set(spec) - {"/Type", "/F", "/UF", "/FS", "/DOS", "/Mac", "/Unix", "/Desc",
+                             "/AFRelationship", "/Subtype"}):
+            raise RuntimeError("Unsupported remote file specification")
+        spec = {str(k): spec[k] for k in sorted(spec) if k != "/Type"}
+    else:
+        spec = {"/F": spec}
+    if not all(isinstance(value, str) for value in spec.values()):
+        raise RuntimeError("Unsupported remote file name")
+    dest = action["/D"]
+    if isinstance(dest, str):
+        target = {"name": str(dest)}
+    elif (isinstance(dest, ArrayObject) and len(dest) >= 2 and isinstance(dest[0], int)
+          and dest[0] >= 0 and isinstance(dest[1], str)):
+        # Unlike a local destination the page here is a zero-based number.
+        target = {"page": int(dest[0])+1, "mode": str(dest[1]),
+                  "args": [None if isinstance(x, NullObject) else float(x) for x in dest[2:]]}
+    else:
+        raise RuntimeError("Invalid remote PDF destination")
+    return {"remote": spec, "destination": target, "new_window": _boolean(action, "/NewWindow", None)}
+
+
 def target(reader, node, named):
     """Resolve explicit and named GoTo actions to the same physical destination."""
     if "/Dest" in node:
@@ -67,8 +102,13 @@ def target(reader, node, named):
     elif "/A" in node:
         action = node["/A"]
         kind = action["/S"]
+        if kind == "/GoToR":
+            return remote_target(action)
         if kind == "/URI":
-            return {"uri": str(action["/URI"])}
+            result = {"uri": str(action["/URI"])}
+            if _boolean(action, "/IsMap", False):
+                result["is_map"] = True
+            return result
         if kind == "/Named":
             return {"action": str(action["/N"])}
         if kind != "/GoTo":
