@@ -1,0 +1,41 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\clearpage
+\section{复测与交接}\label{rounds}
+下一场雨到来之前，先按第~\pageref{field} 页的图一核对八只盘的位置。盘底放一张吸水纸，检查边缘是否漏水。完成这一步后倒掉试水，擦干盘口，再由第二个人确认零位。
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+时刻 & 西行记录人 & 桥头记录人\\\hline
+起雨 & 记录第一滴到达 & 核对起始时刻\\
+十分钟 & 清空外排和内排 & 清空对照盘\\
+二十分钟 & 从西向东返回 & 登记停雨时刻\\
+三十分钟 & 查看叶片滴水 & 清点空盘数\\\hline
+\end{tabular}
+\end{center}
+
+记录表按盘编号排列，另留一列填写实际清空时间。风使一只盘翻转时，在那一格写明原因，不能以零代替。修订抄录错误时保留旧值和修订者，交接时读出更正前后的数值。
+
+沿着巡视路线依次记下时间 $t_j$。对照盘的计时误差若为 $\delta$，一段累计雨量对它的局部敏感性可写为
+\[
+ \left.\frac{\mathrm d}{\mathrm d\delta}
+  \int_{t_{j-1}+\delta}^{t_j+\delta}p(u)\,\mathrm du
+ \right|_{\delta=0}=p(t_j)-p(t_{j-1}).
+\]
+这个关系假定端点附近雨强连续。骤雨的前沿不满足该假定，此时应把巡视间隔内的起雨时间作为一段范围记录。
+
+\clearpage
+\phantomsection\label{endnote}
+\noindent{\large 留给下一班的三项核对}\par
+\begin{enumerate}
+ \item 核对总量。表一的四个位置累计读数相加为 $9.2\,\mm$。每个位置都应由分段数重新求和，避免把一次清盘误算两次。
+ \item 核对时差。对照盘无新增读数之后，外排仍有四个非零值。检查手写时刻，确认这是下一段的滴水。
+ \item 核对差额。回看式~\eqref{eq:balance}，没有树干流和滞水量的独立记录时，保留合并差额，不单列蒸发量。
+\end{enumerate}
+
+若复测只能增加一种仪器，先补足树干流的观测。若能增加第二种，再用称重法记录末时刻的叶片储水量。两项都齐全后，才能检查前面留下的差额。
+
+\medskip
+\noindent First band on page \pageref{field}. Revision \passes.\par
+\noindent 本页所记编号只用于区分抄本。请同时核对第~\ref{inference} 节的误差表。
+\PackageWarning{canopy}{Synthetic observations only}

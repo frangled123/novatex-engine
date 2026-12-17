@@ -1,0 +1,41 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\clearpage
+\section{水量与时差}\label{balance}
+先把升降的水面换算成单位面积的水层。令 $S_k$ 是时段末叶片仍能暂存的水深，$P_k$ 是空地雨量，$D_k$ 是到达地面的滴水量，$E_k$ 是蒸发量。暂且忽略侧向的风，把树干输送的部分另记作 $B_k$。
+\begin{equation}\label{eq:balance}
+ S_k-S_{k-1}=P_k-D_k-B_k-E_k,\qquad 0\le S_k\le C .
+\end{equation}
+容量 $C$ 要靠另一次饱和观测估计。如果相邻时段之间没有漏测，式~\eqref{eq:balance} 求和后，中间状态就会相消。
+\begin{align*}
+ \sum_{k=1}^{m}(P_k-D_k)
+ &=S_m-S_0+\sum_{k=1}^{m}(E_k+B_k),\\
+ D_k&=\int_{t_{k-1}}^{t_k}\!
+       \int_0^\infty p(t-u)h(u)\,\mathrm{d}u\,\mathrm{d}t .
+\end{align*}
+第二行用线性响应近似滴水。核 $h$ 的积分可以小于一，余下的水可能去了树干，或一直留在叶片上。若用这个近似作预测，就应同时检查容量限制。
+
+第~\pageref{field} 页规定的对照盘离树冠较远。风沿园路吹时，两个位置的雨强可能不同。此时要把空地读数解释为估计量，不能强迫每个盘都满足区域平均的水量式。
+
+\clearpage
+\noindent{\large 用两次延迟描述滴水}\par
+把一次到达和稍后到达的雨滴分开。时间常数分别为 $\tau_1$ 和 $\tau_2$，两类水滴的权重由 $w$ 分配，最终到达地面的比例为 $\eta$。
+\[
+ h(u)=
+ \begin{cases}
+  0,&u<0,\\
+  \eta\left(\dfrac{w}{\tau_1}e^{-u/\tau_1}
+       +\dfrac{1-w}{\tau_2}e^{-u/\tau_2}\right),&u\ge0 .
+ \end{cases}
+\]
+在一个小时间步 $\Delta$ 内，尚未到达的水占原来的比例为
+$q_j=\exp(-\Delta/\tau_j)$。把降雨近似为每步开始时的一次注入，留下的水可按下式更新。
+\[
+ \begin{pmatrix}x_{1,k}\\x_{2,k}\end{pmatrix}
+ =\begin{pmatrix}q_1&0\\0&q_2\end{pmatrix}
+ \left[
+ \begin{pmatrix}x_{1,k-1}\\x_{2,k-1}\end{pmatrix}
+ +\eta P_k\begin{pmatrix}w\\1-w\end{pmatrix}\right].
+\]
+当两个时间常数靠得很近时，由不同的 $w$ 得到的曲线几乎重合。表一只有三个时间段，不能同时估计所有参数。下一节只展示如何在给定时间常数时估计两类水的份额。
+
+在测量前用一小杯水校验读数的延迟。将对照盘的排空时间从两次巡视的时差中扣除，这样能减少把操作造成的错位解释成叶片滞水的机会。

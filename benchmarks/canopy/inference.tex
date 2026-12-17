@@ -1,0 +1,48 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\clearpage
+\section{估计份额与误差}\label{inference}
+给两条响应曲线分别输入空地的逐时雨量，得到列向量 $g_1$ 和 $g_2$。每一行对应一次清盘。将外排读数记为 $y$，缺测的行不参与拟合。由第~\ref{balance} 节的分配关系可知，两列的系数之和不应超过一。
+\begin{align}
+ G&=[g_1\;\;g_2],\qquad \beta=(\eta w,\eta(1-w))^\top,\notag\\
+ \hat\beta&=\arg\min_{\beta\ge0,\,\beta_1+\beta_2\le1}
+  \left\{\sum_{k=1}^m \omega_k(y_k-G_k\beta)^2
+                 +\lambda\lVert\beta\rVert_2^2\right\}.\label{eq:least}
+\end{align}
+权重 $\omega_k$ 取有效盘数与总盘数的比值。若无约束解落在三角形外，就沿三条边分别求一维最小值，每条边都要检查端点。
+
+\begin{center}
+\begin{tikzpicture}[scale=3]
+ \fill[teal!14] (0,0)--(1,0)--(0,1)--cycle;
+ \draw[->] (-.05,0)--(1.2,0) node[right] {$\beta_1$};
+ \draw[->] (0,-.05)--(0,1.2) node[above] {$\beta_2$};
+ \draw[teal,thick] (1,0)--(0,1);
+ \draw[blue] (.8,.54) ellipse (.32 and .16);
+ \fill (.8,.54) circle (.018);
+ \draw[->] (.8,.54)--(.53,.47);
+ \node at (.24,.25) {可行域};
+\end{tikzpicture}
+
+图三\quad 等值线与边界示意。箭头表示重新求解的方向。
+\end{center}
+
+\clearpage
+\noindent{\large 盘与盘之间并不独立}\par
+同一片枝叶的水经常落在邻近的盘中。把四个观测位置看作四组，轮流去掉一组，重新估计滴水量。设去掉第 $j$ 组后的总量为 $d_{(-j)}$，组数为 $r$。
+\begin{align*}
+ \avg d&=\frac{1}{r}\sum_{j=1}^r d_{(-j)},\\
+ s_{\mathrm{J}}&=\sqrt{\frac{r-1}{r}
+             \sum_{j=1}^{r}\left(d_{(-j)}-\avg d\right)^2}.
+\end{align*}
+用表一的累计值演示这个计算，不在这里重新拟合式~\eqref{eq:least}。去掉各位置后，余下三个位置的平均值如下。
+\begin{center}
+\begin{tabular}{lrrrr}
+\hline
+去掉的位置 & A & B & C & D\\\hline
+余下均值 & 2.267 & 2.400 & 2.200 & 2.333\\
+偏离总均值 & $-0.033$ & 0.100 & $-0.100$ & 0.033\\\hline
+\end{tabular}
+\end{center}
+
+按未舍入的数值计算，$s_{\mathrm J}$ 约为 $0.129\,\mm$。这里只能说明对单个观测位置的敏感程度。树冠边缘和树干旁的差别是有方向的，不能据此推断园路两侧树种的总体差异。
+
+如果把一只盘移到图二最深的格子里，平均值也会随选点改变。应把那只盘列为补充观测，另报其读数。下一次比较仍保留原来的四组。

@@ -1,0 +1,71 @@
+--- a/texk/web2c/luatexdir/lua/luastuff.c
++++ b/texk/web2c/luatexdir/lua/luastuff.c
+@@ -24,4 +24,5 @@
+ #include "ptexlib.h"
+ #include "lua/luatex-api.h"
++#include "novatex-slots.inc"
+ #ifdef LuajitTeX
+ #include "lua/lauxlib_bridge.h"
+@@ -134,20 +135,41 @@
+     lua_rawgeti(Luas, LUA_REGISTRYINDEX, lua_key_index(lua_functions));
+     lua_gettable(Luas, LUA_REGISTRYINDEX);
+-    lua_rawgeti(Luas, -1,slot);
+-    if (lua_isfunction(Luas,-1)) {
+-        /*tex function index */
+-        int base = lua_gettop(Luas);
+-        lua_pushinteger(Luas, slot);
+-        /* push traceback function */
++    if (nv_slots && lua_istable(Luas, -1)) {
++        /* The live registry lookup has already finished. Place the traceback
++           below the slot before fetching it, preserving the pcall layout. */
++        int base = lua_gettop(Luas) + 1;
+         lua_pushcfunction(Luas, lua_traceback);
+-        /*tex put it under chunk  */
+-        lua_insert(Luas, base);
+-        ++function_callback_count;
+-        i = lua_pcall(Luas, 1, 0, base);
+-        /*tex remove traceback function */
+-        lua_remove(Luas, base);
+-        if (i != 0) {
+-            lua_gc(Luas, LUA_GCCOLLECT, 0);
+-            Luas = luatex_error(Luas, (i == LUA_ERRRUN ? 0 : 1));
++        lua_rawgeti(Luas, -2, slot);
++        if (lua_isfunction(Luas, -1)) {
++            lua_pushinteger(Luas, slot);
++            ++function_callback_count;
++            i = lua_pcall(Luas, 1, 0, base);
++            ++nv_calls;
++            if (i != 0) {
++                ++nv_errors;
++                lua_remove(Luas, base);
++                lua_gc(Luas, LUA_GCCOLLECT, 0);
++                Luas = luatex_error(Luas, (i == LUA_ERRRUN ? 0 : 1));
++            }
++        }
++        /* On success the original settop drops both handler and table. */
++    } else {
++        lua_rawgeti(Luas, -1,slot);
++        if (lua_isfunction(Luas,-1)) {
++            /*tex function index */
++            int base = lua_gettop(Luas);
++            lua_pushinteger(Luas, slot);
++            /* push traceback function */
++            lua_pushcfunction(Luas, lua_traceback);
++            /*tex put it under chunk  */
++            lua_insert(Luas, base);
++            ++function_callback_count;
++            i = lua_pcall(Luas, 1, 0, base);
++            /*tex remove traceback function */
++            lua_remove(Luas, base);
++            if (i != 0) {
++                lua_gc(Luas, LUA_GCCOLLECT, 0);
++                Luas = luatex_error(Luas, (i == LUA_ERRRUN ? 0 : 1));
++            }
+         }
+     }
+@@ -282,4 +304,5 @@
+ {
+     lua_State *L;
++    nv_slots_init();
+ #ifdef LuajitTeX
+     if (jithash_hashname == NULL) {

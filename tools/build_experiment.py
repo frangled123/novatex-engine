@@ -26,6 +26,8 @@ EXPERIMENTS = {
                       files=("engine/novatex-readahead.inc",)),
     "argument": dict(switch="NOVATEX_ARGUMENT", diff="patches/0008-argument.patch",
                      files=("engine/novatex-argument.inc",)),
+    "slots": dict(switch="NOVATEX_SLOTS", diff="patches/0009-slots.patch",
+                  files=("engine/novatex-slots.inc",)),
 }
 
 

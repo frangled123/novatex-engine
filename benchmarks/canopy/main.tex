@@ -1,0 +1,39 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math,graphicx,tikz}
+\setmathfont{XITSMath-Regular.otf}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+\input{constants.tex}
+\begin{document}
+\directlua{
+  local t=lua.get_functions_table()
+  canopy=luatexbase.new_luafunction("canopy")
+  local f=assert(io.open("main.events","w"))
+  t[canopy]=function(i)
+    assert(i==canopy)
+    f:write("open",string.char(10))
+    t[i]=function(j)
+      assert(i==j)
+      f:write("close",string.char(10))
+      f:close()
+      t[i]=nil
+    end
+  end
+}
+\luafunction\directlua{tex.sprint(canopy)}\relax
+\noindent{\LARGE 林下的第二场雨}\par
+\medskip
+\noindent 一条园路上八个集水盘的观测笔记\par
+\bigskip
+雨停后，树叶上还留着一层水。风起时，林下会再落一阵细雨。要把这阵雨从仪器的延迟中分出来，需要树冠外的对照盘，还需要记录每一次清空集水盘的时刻。本稿的地名、读数和图像均为演算而设。
+
+\tableofcontents
+\noindent Field protocol on page \pageref{field}. Summary on page \pageref{endnote}.
+\par 复查时先看式~\eqref{eq:balance} 的边界，再对照第~\ref{inference} 节的误差估计。
+\input{field.tex}
+\input{balance.tex}
+\input{inference.tex}
+\input{rounds.tex}
+\luafunction\directlua{tex.sprint(canopy)}\relax
+\luafunction\directlua{tex.sprint(canopy)}\relax
+\end{document}

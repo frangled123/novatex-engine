@@ -1,0 +1,52 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\clearpage
+\section{划定观测带}\label{field}
+从石桥往西走，路北一排树把枝条伸到了路面上。我们沿着路心拉一根绳，在绳上分出四段。每段放两只同口径的集水盘，一只贴近树干，另一只靠近滴水线。对照盘放在桥东的空地。
+
+\begin{center}
+\begin{tikzpicture}[x=1.7cm,y=1cm]
+  \fill[teal!9] (-.4,.3) rectangle (3.4,3);
+  \draw[thick] (-.4,0) -- (3.4,0);
+  \draw[dashed] (-.4,.7) -- (3.4,.7);
+  \foreach \x/\n in {0/A,1/B,2/C,3/D}{
+    \draw[teal] (\x,2.1) ellipse (.46 and .83);
+    \fill (\x,2.1) circle (2pt);
+    \draw[blue,thick] (\x,1.6) circle (3pt) (\x,.7) circle (3pt);
+    \node[below] at (\x,0) {\n};
+  }
+  \draw[->] (4,1) -- (4,2.4) node[above] {北};
+\end{tikzpicture}
+
+图一\quad 黑点为树干，空圈为集水盘。虚线连接外排的盘。
+\end{center}
+
+盘口面积为 $A=200\,\mathrm{cm}^2$。若盘中水量的毫升读数为 $v$，等效水深为 $10v/A$ 毫米。雨量相同的两个位置，读数可能相差一倍。枝条会把几片叶子上的水送到同一处，因此不能把某个盘的局部峰值当成整片树冠的平均值。
+
+每次巡视沿相反方向行走。第~\ref{rounds} 节给出复测的交接方法。读数前先把盘放平，若落叶遮了盘口，保留原始值并在记录上加记号，另算一组去掉该盘的结果。
+
+\clearpage
+\noindent{\large 两次清盘之间的记录}\par
+把刚开始下雨的十分钟记为第一段。第二段的中途雨停，第三段只见叶尖滴水。下表是外排的等效水深，最后一列是对照盘。所有列都按各自盘口面积折算。
+
+\begin{center}
+\begin{tabular}{lrrrrr}
+\hline
+时段 & A & B & C & D & 对照\\\hline
+起雨 & 1.2 & 0.8 & 1.4 & 1.0 & 2.0\\
+转晴 & 0.9 & 1.1 & 0.7 & 0.9 & 0.8\\
+雨后 & 0.3 & 0.1 & 0.5 & 0.3 & 0.0\\\hline
+总计 & 2.4 & 2.0 & 2.6 & 2.2 & 2.8\\\hline
+\end{tabular}
+
+表一\quad 单位为毫米，末位是估读值。
+\end{center}
+
+外排累计平均为 $2.3\,\mm$，其中 $0.3\,\mm$ 在对照盘停止积水后才到达。若只用雨停时的数据，算出的差额是 $0.8\,\mm$。再过十分钟，差额缩小为 $0.5\,\mm$。这不是直接测到的蒸发量。
+
+\begin{center}
+\includegraphics[width=.76\linewidth]{strip.png}
+
+图二\quad 模拟的林下水迹，深色表示较湿的格子。
+\end{center}
+
+图二用另一组密集的模拟点表示空间差异。它只能帮助挑选下一次增设盘的位置，不参与表一的算术平均。
