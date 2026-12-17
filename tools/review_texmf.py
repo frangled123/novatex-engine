@@ -29,7 +29,7 @@ digest = tree.lua_trace.digest
 FONT = re.compile(r"<([^<>]+\.(?:otf|ttf|ttc|pfb))>")
 
 
-def execute(command, folder, env, stem):
+def execute(command, folder, env, stem, *, pass_fds=()):
     """Use wait4 for an individual child's high-water RSS, with no RSS polling."""
     lib = ctypes.CDLL(None, use_errno=True)
     fd = lib.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
@@ -39,7 +39,7 @@ def execute(command, folder, env, stem):
         with tempfile.TemporaryFile(dir=env["TMPDIR"]) as stream:
             started = clock()
             with subprocess.Popen(command, cwd=folder, env=env, stdin=subprocess.DEVNULL,
-                                  stdout=stream, stderr=subprocess.STDOUT) as p:
+                                  stdout=stream, stderr=subprocess.STDOUT, pass_fds=pass_fds) as p:
                 pidfd = os.pidfd_open(p.pid)
                 last = None
                 try:
@@ -113,7 +113,18 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
 
     def invoke(cmd):
         command = [cmd[0], "--progname=lualatex", "--fmt=lualatex", *cmd[1:]]
-        sample, raw, exit_ns = execute(command, folder, env, stem)
+        session = setup.get("session")
+        if session is None:
+            sample, raw, exit_ns = execute(command, folder, env, stem)
+        else:
+            try:
+                cfg, fds = session.begin(env)
+                sample, raw, exit_ns = execute(command, folder, cfg, stem, pass_fds=fds)
+                session.finish()
+                exit_ns = clock()
+            except BaseException:
+                session.close()
+                raise
         samples.append(sample)
         fls = (folder/(stem+".fls")).read_bytes()
         log = (folder/(stem+".log")).read_bytes()
@@ -133,7 +144,8 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
             from_trace = setup["decode"](raw, inputs)
             s["trace"] = from_trace
         else:
-            need(not any(tag in raw for tag in (b"NV14 ", b"NV15 ", b"NV16 ", b"NV17 ")), "Instrumented process")
+            need(not any(tag in raw for tag in (b"NV14 ", b"NV15 ", b"NV16 ", b"NV17 ", b"NV2 ")),
+                 "Instrumented process")
             need(b"NovaTeX format fallback" not in raw and b"NovaTeX LPeg fallback" not in raw,
                  "Unexpected fallback")
     g.recorded(folder, stem, files, setup["format"], row)
