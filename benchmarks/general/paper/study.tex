@@ -1,0 +1,46 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[twocolumn]{article}
+\usepackage{amsmath,booktabs,hyperref}
+\title{Comparing two sediment traps}
+\author{Field methods group}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+Pairs of collectors at opposite ends of a pier sampled suspended material
+over four tides. We report the difference in daily yield.
+\end{abstract}
+\section{Methods}
+Each morning we removed both filters and dried them at a constant
+temperature. The blank was taken from the same batch of paper.
+Figure~\ref{fig:mount} shows the separation of the collectors. For each
+pair we calculated
+\begin{equation}\label{eq:diff}
+  d_i = (m_{i,A}-m_{i,B})/t_i .
+\end{equation}
+The dry masses include the blank. Table~\ref{tab:field} on
+page~\pageref{tab:field} gives a small worked example.
+\begin{figure}[b]
+\centering
+\fbox{Trap A}\quad\rule{18mm}{0.4pt}\quad\fbox{Trap B}
+\caption{The mounting rail as seen from above.}\label{fig:mount}
+\end{figure}
+\clearpage
+\section{Results}
+\begin{table}[t]
+\centering
+\caption{Daily difference in grams.}\label{tab:field}
+\begin{tabular}{lrr}
+\toprule
+Day & Upstream & Downstream\\
+\midrule
+Monday & 1.8 & 0.7\\
+Tuesday & 1.4 & 0.5\\
+\bottomrule
+\end{tabular}
+\end{table}
+Applying equation~\eqref{eq:diff} to the upstream series suggests
+greater carryover after rainfall. Both locations showed a decline on
+the second day. Differences in the local current may explain the
+remaining variation.
+\end{document}
