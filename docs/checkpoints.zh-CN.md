@@ -1,0 +1,59 @@
+# 第十九轮 · 从真实执行前缀继续
+
+本轮固定起点为修复后的 `v2/evaluation`（`4c935a21`）。同源 LuaHBTeX 保持默认，实验只在 Linux x86-64 的私有、单写者、受审语料实验室内显式运行。未开放任意用户稿件，也没有安装后台服务。论文稿件、配置、密钥和持久化内存映像都不进入本实验。
+
+## 初始化契约复核
+
+`nv2_scan` 原先接收 `&mut Batch`。展开器在栈上分配的 `attempt` 没有初始化整个 `batch`，包括仅开 D 而历史未命中的路径。按 Rust [MaybeUninit](https://doc.rust-lang.org/std/mem/union.MaybeUninit.html#method.assume_init_mut) 与 [ptr](https://doc.rust-lang.org/std/ptr/index.html) 的引用有效性要求，事后写入长度不能补救已经形成的无效引用。网页在本环境被拒，交叉核对 rustc 1.85.1 源码中 [MaybeUninit](https://github.com/rust-lang/rust/blob/1.85.1/library/core/src/mem/maybe_uninit.rs) 与 [ptr](https://github.com/rust-lang/rust/blob/1.85.1/library/core/src/ptr/mod.rs) 的同名文档。
+
+修复 `70c39f0c` 把出参改成裸指针，先拒绝空或未对齐地址，对有效存储先写零长度，随后只写占用槽及参数，成功才发布长度。调用方仍须提供足量独占存储且与输入不重叠。`Plan` 来自已初始化的表或零初始化对象，`Context` 也是，未放宽约束。保留原来 160、820、1264 字节三种布局。C 驱动首次使用未初始化栈对象，另以哨兵核对尾部。Rust 用 `MaybeUninit` 及 96、97 槽边界覆盖拒绝路径。
+
+`23e26715`、`d55a7e58`、`4c935a21` 逐级包含修复。GCC 14.2 和 rustc 1.85.1，同源 O2。以下摘要仅指这一批复测，[第十八轮原始测量](v2-evaluation.zh-CN.md)保留原义。
+
+| 构建 | SHA-256 |
+|---|---|
+| 原版 | `a42d5f5f1aa57b538abbc7b9c24c64792fe7aae2c1f0a0eb16fbd2f2498f2a28` |
+| V2 审计 | `97b2b7ecd5a947b18685542ccdddc173496982d39ac45aa9b1705d6b3f77fc49` |
+| V2 普通 | `9be644663c73e830aeea211b7741ba6fed75bd9148630f29d6baa99036681fab` |
+
+两版各跑 C、D、CD、ABCD 和全关，嵌套宏首稿与实际改稿共 20 次交付、30 轮。PDF 均与同辅助原版逐字节相同，读写及诊断相符。另重跑 [C/D 反例](v2.zh-CN.md)、书目替换、取消、冲突、旧请求和编译中再编辑不覆盖成功发布物。ABCD 在双文件、24 页长稿、跨章与链接样例的 21 次交付通过干净及同辅助比较。这里只报告兼容性。
+
+## 采用的边界
+
+* [Tenkana 1.1.1](https://ctan.org/pkg/tenkana) 和[手册](https://ctan.math.illinois.edu/support/tenkana/tenkana.1)，GPL-3.0-or-later。[前轮锁定](review.zh-CN.md)的 TeX Live r81466，命令摘要 `7c929457…`。本轮复查 CTAN 与镜像，未见更新版。读 `snapshot.py` 的 plan、save_snapshot、resume、kill_holders（源码摘要 `93a0b418…`），`tenkanasnap.c` 的文件位置和持有进程（`fd86d895…`）以及 `shim.py`（`44d4188a…`）。导言、章节和行首暂停能保留已执行的工作。复跑 #63 时，North 改 South 后开、关快照都零轮返回 North。前后各追加一字节时，两轮分别得到 PBB 和 PBPB。保留为独立进程对照，不复制实现或沿用其命中判据。
+* [Realtime TeX](https://github.com/HenryXiaoYang/realtime-tex/blob/d9eb5ad7cbd220a7f83912afbd93b3f3c5a4c8af/docs/how-it-works.md) 和同提交 `tex/rtex-dl.lua`，MIT。段落需要周围的字体、参数和版面上下文。本实验直接保留运行中的输入栈与节点，最终仍须验证全局引用及交付。
+* [Texlang](https://github.com/jamespfennell/texcraft/tree/c1dbf5dfe3a480daf73972c394ac8231e0c6ebd0/crates/texlang/src) 的 `command`、`token` 和 `vm`，crate 清单声明 MIT。命令区分展开与执行，控制序列名使用不透明编号。采用分开审计表示与执行的思路。当前 Lua 接口仍可观察真实的 Token 编号。
+* 沿用 NovaTeX 的同源链接、私有 TeX 树、辅助收敛和 PDF 比较。原有导言、跨章与 20 页历史实验中的固定断点只用于回归。V2 D 仍独立保留，不扩大跨轮参数表。
+
+## A · 活的输入及后端
+
+[构建脚本](../tools/build_checkpoint.py)校验上游 `6a300188…`、O2 双树、被换入的源码及原始重新链接。直接在 `lua_input_ln` 取得下一条物理行、运行 Lua 行过滤器之前进入 [C 后端](../engine/checkpoint.inc)。只有主文件、无定制读取器、单线程、非 Lua 执行中、有可核验的打开输出时才保存。最多六层，按物理进度和真实 shipout 间距选择。导言及正文都可以成为断点。只保存执行到该处的字节、位置、进程内字体与 Lua 状态、未刷出的后端缓冲及对象编号。每处主文件前缀及已刷出的输出各限 16 MiB。
+
+保存点的父进程停留在同一个 C 栈帧，子进程继续排版。父进程放弃可写文件描述，不延迟子进程的关闭事件。恢复子进程重新打开输入、逐字节复核并走过已读前缀，清掉 libc 读超前。对受控的输出重建前缀和偏移，后续由原 PDF 后端生成剩余页、交叉引用表和结尾。完整旧 PDF 在每轮调用前删除。内存只在本机通过写时复制继承。父进程按栈次序 wait4，退出不用 TeX 的结束钩子。进程组可取消，子进程设有父进程死亡信号。
+
+[Rust 账本](../engine/checkpoint.rs)持有输入字节、代次及各层截至保存时实际读取的项目文件。上下文含工程目录和 inode、命令、环境、辅助输入与文件名集合。新增名字可能遮蔽原命中，删除名字可能让后续目录生效。任何此类变化都退到头部。已有文件按首次实际读取决定作废层，主文件按首个不同字节决定。失效后代销毁，选择最后一个仍有效的父进程。[宿主](../tools/checkpoint.py)只操作私有目录，首轮无辅助输入使用原版。辅助输入变化时重新执行，不跨代假定引用已经收敛。显式 Lua、外写或观察能力不足的情况保守全编。源码筛查仅为受审实验的额外限制，不能为任意 TeX 程序证明纯度。
+
+审计引擎 `dcc39c5e017806af144beb2e0669695626c030c5e3ce78c7cf8b108947bd67d1` 计数实际 `macro_call`、行补充和已输出页。26 页原创 logbook 有 24 个独立章节、目录、数学和跨页引用，稳定完整轮执行 329,944 次宏调用。每次改稿后都保留完整 26 页，结果逐字节等于同辅助原版。
+
+| 修订 | 恢复字节 | 已输出页 | 跳过宏 | 继续执行宏 | 继续输出页 |
+|---|---:|---:|---:|---:|---:|
+| 尾章 | 3130 | 14 | 293465 | 36479 | 12 |
+| 中章 | 1649 | 8 | 274901 | 55043 | 18 |
+| 首章 | 299 | 2 | 255737 | 74207 | 24 |
+
+撤销和重做也通过。旧 `long` 把 24 页放在一个循环中，末页的修改物理上位于循环定义内，恢复点未输出任何页面，只跳过 27,461 次宏调用。双文件首段跳过 27,457 次，末段跳过前两页，外部文件变化跳过 27,458 次。中段增页第二轮从头执行，导言变动两轮都从头执行。三组共 19 次交付通过新目录和同辅助比较。完整字节、像素、文本、位置、字形、页数、链接、读取次序、写关闭、辅助文件及警告一起核对。审计计数不能代替等待时间。
+
+## 复现
+
+沿用[第十八轮的准备](v2.zh-CN.md)。`TWINS` 为同源 O2 树，`PROBE` 为已核验的启动探针目录。`DOCS` 指向 TeX Live 文档树，`DIST` 指向 texmf-dist。每次使用新的输出目录。额外的三份真实稿件在编译前由[清单](../tools/checkpoint_corpus.py)冻结。它们来自声明 LPPL 1.3c 的包，仓库不分发原稿。
+
+```sh
+set -- --twins "$TWINS" --probe "$PROBE" --docs "$DOCS" --dist "$DIST"
+python3 tools/build_v2.py --twins "$TWINS" --output out/v2-audit --audit
+python3 tools/build_v2.py --twins "$TWINS" --output out/v2-normal
+python3 tools/verify_scanner_matrix.py "$@" --audit out/v2-audit --ordinary out/v2-normal --output out/scanner-proof
+python3 tools/build_checkpoint.py --twins "$TWINS" --output out/cp-audit --audit
+python3 tools/verify_checkpoint.py "$@" --checkpoint out/cp-audit --only logbook --only tide --only long --output out/cp-proof
+```
+
+`proof.json` 保存修订摘要、执行次序、每轮恢复位置、读写证据、轮数、耗时和进程数据。异常时报告标为未完成。还原只需停用实验命令，继续使用同源原版。macOS 和 Windows 只测可移植账本及既有路径，不会走 Linux 的 fork 和 /proc。共享运行器只验证行为。

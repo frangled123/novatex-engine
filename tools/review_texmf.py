@@ -117,7 +117,9 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
     def invoke(cmd):
         command = [cmd[0], "--progname=lualatex", "--fmt=lualatex", *cmd[1:]]
         session = setup.get("session")
-        if session is None:
+        if setup.get("executor") is not None:
+            sample, raw, exit_ns = setup["executor"](command, folder, env, stem, files)
+        elif session is None:
             sample, raw, exit_ns = execute(command, folder, env, stem)
         else:
             try:
