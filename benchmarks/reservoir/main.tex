@@ -1,0 +1,21 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math,tikz}
+\setmathfont{XITSMath-Regular.otf}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+\input{constants.tex}
+\newwrite\record
+\immediate\openout\record=main.events
+\newcommand{\reading}[1]{\immediate\write\record{#1:\thepage}}
+\newcommand{\unit}[1]{\mathrm{#1}}
+\begin{document}
+\noindent{\Large 雨水槽的分段观测}\par
+半山的雨水先流入上槽，溢出后才进入下槽。我们每隔一小时读一次水位。
+下面用虚构的三次记录核对体积，再估计水面变化的误差。
+\tableofcontents
+\noindent Last page \pageref{bounds}. See equation \eqref{eq:store}.
+\input{basin.tex}
+\input{ledger.tex}
+\input{bounds.tex}
+\immediate\closeout\record
+\end{document}

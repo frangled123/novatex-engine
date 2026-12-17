@@ -1,0 +1,13 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\clearpage\section{读数偏差}\label{bounds}\reading{bounds}
+同一时段另用窄管复测。假定各次测量误差相互独立，均值为零，
+方差均为 $\sigma^2$。对 $m$ 个读数的平均值有
+\[
+ \operatorname{Var}\!\left(\frac{1}{m}\sum_{j=1}^{m}\varepsilon_j\right)
+  = \frac{\symbf{1}^{\mathsf T}\,
+    \begin{pmatrix}\sigma^2 & 0 & \cdots\\0 & \sigma^2 & \cdots\\
+    \vdots & \vdots & \ddots\end{pmatrix}
+    \symbf{1}}{m^2}=\frac{\sigma^2}{m}.
+\]
+取 $m=\total$。若各读数共用同一把偏移的刻度尺，增加次数不能消除系统误差。
+\par\noindent First section on page \pageref{basin}. Samples \total.

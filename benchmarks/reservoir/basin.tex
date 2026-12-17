@@ -1,0 +1,24 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\clearpage\section{蓄水与溢流}\label{basin}\reading{basin}
+先在进水口放一块刻度板。用 $s_k$ 表示上槽在第 $k$ 次测量时的蓄水量，
+用 $q_k$ 表示随后一个时段的净流入量，容量记为 $C$。假定没有排空。
+\begin{equation}\label{eq:store}
+\begin{aligned}
+  u_k &= s_k + q_k, &
+  s_{k+1} &= \min\{C,u_k\}, \\
+  d_k &= \max\{0,u_k-C\}, &
+  \sum_{k=0}^{n-1} q_k &= s_n-s_0 + \sum_{k=0}^{n-1} d_k .
+\end{aligned}
+\end{equation}
+\begin{center}
+\begin{tikzpicture}[x=1.5cm,y=1cm]
+\draw[->] (0,0)--(4,0) node[right] {$k$};
+\draw[->] (0,0)--(0,3) node[above] {$s_k$};
+\draw[thick,teal] (0,.45)--(1,1.4)--(2,\crest)--(3,\crest);
+\draw[dashed] (0,\crest)--(3.4,\crest) node[right] {$C$};
+\foreach \x/\h in {0/.45,1/1.4,2/\crest,3/\crest}
+  \fill[blue] (\x,\h) circle (1.8pt);
+\end{tikzpicture}
+\end{center}
+图中的平台只表示上槽到达容量，不能由此推断降雨停止。
+下槽读数见第~\pageref{ledger}~页。

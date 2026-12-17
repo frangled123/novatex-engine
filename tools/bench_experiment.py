@@ -43,11 +43,13 @@ def check_sample(name, row, enabled, case=None):
         if not enabled:
             continue
         marker, *values = records[0].split()
-        expected = {"format": 3, "tokens": 4, "nodes": 7, "dispatch": 5, "readahead": 5}[name]
+        expected = {"format": 3, "tokens": 4, "nodes": 7, "dispatch": 5, "readahead": 5, "argument": 2}[name]
         if (marker != "NOVATEX_" + name.upper() + "_V1" or len(values) != expected
                 or not all(v.isascii() and v.isdigit() for v in values)):
             raise RuntimeError("Invalid experiment marker")
         counts = [int(v) for v in values]
+        if name == "argument" and not all(counts):
+            raise RuntimeError("Missing undelimited argument or general scanner activity")
         if name == "format" and not all(counts):
             raise RuntimeError("Did not exercise both widths and the original fallback")
         if name == "readahead":

@@ -1,0 +1,32 @@
+--- a/texk/web2c/luatexdir/tex/expand.c
++++ b/texk/web2c/luatexdir/tex/expand.c
+@@ -20,5 +20,6 @@
+ */
+
+ #include "ptexlib.h"
++#include "novatex-argument.inc"
+
+ /*tex
+@@ -713,5 +714,22 @@
+           CONTINUE:
+             /*tex Set |cur_tok| to the next token of input: */
+             get_token();
++            if (nv_argument < 0)
++                nv_argument_init();
++            if (nv_argument) {
++                /* Only the first ordinary token of an undelimited parameter.
++                   Keep get_token, allocation, trace and stack operations intact. */
++                if (s == r && s != null && m == 0 && p == temp_token_head &&
++                    cur_tok >= right_brace_limit && cur_tok != space_token &&
++                    cur_tok != par_token && cur_tok != token_info(r) &&
++                    token_info(r) >= match_token && token_info(r) <= end_match_token &&
++                    !lua_active && !tracing_macros_par) {
++                    store_new_token(cur_tok);
++                    incr(m);
++                    ++nv_single;
++                    goto FOUND;
++                }
++                ++nv_general;
++            }
+             if (cur_tok == token_info(r)) {
+                 /*tex
