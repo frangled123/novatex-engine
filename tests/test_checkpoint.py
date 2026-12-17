@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -6,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from tools import checkpoint, checkpoint_corpus, checkpoint_guard, verify_checkpoint as verify
 
@@ -59,7 +62,25 @@ class CheckpointTests(unittest.TestCase):
             env.clear()
             self.assertEqual(why(b"x"), "clock")
 
+    def test_digest_without_file_digest(self):
+        legacy = SimpleNamespace(sha256=hashlib.sha256)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"data"
+            for data in (b"", bytes(range(256))*2048+b"tail"):
+                path.write_bytes(data)
+                expected = checkpoint_guard.identity(path)
+                self.assertEqual(expected[-1], hashlib.sha256(data).digest())
+                with patch.object(checkpoint_guard, "hashlib", legacy):
+                    self.assertEqual(checkpoint_guard.identity(path), expected)
+
+    @patch.object(checkpoint_guard, "hashlib", SimpleNamespace(sha256=hashlib.sha256))
+    def test_search_without_file_digest(self):
+        self.check_search()
+
     def test_recorded_fonts_and_search_misses(self):
+        self.check_search()
+
+    def check_search(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             live = root/"job"
@@ -89,6 +110,8 @@ class CheckpointTests(unittest.TestCase):
             font.write_bytes(b"other")
             os.utime(font, ns=(st.st_atime_ns, st.st_mtime_ns))
             self.assertEqual(obs.valid(env), "dependency-changed")
+            font.unlink()
+            self.assertEqual(obs.valid(env), "observation-lost")
 
     def test_dynamic_dependencies_cannot_enter_the_live_stack(self):
         with tempfile.TemporaryDirectory() as tmp:
