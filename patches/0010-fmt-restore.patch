@@ -1,0 +1,87 @@
+--- a/texk/web2c/luatexdir/tex/dumpdata.c
++++ b/texk/web2c/luatexdir/tex/dumpdata.c
+@@ -378,4 +378,6 @@
+     halfword p;
+     char *format_engine;
++    extern void nv_fmt_start(int);
++    nv_fmt_start(ini_version);
+     /*tex Undump constants for consistency check .*/
+     if (ini_version) {
+--- a/texk/web2c/luatexdir/tex/texfileio.c
++++ b/texk/web2c/luatexdir/tex/texfileio.c
+@@ -1095,4 +1095,34 @@
+
+ static gzFile gz_fmtfile = NULL;
++#include "novatex-fmt-leaves.h"
++
++int nv_fmt_active;
++
++void nv_fmt_start(int initializing)
++{
++    const char *reason;
++    nv_fmt_active = nv_leaf_policy(getenv("NOVATEX_FMT_LEAVES"), initializing, &reason);
++    if (reason)
++        fprintf(stderr, "NovaTeX format fallback %s\n", reason);
++    if (nv_fmt_active && !gz_fmtfile) {
++        fprintf(stderr, "Could not open format stream.\n");
++        uexit(1);
++    }
++}
++
++static void nv_fmt_error(int size, int count)
++{
++    int code;
++    const char *detail = gzerror(gz_fmtfile, &code);
++    fprintf(stderr, "Could not undump %d %d-byte item(s): %s.\n",
++            count, size, detail && *detail ? detail : "short or invalid format input");
++    uexit(1);
++}
++
++void nv_fmt_leaf(sa_tree_item *row, int type)
++{
++    if (!nv_take_leaf(gz_fmtfile, row, type))
++        nv_fmt_error(4, 1);
++}
+
+ /*tex
+@@ -1237,5 +1267,8 @@
+     if (nitems == 0)
+         return;
+-    if (gzread(gz_fmtfile, (void *) p, (unsigned) (item_size * nitems)) <= 0) {
++    if (nv_fmt_active) {
++        if (!nv_fmt_exact(gz_fmtfile, (unsigned char *)p, item_size, nitems))
++            nv_fmt_error(item_size, nitems);
++    } else if (gzread(gz_fmtfile, (void *) p, (unsigned) (item_size * nitems)) <= 0) {
+         fprintf(stderr, "Could not undump %d %d-byte item(s): %s.\n", nitems, item_size, gzerror(gz_fmtfile, &err));
+         uexit(1);
+@@ -1300,4 +1333,12 @@
+ {
+     (void) f;
++    if (nv_fmt_active) {
++        nv_fmt_active = 0;
++        if (gzclose(gz_fmtfile) != Z_OK) {
++            fprintf(stderr, "Could not finish format input.\n");
++            uexit(1);
++        }
++        return;
++    }
+     gzclose(gz_fmtfile);
+ }
+--- a/texk/web2c/luatexdir/utils/managed-sa.c
++++ b/texk/web2c/luatexdir/utils/managed-sa.c
+@@ -253,4 +253,6 @@
+ sa_tree undump_sa_tree(const char * name)
+ {
++    extern int nv_fmt_active;
++    extern void nv_fmt_leaf(sa_tree_item *, int);
+     int x, n;
+     int h, m, l;
+@@ -280,4 +282,8 @@
+                 if (f > 0) {
+                     a->tree[h][m] = Mxmalloc_array(sa_tree_item, LOWPART);
++                    if (nv_fmt_active) {
++                        nv_fmt_leaf(a->tree[h][m], n);
++                        continue;
++                    }
+                     for (l = 0; l < LOWPART; l++) {
+                         if (n == 2) {

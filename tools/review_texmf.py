@@ -132,7 +132,8 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
             from_trace = setup["decode"](raw, inputs)
             s["trace"] = from_trace
         else:
-            need(b"NV14 " not in raw and b"NV15 " not in raw, "Instrumented process")
+            need(not any(tag in raw for tag in (b"NV14 ", b"NV15 ", b"NV16 ")), "Instrumented process")
+            need(b"NovaTeX format fallback" not in raw, "Unexpected format fallback")
     g.recorded(folder, stem, files, setup["format"], row)
     # Preserve the #63 raw inventory as well. For comparison, canonicalise
     # only the three private roots. System files require the same full identity.

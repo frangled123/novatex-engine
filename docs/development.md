@@ -147,3 +147,7 @@ Run `python3 tools/check_inline.py --output out/inline` after building the sessi
 Run `python3 tools/check_lua_startup.py` with Python 3.10+ to check the [startup observations](../benchmarks/general/lua-startup.json). Use `--starts` for per-process times and percentages. The [study protocol and limits](lua-startup.zh-CN.md) describe the separate Linux x86-64 GCC O2 diagnostic, the stock controls and the stopping rule. Its collector is inactive by default and is absent from regular engine builds. The measured directory probes depend on the local TeX tree. Keep timing studies serial and local.
 
 Run `python3 tools/check_texmf.py` to reproduce the [distribution tree comparison](texmf-index.zh-CN.md) from its de-identified measurements. The timed engine is unchanged. Only private, verified, read-only copies of distribution resources use the extra Kpathsea databases. Keep mutable project and user paths searchable. Shared CI validates the evidence without repeating the timing study.
+
+### Isolated format restoration
+
+Use `python3 tools/check_fmt_restore.py` to verify the [format restoration study](fmt-restore.zh-CN.md). Only the separate Linux x86-64 O2 candidate recognizes `NOVATEX_FMT_LEAVES=1`. Leave it unset or use `0` for the original reader. The patch is independent of the read-ahead and byte-order experiments. Use only the trusted local formats and private build trees described in the study. CI checks patch applicability, the standalone decoder where a compiler is available, and the recorded evidence. The timed candidate is built and run locally.

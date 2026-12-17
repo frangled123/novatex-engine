@@ -35,7 +35,10 @@ def writes(folder, row):
                     pos += 16
                     require(not mask & 0x4000, "inotify queue overflow")
                     if mask & 0x08:
-                        counts[os.fsdecode(data[pos:pos+size].rstrip(b"\0"))] += 1
+                        name = os.fsdecode(data[pos:pos+size].rstrip(b"\0"))
+                        counts[name] += 1
+                        if "write_order" in row:
+                            row["write_order"].append(name)
                     pos += size
         except BlockingIOError:
             row["write_closes"] = dict(counts)
