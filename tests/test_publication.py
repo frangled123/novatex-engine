@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import bench, bench_edits, bench_session, publication
+from tools import bench, bench_edits, bench_session, checked_editor, publication
 
 
 class PublicationTest(unittest.TestCase):
@@ -66,6 +66,65 @@ class PublicationTest(unittest.TestCase):
     def test_cancel_during_write_keeps_last_success(self):
         with patch("tools.publication.os.fsync", side_effect=lambda _: self.sink.cancel(self.ticket)):
             self.rejected("superseded")
+
+    def test_reject_deadline_or_replacement_request_after_staging(self):
+        self.ticket = self.sink.begin(self.sources, deadline_ns=17)
+        with patch("tools.publication.time.perf_counter_ns", side_effect=[15, 16, 17]):
+            self.rejected("timeout")
+        self.ticket = self.sink.begin(self.sources)
+        with patch("tools.publication.os.fsync", side_effect=lambda _: self.sink.begin(self.sources)):
+            self.rejected("superseded")
+        with self.assertRaises(TypeError):
+            publication.Preview(self.ticket, self.payload, status="verified")
+
+    def test_wrong_revision_or_corrupted_temporary_never_publish(self):
+        with patch.dict(self.entry, revision="other"):
+            self.rejected("unverified")
+
+        def tamper():
+            next(self.sink.pdf.parent.glob("*/next.pdf")).write_bytes(b"uninspected")
+
+        with self.assertRaisesRegex(publication.Refused, "temporary-changed"):
+            self.sink.commit(self.ticket, self.entry, self.folder, validate=tamper)
+        self.assertEqual(self.sink.pdf.read_bytes(), b"previous result")
+
+    def test_recheck_external_files_aux_and_both_pdf_inputs(self):
+        folder = self.folder
+        outside = [folder.parent / name for name in ("a.cls", "b.fmt", "c.luc", "d.otf")]
+        for path in outside:
+            path.write_bytes(b"expected")
+        (folder / "main.aux").write_bytes(b"reference")
+        with (folder / "main.fls").open("a") as trace:
+            trace.writelines(f"INPUT {path}\n" for path in outside)
+        for row in self.entry["builds"].values():
+            row.update(aux=bench.auxiliary_state(folder),
+                       manifest_sha256=bench.measurements.register_inputs(folder, {}))
+        deps = checked_editor.resources(folder)
+
+        def guard():
+            return checked_editor.validate_bytes(folder, row, self.sources, deps)
+
+        self.assertEqual(guard(), self.payload)
+        for path in [*outside, folder / "main.aux", folder / "main.pdf", folder / "main.tex"]:
+            original = path.read_bytes()
+            with self.subTest(changed=path.name), self.assertRaises(ValueError):
+                def mutate():
+                    path.write_bytes(b"changed")
+                    guard()
+                self.sink.commit(self.ticket, self.entry, folder, validate=mutate)
+            self.assertEqual(self.sink.pdf.read_bytes(), b"previous result")
+            path.write_bytes(original)
+
+    def test_equal_ink_does_not_hide_wrong_reference_or_glyphs(self):
+        candidate = self.entry["builds"]["session"]
+        candidate["bookmarks"] = [{"target": {"page": 2}}]
+        self.rejected("unverified")
+        del candidate["bookmarks"]
+        for row in self.entry["builds"].values():
+            row.update(glyphs=["a"], local_order=list(self.sources))
+        candidate["glyphs"] = ["b"]
+        with patch.object(bench_session, "compare"), self.assertRaisesRegex(ValueError, "glyphs"):
+            checked_editor.compare(self.entry, {}, {})
 
     def test_lua_receipt_requires_both_runs_and_unchanged_bytes(self):
         receipt = self.folder / "main.events"

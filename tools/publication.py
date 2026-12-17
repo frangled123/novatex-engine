@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Atomic PDF replacement in a private test directory, with one cooperating writer."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 
 if __package__:
     from . import bench, bench_edits
@@ -18,6 +19,14 @@ else:
 class Request:
     number: int
     revision: str
+    deadline_ns: int | None = None
+
+
+@dataclass(frozen=True)
+class Preview:
+    request: Request
+    pdf: bytes
+    status: str = field(default="unverified", init=False)
 
 
 class Refused(RuntimeError):
@@ -32,11 +41,11 @@ class Publication:
         self.active = None
         self.serial = 0
 
-    def begin(self, sources):
+    def begin(self, sources, *, deadline_ns=None):
         with self.lock:
             self.serial += 1
             self.environment = bench.ENV.copy()
-            self.active = Request(self.serial, bench_edits.identify(sources)["revision"])
+            self.active = Request(self.serial, bench_edits.identify(sources)["revision"], deadline_ns)
             return self.active
 
     def cancel(self, request):
@@ -47,10 +56,16 @@ class Publication:
     def require_current(self, request):
         if self.active is not request:
             raise Refused("superseded")
+        if request.deadline_ns is not None and time.perf_counter_ns() >= request.deadline_ns:
+            raise Refused("timeout")
         if bench.ENV != self.environment:
             raise Refused("environment-changed")
 
-    def commit(self, request, entry, folder):
+    def current(self, request):
+        with self.lock:
+            self.require_current(request)
+
+    def commit(self, request, entry, folder, *, validate=None):
         """Only accept the exact inspected bytes of the current successful pair."""
         with self.lock:
             self.require_current(request)
@@ -70,6 +85,10 @@ class Publication:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
+            if validate is not None:
+                validate()
+            if temporary.is_symlink() or temporary.read_bytes() != data:
+                raise Refused("temporary-changed")
             with self.lock:
                 self.require_current(request)
                 current = {name: (folder / name).read_bytes() for name in entry["source_sha256"]}
@@ -89,5 +108,6 @@ class Publication:
                         or bench.measurements.digest(bench.measurements.tex_inputs(folder))
                         != candidate["manifest_sha256"]):
                     raise Refused("inputs-changed")
+                self.require_current(request)
                 os.replace(temporary, self.pdf)
                 self.active = None
