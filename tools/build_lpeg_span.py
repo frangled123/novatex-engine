@@ -5,6 +5,7 @@
 import argparse
 import json
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,8 @@ else:
 
 native, need = base.native, base.require
 OBSERVER = "engine/lpeg-observe.c"
+PATCH = "patches/0011-lpeg-span.patch"
+FILES = (OBSERVER,)
 HEADER = "16759da1c90bd85c9374cc1c985083db0017ac846fa20f6d4dbb9e66f55f3a96"
 
 
@@ -39,6 +42,76 @@ def counting(body):
     for line, text in after.items():
         lines[line-1] += f"{text}\n#line {line+1}\n".encode()
     return b"".join(lines)
+
+
+def audit(body):
+    # Prove execution, including byte zero, without counters in the timed binary.
+    code = b"""
+static unsigned long nv_total, nv_fast, nv_search, nv_seen[256];
+static void __attribute__((destructor)) nv_report(void) {
+  unsigned seen = 0;
+  for (int i = 0; i < 256; ++i) seen += nv_seen[i] != 0;
+  fprintf(stderr, "\\nNV17 audit %lu %lu %lu %u\\n", nv_total, nv_fast, nv_search, seen);
+}
+"""
+    for token, suffix in ((b"static int nv_span_enabled;", code),
+                          (b"if (p->i.key) {", b" ++nv_fast; ++nv_seen[p->i.key-1];"),
+                          (b"if (s < e && (byte)*s != stop) {", b" ++nv_search;")):
+        need(body.count(token) == 1, "Wrong audit point")
+        body = body.replace(token, token+suffix)
+    return body.replace(b"if (p->i.key) {", b"++nv_total; if (p->i.key) {")
+
+
+def variant(twins, destination):
+    _, info = base.check_twins.verify_install(twins)
+    need(sys.platform == "linux" and info["arch"] == "x86_64" and info["optimization"] == "O2"
+         and not info["upstream"]["patches"], "Need pristine GCC O2")
+    out = native.destination(destination)
+    directory, lib, obj, src = base.unit("lpeg")
+    role = twins/"candidate"
+    cwd = role/directory
+    source = (cwd/src).resolve()
+    need(native.sha(source) == base.DIGESTS["lpeg"] and native.sha(source.with_suffix(".h")) == HEADER,
+         "Changed source")
+    private = out/"source"/source.relative_to(twins/"source")
+    private.parent.mkdir(parents=True)
+    shutil.copyfile(source, private)
+    subprocess.run(["git", "apply", "--whitespace=error-all",
+                    "--directory="+(out/"source").relative_to(native.ROOT).as_posix(), PATCH],
+                   cwd=native.ROOT, check=True)
+    log = (role/"build.log").read_text(errors="replace").splitlines()
+    flags = recipe.flags(log, obj)
+    member = out/Path(obj).name
+    library = out/lib
+    shutil.copyfile(cwd/lib, library)
+    base.link(log, cwd, out/"candidate", {})
+    stock = native.sha(twins/"bin/luahbtex")
+    need(native.sha(out/"candidate") == native.sha(twins/"bin/novatex") == stock, "Not a clean relink")
+    names = ("candidate", "audit", "asan")
+    for name in names:
+        body = private.read_bytes()
+        if name == "audit":
+            body = audit(body)
+        sanitizer = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                     "-fno-omit-frame-pointer"] if name == "asan" else []
+        subprocess.run([*flags, *sanitizer, "-I", source.parent, "-x", "c", "-c", "-", "-o", member],
+                       cwd=cwd, check=True, input=f'#line 1 "{src}"\n'.encode()+body)
+        subprocess.run(["ar", "rcs", library, member], check=True)
+        if name != "asan":
+            base.link(log, cwd, out/name, {lib: library})
+        else:
+            # Same arguments checked by base.link above, plus runtimes before the archives.
+            prefix = "libtool: link: ./CXXLD.sh -Wreturn-type -Wno-write-strings -O2 -o luahbtex "
+            line, = [s for s in log if s.startswith(prefix)]
+            args = shlex.split(line[len(prefix):])
+            args[args.index(lib)] = library
+            subprocess.run(["./CXXLD.sh", "-O2", "-no-pie", "-o", out/name, "-Wl,--no-as-needed",
+                            "-lasan", "-lubsan", *args], cwd=cwd, check=True, stdout=subprocess.DEVNULL)
+    stamp = dict(reference=stock, format=info["format_sha256"], patch=native.sha(native.ROOT/PATCH),
+                 builder=native.sha(Path(__file__)), **{k: native.sha(out/k) for k in names})
+    need(len(set(stamp.values())) == len(stamp), "Missing variant")
+    (out/"variant.json").write_text(json.dumps(stamp))
+    print(stamp)
 
 
 def build(twins, destination):
@@ -90,5 +163,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--twins", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--variant", action="store_true")
     args = parser.parse_args()
-    build(args.twins.resolve(), args.output)
+    (variant if args.variant else build)(args.twins.resolve(), args.output)

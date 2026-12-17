@@ -71,7 +71,8 @@ def execute(command, folder, env, stem):
             raw = stream.read()
             if p.returncode:
                 raise RuntimeError(raw[-1200:].decode(errors="replace"))
-        sample = dict(ns=end-started, rss=usage.ru_maxrss, tail=end-last if last else None)
+        sample = dict(ns=end-started, rss=usage.ru_maxrss, tail=end-last if last else None,
+                      cpu_us=round(1e6*(usage.ru_utime + usage.ru_stime)))
         return sample, raw, end
     finally:
         os.close(fd)
@@ -132,8 +133,9 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
             from_trace = setup["decode"](raw, inputs)
             s["trace"] = from_trace
         else:
-            need(not any(tag in raw for tag in (b"NV14 ", b"NV15 ", b"NV16 ")), "Instrumented process")
-            need(b"NovaTeX format fallback" not in raw, "Unexpected format fallback")
+            need(not any(tag in raw for tag in (b"NV14 ", b"NV15 ", b"NV16 ", b"NV17 ")), "Instrumented process")
+            need(b"NovaTeX format fallback" not in raw and b"NovaTeX LPeg fallback" not in raw,
+                 "Unexpected fallback")
     g.recorded(folder, stem, files, setup["format"], row)
     # Preserve the #63 raw inventory as well. For comparison, canonicalise
     # only the three private roots. System files require the same full identity.

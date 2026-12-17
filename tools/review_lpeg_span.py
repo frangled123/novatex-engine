@@ -210,10 +210,12 @@ def observe(args):
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("twins", "probe", "docs", "dist", "output", "diagnostic"):
+    for key in ("twins", "probe", "docs", "dist", "output"):
         parser.add_argument("--"+key, type=Path, required=True)
     return parser
 
 
 if __name__ == "__main__":
-    observe(arguments().parse_args())
+    parser = arguments()
+    parser.add_argument("--diagnostic", type=Path, required=True)
+    observe(parser.parse_args())
