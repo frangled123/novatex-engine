@@ -207,7 +207,9 @@ def lifetime(work, setup, trees, directory, report, executor=checkpoint.Executor
             data = {"paper.tex": OPEN + stem.encode() + END}
             _, row = v.measure(dict(setup, executor=runner, stock=directory/"checkpoint"),
                                trees, folder, "paper.tex", data)
-            need(not any(s["resume"] for s in row["samples"]), "Cross-project hit")
+            need(not row["samples"][0]["resume"] and
+                 all(not s["resume"] or (s.get("boundary") or {}).get("initial")
+                     for s in row["samples"]), "Cross-project hit")
             results.append(row["visual"])
         need(results[0] == results[-1] != results[1], "Cross-project output")
         report["isolation"] = results
@@ -280,15 +282,42 @@ def recorder(work, setup, trees, directory, executor):
     return seen
 
 
+def cache_change(work, setup, trees, directory, executor):
+    """Change a miss in the private writable cache between passes of one job."""
+    folder = work/"cold-rejection"
+    files = {"paper.tex": OPEN+b"Early.\nLast."+END}
+    env = trees.arms["B"]
+    marker = Path(env["TEXMFVAR"])/"test-new-cache-file"
+    need(not marker.exists(), "Unexpected cache marker")
+    ref, old = v.measure(setup, trees, work/"before", "paper.tex", files)
+    try:
+        with executor(directory, setup["stock"]) as runner:
+            def run(*args):
+                result = runner(*args)
+                if len(runner.history) == 1:
+                    need(runner.points and runner.points[0].get("initial"), "Missing initial state")
+                    marker.write_bytes(b"change")
+                return result
+            _, row = v.measure(dict(setup, stock=directory/"checkpoint", executor=run),
+                               trees, folder, "paper.tex", files, ref=ref)
+            sample = row["samples"][1]
+            need(not sample["resume"] and sample.get("reason") == "cache-changed" and
+                 old["evidence"] == row["evidence"], "Cache invalidation failed")
+            print("initialization", sample["reason"], row["bytes"], flush=True)
+            return sample["reason"]
+    finally:
+        marker.unlink(missing_ok=True)
+
+
 def run(args):
     directory = args.checkpoint.resolve()
-    if args.project:
+    if args.project or args.startup:
         if __package__:
             from . import build_continuation as builder, continuation
         else:
             import build_continuation as builder
             import continuation
-        executor = continuation.Project
+        executor = continuation.Startup if args.startup else continuation.Project
     else:
         builder, executor = verify.build, checkpoint.Executor
     version = builder.verify(args.twins.resolve(), directory)
@@ -301,8 +330,10 @@ def run(args):
                 risks(work, setup, trees, directory, report, executor)
             if args.part in ("all", "scope"):
                 report["lookup"] = package_order(work, setup, trees, directory, executor)
-                if args.project:
+                if args.project or args.startup:
                     report["recorder"] = recorder(work, setup, trees, directory, executor)
+                if args.startup:
+                    report["cache"] = cache_change(work, setup, trees, directory, executor)
             if args.part in ("all", "lifetime"):
                 lifetime(work, setup, trees, directory, report, executor)
         report["completed"] = True
@@ -313,6 +344,7 @@ def run(args):
 if __name__ == "__main__":
     parser = v.lab.arguments()
     parser.add_argument("--project", action="store_true")
+    parser.add_argument("--startup", action="store_true")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--part", choices=("all", "risks", "lifetime", "scope"), default="all")
     run(parser.parse_args())

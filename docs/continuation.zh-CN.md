@@ -46,3 +46,23 @@ python3 tools/verify_continuation.py "${COMMON[@]}" --checkpoint out/project-aud
 python3 tools/checkpoint_controls.py "${COMMON[@]}" --checkpoint out/project-audit --project \
   --output out/project-controls
 ```
+
+在第一轮完成后改变私有缓存的文件集合，下一轮实际返回 `cache-changed`、恢复深度 0。与另一目录里的原版相比只有 PDF ID 差异，逐轮读取、实际写关闭和最终交付对照通过。另复跑 A 的拒绝、工作区切换、跨页重排和存活期控制，其中 6 项在选中第 2 层后故意失败，均保留旧发布物并回收进程。
+
+## B · 一次空会话内的初始化
+
+用[原版及配套诊断器](../tools/profile_convergence.py)独立跑 field、logbook、long 和 tide 的首次完整交付。四次新建工作区、9 轮，私有发行缓存已热。单轮进程时间中位数 908.20 ms，`luaotfload.main` 279.25 ms，其中模式匹配 157.90 ms、源码编译 54.06 ms。各列分别取中位数。诊断开销、首次磁盘读取及调度都有扰动，这组数据只用于定位重复工作。
+
+在实测的固定格式上，第一行读入后还会执行 `every_job`，中途会进入另一个输入层。现在在 `get_next` 第一次回到主物理输入层时，要求第一行尚未取词、非 Lua 重入、单主文件、尚未输出页、打开的写者恰好为日志和 recorder。读取到的首行字节也进入 C 复核。field 的这一点已记录 46 次 Lua 文件读取。第一轮由同一进程正常初始化，保留这个父进程，子进程排完首稿。初轮不采集注定会因辅助文件改变而失效的正文快照。
+
+第二轮及必要的后续收敛轮重新取词、读取本轮辅助输入并生成完整 PDF。这个父进程只为首次修订保留，须复核工作区和 inode、命令、环境、所有输入全字节、外部依赖、可写字体缓存目录中的名字及文件身份。缓存为空或查不清时先全编。任何源码变化永久撤销这层的独立选择资格，之后仍可保留在有效正文父进程下面。原来六个正文槽不变，最多额外一个等待进程。没有预编译稿件、跨工程共享 Lua VM 或改写持久格式。回收、验证、进程和状态成本在交付实验中一并计入。
+
+审计二进制 `d63e20a770a79f350b19e43a98416c8b75111111e70056310b050e399830866f`。上述四个工程 27 次交付、34 轮，全部匹配同辅助原版，另有独立干净对照。首稿 9 轮中的 5 轮从初始化状态继续，各省去 304 次初始化宏调用，复用页数全部为零。26 页工程第二、三轮仍执行 329671、329640 次宏调用，均排出完整 26 页。中段改稿增页后第二轮从头执行，首行导言改动也从头执行。
+
+```bash
+python3 tools/profile_convergence.py "${COMMON[@]}" --output out/first-profile
+python3 tools/verify_continuation.py "${COMMON[@]}" --checkpoint out/project-audit --startup \
+  --only field --only logbook --only long --only tide --output out/first-proof
+python3 tools/checkpoint_controls.py "${COMMON[@]}" --checkpoint out/project-audit --startup \
+  --output out/first-controls
+```

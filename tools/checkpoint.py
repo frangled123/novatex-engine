@@ -109,6 +109,7 @@ class Executor:
     """One linear stack of COW parents for one isolated workspace."""
     preflight = staticmethod(eligibility)
     observe = guard.Observation
+    ledger_type = Ledger
 
     def watch(self, folder, stem, files, entry):
         return guard.Closes(folder)
@@ -252,13 +253,13 @@ class Executor:
                            min(len(self.previous), len(source)) if self.previous != source else None)
         old = len(self.points)
         if self.ledger is None:
-            self.ledger = Ledger(self.directory/"ledger.so")
+            self.ledger = self.ledger_type(self.directory/"ledger.so")
         depth = self.ledger.select(folder, command, env, files)
         epoch = self.ledger.step(5)
         if not depth and self.proc:
             self.close()
             self.deadline = start+int(self.timeout*1e9)
-            self.ledger = Ledger(self.directory/"ledger.so")
+            self.ledger = self.ledger_type(self.directory/"ledger.so")
             self.ledger.select(folder, command, env, files)
             epoch = self.ledger.step(5)
         if depth:
@@ -280,15 +281,23 @@ class Executor:
                 self.proc.returncode = os.waitstatus_to_exitcode(status)
                 rss = usage.ru_maxrss
                 break
-            if msg[0] == "SAVE":
+            if msg[0] == "SAVE" or (msg[0] == "SEED" and hasattr(self.ledger, "seed")):
                 index, pos, pages, lines, pid = map(int, msg[1:])
-                if not closes.clean() or not guard.local_inputs(folder, stem, command[-1]):
+                initial = msg[0] == "SEED"
+                if (not closes.clean() or not guard.local_inputs(folder, stem, command[-1]) or
+                        (initial and not closes.initial())):
                     self.channel.sendall(b"-")
                     sample["refusal"] = "closed-writer-or-independent-read"
                     continue
-                level, reads = self.ledger.save(folder, stem, files, command[-1], pos)
+                if initial:
+                    need(index == 1 and not (pages or lines), "Late initialization")
+                    level, reads = self.ledger.seed(pos), []
+                else:
+                    level, reads = self.ledger.save(folder, stem, files, command[-1], pos)
                 need(index == len(self.points)+1 == level, "Wrong checkpoint depth")
                 point = dict(pos=pos, pages=pages, lines=lines, reads=reads, pid=pid)
+                if initial:
+                    point["initial"] = True
                 sample["saved"].append(point)
                 self.points.append(point)
                 self.channel.sendall(b"+")

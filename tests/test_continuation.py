@@ -4,8 +4,9 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from tools import continuation as cp, project_corpus
+from tools import continuation as cp, project_corpus, verify_checkpoint
 
 
 class ProjectTests(unittest.TestCase):
@@ -60,6 +61,49 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(job.preflight(*args), "recorder-changed")
         record.unlink()
         self.assertEqual(job.preflight(*args), "recorder-lost")
+
+    def test_initial_state_is_retired_on_cache_or_source_replacement(self):
+        self.live.joinpath("doc.aux").unlink()
+        cache = self.live/"fonts"
+        cache.mkdir()
+        env = dict.fromkeys(("TEXMFVAR", "TEXMFCACHE", "XDG_CACHE_HOME"), str(cache))
+        self.assertIsNone(cp.cache_stamp(env))
+        resource = cache/"data"
+        resource.write_bytes(b"initial")
+        root = self.live/"workspace"
+        root.mkdir()
+        args = root, ["engine", "doc.tex"], env
+        with patch.object(cp.prior.Ledger, "select", return_value=0), \
+                patch.object(cp.prior.Ledger, "step", return_value=1):
+            for change in ("source", "cache", "workspace", "environment"):
+                ledger = cp.ConvergenceLedger.__new__(cp.ConvergenceLedger)
+                self.assertEqual(ledger.select(*args, self.files), 0)
+                self.assertEqual(ledger.seed(6), 1)
+                aux = root/"doc.aux"
+                aux.write_bytes(b"new")
+                self.assertEqual(ledger.select(*args, self.files), 1)
+                current, files = list(args), self.files.copy()
+                if change == "source":
+                    files["part/a.tex"] = b"edit"
+                elif change == "cache":
+                    old = resource.stat()
+                    resource.write_bytes(b"changed!")
+                    os.utime(resource, ns=(old.st_atime_ns, old.st_mtime_ns))
+                elif change == "workspace":
+                    current[0] = self.live
+                else:
+                    current[2] = env | {"ROLE": "different"}
+                self.assertEqual(ledger.select(*current, files), 0)
+                self.assertEqual(ledger.select(*args, self.files), 0)
+                aux.unlink()
+
+    def test_initialization_is_not_a_page_hit(self):
+        sample = dict(execution=[28, 0, 0, 60, 4, 1], resume=1, changed_byte=None,
+                      boundary=dict(initial=True, lines=0, pages=0, pos=2))
+        verify_checkpoint.check_execution(sample)
+        for bad in (dict(resume=2), dict(changed_byte=0), dict(execution=[28, 0, 1, 60, 4, 1])):
+            with self.assertRaises(ValueError):
+                verify_checkpoint.check_execution(sample | bad)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux inotify observer")
     def test_recorder_rename_missing_input_and_nested_write(self):
