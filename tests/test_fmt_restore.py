@@ -8,9 +8,25 @@ from statistics import mean, median
 import struct
 import subprocess
 import tempfile
+import time
 import unittest
+from unittest.mock import Mock, patch
 
 from tools import check_fmt_restore as check, review_fmt_restore as driver
+
+
+def clean_controls(tmp):
+    # On Windows the image can still be locked after the child exits.
+    # Retry only this test's directory cleanup, never compilation or execution.
+    for delay in (0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6):
+        try:
+            tmp.cleanup()
+            return
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 145):
+                raise
+            time.sleep(delay)
+    tmp.cleanup()
 
 
 class FormatReaderTests(unittest.TestCase):
@@ -18,13 +34,29 @@ class FormatReaderTests(unittest.TestCase):
         cc = shutil.which("gcc") or shutil.which("cc")
         if cc is None:
             self.skipTest("No gcc or cc for the standalone span test")
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(__file__).with_name("fmt_control.c")
-            exe = Path(tmp)/("control.exe" if os.name == "nt" else "control")
-            for flags in ([], ["-DNO_DUMP_SHARE"], ["-DWORDS_BIGENDIAN"]):
-                subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                                *flags, str(source), "-o", str(exe)], check=True, timeout=60)
-                subprocess.run([str(exe)], check=True, timeout=20)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(clean_controls, tmp)
+        source = Path(__file__).with_name("fmt_control.c")
+        for index, flags in enumerate(([], ["-DNO_DUMP_SHARE"], ["-DWORDS_BIGENDIAN"])):
+            exe = Path(tmp.name)/(f"control-{index}" + (".exe" if os.name == "nt" else ""))
+            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            *flags, str(source), "-o", str(exe)], check=True, timeout=60)
+            subprocess.run([str(exe)], check=True, timeout=20)
+
+    def test_only_transient_windows_lock_can_recover(self):
+        locked = PermissionError("image in use")
+        locked.winerror = 5
+        tmp = Mock()
+        with patch.object(time, "sleep"):
+            tmp.cleanup.side_effect = [locked, None]
+            clean_controls(tmp)
+            self.assertEqual(tmp.cleanup.call_count, 2)
+            for error, count in ((PermissionError("unrelated"), 1), (locked, 8)):
+                tmp.cleanup.reset_mock()
+                tmp.cleanup.side_effect = error
+                with self.assertRaises(PermissionError):
+                    clean_controls(tmp)
+                self.assertEqual(tmp.cleanup.call_count, count)
 
     def test_sparse_cells_keep_empty_slots_and_word_order(self):
         # One nonempty middle group, its second leaf present, then an empty tree.
