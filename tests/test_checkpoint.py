@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -6,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from tools import checkpoint, checkpoint_corpus, verify_checkpoint as verify
+from tools import checkpoint, checkpoint_corpus, checkpoint_guard, verify_checkpoint as verify
 
 
 class CheckpointTests(unittest.TestCase):
@@ -57,3 +58,46 @@ class CheckpointTests(unittest.TestCase):
             self.assertEqual(why(b"x"), "unknown-output")
             env.clear()
             self.assertEqual(why(b"x"), "clock")
+
+    def test_recorded_fonts_and_search_misses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            live = root/"job"
+            live.mkdir()
+            front, back = root/"A", root/"B"
+            front.mkdir()
+            back.mkdir()
+            dep = back/"here.sty"
+            dep.write_bytes(b"alpha")
+            font = root/"face.otf"
+            font.write_bytes(b"equal")
+            record = live/"job.fls"
+            record.write_text(f"INPUT job.tex\nINPUT {dep}\n")
+            (live/"job.log").write_text(f"<{font}>")
+            self.assertTrue(checkpoint_guard.local_inputs(live, "job", "job.tex"))
+            record.write_text("INPUT job.tex\nINPUT ./job.tex\n")
+            self.assertFalse(checkpoint_guard.local_inputs(live, "job", "job.tex"))
+            env = {"TEXINPUTS": os.pathsep.join(map(str, [front, back]))}
+            obs = checkpoint_guard.Observation(live, env, "job", [dep])
+            self.assertIsNone(obs.valid(env))
+            self.assertEqual(obs.valid({"TEXINPUTS": os.pathsep.join(map(str, [back, front]))}),
+                             "search-changed")
+            (front/dep.name).write_bytes(dep.read_bytes())
+            self.assertEqual(obs.valid(env), "search-changed")
+            (front/dep.name).unlink()
+            st = font.stat()
+            font.write_bytes(b"other")
+            os.utime(font, ns=(st.st_atime_ns, st.st_mtime_ns))
+            self.assertEqual(obs.valid(env), "dependency-changed")
+
+    def test_dynamic_dependencies_cannot_enter_the_live_stack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"project.aux").write_bytes(b"")
+            env = dict(FORCE_SOURCE_DATE="1", SOURCE_DATE_EPOCH="0")
+            for extra in ("code.lua", "module.so", "module.dll", "script.sty"):
+                files = {"project.tex": b"x", extra: b"new"}
+                self.assertEqual(checkpoint.eligibility(root, env, "project.tex", files), "open-input-set")
+            for source in (br"\luafunction", br"\catcode", br"\pdfextension", b"a\rb", b"a\0"):
+                self.assertIsNotNone(checkpoint.eligibility(root, env, "project.tex",
+                                                           {"project.tex": source}))

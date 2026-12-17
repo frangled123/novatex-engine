@@ -97,7 +97,7 @@ def invoke(command, cwd, env, deadline, session=None):
     return raw
 
 
-def build(engine, folder, entry, env, session, deadline):
+def build(engine, folder, entry, env, session, deadline, *, execute=None):
     """Converge on the actual set of auxiliary files. Never replay side effects."""
     stem = Path(entry).stem
     previous = auxiliary(folder)
@@ -109,7 +109,7 @@ def build(engine, folder, entry, env, session, deadline):
         for path in (pdf, log):
             path.unlink(missing_ok=True)
         start = clock()
-        raw = invoke([engine, *FLAGS, entry], folder, env, deadline, session)
+        raw = (execute or invoke)([engine, *FLAGS, entry], folder, env, deadline, session)
         text = log.read_text(errors="replace")
         if issue := bench.BAD.search(text):
             raise ValueError(text[issue.start():].splitlines()[0])
@@ -172,6 +172,9 @@ class Job:
         self.session.close()
         self.tmp.cleanup()
 
+    def compile(self, current, deadline):
+        return build(self.engine, self.live, self.entry, self.env, self.session, deadline)
+
     def deliver(self, timeout=240, expected=None):
         start = clock()
         deadline = start + int(1e9*timeout)
@@ -181,7 +184,7 @@ class Job:
             if expected is not None and revision != expected:
                 raise ValueError("Stale request")
             synchronize(self.live, self.before, current)
-            pdf, records = build(self.engine, self.live, self.entry, self.env, self.session, deadline)
+            pdf, records = self.compile(current, deadline)
             data = pdf.read_bytes()
             pages = checked(data)
             digest = bench.sha(data)

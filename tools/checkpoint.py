@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Bounded Linux executor for the private, read-only-distribution review lab."""
 import ctypes
+from contextlib import closing
 import json
 import os
 from pathlib import Path
 import re
+import select
 import signal
 import socket
 import subprocess
@@ -12,15 +14,19 @@ import tempfile
 from time import monotonic_ns as clock
 
 if __package__:
-    from . import review_texmf as study
+    from . import checkpoint_guard as guard, review_texmf as study
 else:
+    import checkpoint_guard as guard
     import review_texmf as study
 
 need = study.need
-DYNAMIC = re.compile(rb"\\(?:directlua|latelua|lua(?:exec|function|call|bytecode)|openout|"
+DYNAMIC = re.compile(rb"\\(?:directlua|latelua|lua|openout|"
                      rb"openin|write|read(?![a-z])|inputlineno|time|elapsedtime|pdfelapsedtime|"
                      rb"randomseed|uniformdeviate|normaldeviate|pdfvariable|pdffile|"
-                     rb"special|immediate|catcode|scantokens|csname|everyjob)|\^\^", re.I)
+                     rb"special|immediate|catcode|scantokens|csname|everyjob|pdfextension|"
+                     rb"filemoddate|filesize|filedump|mdfivesum|sys_rand|newwrite|"
+                     rb"ExplSyntaxOn|primitive|endlinechar|inputencoding)|\^\^|"
+                     rb"\{(?:luacode|luatexbase|filecontents)|\.(?:so|dll|dylib)\b", re.I)
 OUTPUTS = (".log", ".pdf", ".fls", ".aux", ".toc", ".out")
 
 
@@ -34,11 +40,28 @@ def eligibility(folder, env, entry, files):
         return "open-input-set"
     if any(DYNAMIC.search(data) for data in files.values()):
         return "dynamic"
+    if any(len(data) > 16 << 20 or b"\0" in data or b"\r" in data.replace(b"\r\n", b"")
+           for data in files.values()):
+        return "input-layout"
     for p in folder.iterdir():
         if p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1:
             return "non-private"
         if p.name not in files and (p.stem != Path(entry).stem or p.suffix not in OUTPUTS):
             return "unknown-output"
+        if p.name not in files and p.suffix in (".aux", ".out", ".toc") and re.search(
+                rb"\\(?:directlua|luafunction|luabytecode|latelua|openout|immediate|write[0-9])",
+                p.read_bytes(), re.I):
+            return "dynamic-auxiliary"
+    try:
+        for group in guard.scope(env):
+            if isinstance(group, tuple):
+                root, files_in_scope = group
+                for name, _ in files_in_scope:
+                    p = Path(root)/name
+                    if p.suffix not in (".sty", ".tex", ".cls") or DYNAMIC.search(p.read_bytes()):
+                        return "open-search-set"
+    except (OSError, ValueError):
+        return "open-search-set"
     return None
 
 
@@ -91,12 +114,29 @@ class Executor:
         self.points = []
         self.history = []
         self.reap_ns = 0
+        self.observed = None
+        self.previous = None
+        self.serial = 0
+        self.adopted = False
 
     def __enter__(self):
+        # A cancelled fork chain may otherwise leave zombies with a container
+        # init that never waits. Reap only members of our own process group.
+        lib = ctypes.CDLL(None)
+        previous = ctypes.c_int()
+        need(lib.prctl(37, ctypes.byref(previous), 0, 0, 0) == 0, "Cannot check subreaper")
+        if not previous.value:
+            need(lib.prctl(36, 1, 0, 0, 0) == 0, "Cannot adopt cancelled workers")
+            self.adopted = True
         return self
 
     def __exit__(self, *args):
-        self.close()
+        try:
+            self.close()
+        finally:
+            if self.adopted:
+                need(ctypes.CDLL(None).prctl(36, 0, 0, 0, 0) == 0, "Cannot release subreaper")
+                self.adopted = False
 
     def receive(self):
         remaining = self.deadline-clock()
@@ -128,11 +168,17 @@ class Executor:
                         except ProcessLookupError:
                             pass
                         self.proc.wait(timeout=5)
+                        while True:
+                            try:
+                                os.waitpid(-self.proc.pid, 0)
+                            except ChildProcessError:
+                                break
         finally:
             for handle in (self.channel, self.stream, self.ledger):
                 if handle:
                     handle.close()
             self.proc = self.channel = self.stream = self.ledger = None
+            self.observed = self.previous = None
             self.points.clear()
             self.reap_ns += clock()-start
 
@@ -148,22 +194,41 @@ class Executor:
 
     def __call__(self, command, folder, env, stem, files):
         start = clock()
+        self.serial += 1
         try:
+            need(all((folder/name).read_bytes() == data for name, data in files.items()),
+                 "Unstaged revision")
             why = eligibility(folder, env, command[-1], files)
+            if not why and self.observed:
+                why = self.observed.valid(env)
+                need(not select.select([self.channel], [], [], 0)[0], "Holder died between passes")
             if why:
                 self.close()
-                sample, raw, end = study.execute([self.stock, *command[1:]], folder, env, stem)
+                sample, raw, end = study.execute([self.stock, *command[1:]], folder, env, stem,
+                                                 timeout=self.timeout)
                 sample.update(reason=why, resume=0, guard=sample.get("guard", 0)+end-start-sample["ns"])
             else:
-                sample, raw, end = self.run(command, folder, env, stem, files, start)
+                with closing(guard.Closes(folder)) as closes:
+                    sample, raw, end = self.run(command, folder, env, stem, files, start, closes)
+            need(all((folder/name).read_bytes() == data for name, data in files.items()),
+                 "Source changed during pass")
+            sample["serial"] = self.serial
+            end = clock()
+            sample["ns"] = end-start
             self.history.append(sample)
             return sample, raw, end
         except BaseException:
             self.close(abort=True)
             raise
 
-    def run(self, command, folder, env, stem, files, start):
+    def run(self, command, folder, env, stem, files, start, closes):
         self.deadline = start+int(self.timeout*1e9)
+        source = files[command[-1]]
+        changed = None
+        if self.previous is not None:
+            changed = next((i for i, pair in enumerate(zip(self.previous, source)) if pair[0] != pair[1]),
+                           min(len(self.previous), len(source)) if self.previous != source else None)
+        old = len(self.points)
         if self.ledger is None:
             self.ledger = Ledger(self.directory/"ledger.so")
         depth = self.ledger.select(folder, command, env, files)
@@ -177,7 +242,10 @@ class Executor:
         if depth:
             self.unwind(depth)
         sample = dict(epoch=epoch, guard=clock()-start, resume=depth, saved=[],
+                      invalidated=old-depth, changed_byte=changed,
                       boundary=self.points[-1] if depth else None, tail=None)
+        if depth and changed is not None:
+            need(self.points[-1]["pos"] <= changed, "Stale prefix")
         if depth:
             self.channel.sendall(b"R")
         else:
@@ -192,6 +260,10 @@ class Executor:
                 break
             if msg[0] == "SAVE":
                 index, pos, pages, lines, pid = map(int, msg[1:])
+                if not closes.clean() or not guard.local_inputs(folder, stem, command[-1]):
+                    self.channel.sendall(b"-")
+                    sample["refusal"] = "closed-writer-or-independent-read"
+                    continue
                 level, reads = self.ledger.save(folder, stem, files, command[-1], pos)
                 need(index == len(self.points)+1 == level, "Wrong checkpoint depth")
                 point = dict(pos=pos, pages=pages, lines=lines, reads=reads, pid=pid)
@@ -213,6 +285,30 @@ class Executor:
         if not self.points:
             self.close()
             sample["reason"] = "no-boundary"
+        else:
+            before = clock()
+            if self.observed is not None:
+                need(not self.observed.valid(env), "Dependency changed during restore")
+            try:
+                self.observed = guard.Observation(folder, env, stem, command)
+                sample.update(reads=len(self.observed.order), fonts=len(self.observed.fonts),
+                              dependencies=len(self.observed.paths))
+                self.previous = source
+            except (OSError, ValueError):
+                self.close()
+                sample["retired"] = "unobservable-dependency"
+            sample["guard"] += clock()-before
         end = clock()
         sample.update(ns=end-start, rss=rss)
         return sample, raw, end
+
+    def resident(self):
+        """Count proportional pages separately from the sum of shared RSS."""
+        stats = {"Rss": 0, "Pss": 0, "Private_Dirty": 0}
+        for point in self.points:
+            path = Path("/proc")/str(point["pid"])/"smaps_rollup"
+            for line in path.read_text().splitlines():
+                name, _, value = line.partition(":")
+                if name in stats:
+                    stats[name] += int(value.split()[0])
+        return stats
