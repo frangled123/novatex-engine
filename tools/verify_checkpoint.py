@@ -122,6 +122,8 @@ def run(args):
     try:
         with v.lab.lab(args, out) as (work, setup, trees):
             projects = [corpus.notebook(), *controls.trajectories(args), *corpus.frozen(args.docs)]
+            if args.ams:
+                projects.extend(corpus.supplement(args.docs, args.ams))
             for project in projects:
                 if args.only and project[0] not in args.only:
                     continue
@@ -146,4 +148,5 @@ if __name__ == "__main__":
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--only", action="append")
     parser.add_argument("--bodies", action="store_true")
+    parser.add_argument("--ams", type=Path)
     run(parser.parse_args())
