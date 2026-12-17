@@ -16,8 +16,13 @@ def identity(path):
     if not stat.S_ISREG(s.st_mode):
         raise ValueError("Expected regular external dependency")
     with path.open("rb") as stream:
-        return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns,
-                hashlib.file_digest(stream, "sha256").digest())
+        if hasattr(hashlib, "file_digest"):
+            digest = hashlib.file_digest(stream, "sha256")
+        else:  # Python 3.10
+            digest = hashlib.sha256()
+            while block := stream.read(256 * 1024):
+                digest.update(block)
+    return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns, digest.digest())
 
 
 def scope(env):
