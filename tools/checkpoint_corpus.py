@@ -53,3 +53,28 @@ The observer crossed the footbridge and checked the reading against the tide tab
         assert data.count(old) == 1
         versions.append((label, {"logbook.tex": data.replace(old, b"Evening measurement.")}))
     return "logbook", "control", "logbook.tex", versions + [("undo", base), ("redo", versions[1][1])]
+
+
+# Prospective supplement after the first cohort. Do not change an engine or
+# preflight policy after selecting these sources. Keep the original names on
+# disk and stage separate, renamed derivatives for the entire history.
+EXTRA = (
+    ("ams-sub", "subeqn.tex", "247e1fd6c56390c2d04af3a26a8ebe5842b3a2ce195d812552dc64a0bf9a80d3",
+     b"Label check: That was", b"Last check: Those were"),
+    ("ams-book", "testmath.tex", "9b311f1835266833ad40130e7a7a6361a950c965d308c02d567361e72ce74aa5",
+     b"unpublished.\n\n\\end{thebibliography}", b"unpublished manuscript.\n\n\\end{thebibliography}"),
+    ("encoding", "lualatex/luainputenc/test.tex",
+     "91fcd60cc333d00800426eba8d81b11b476b45d82cad35e8bba1b5e670f5e961", b"\nbla\n", b"\nFjord\n"),
+)
+
+
+def supplement(docs, ams):
+    for key, name, digest, old, new in EXTRA:
+        path = (docs if "/" in name else ams)/name
+        data = path.read_bytes()
+        if sha256(data).hexdigest() != digest or data.count(old) != 1:
+            raise ValueError("Unexpected supplementary input "+key)
+        entry = "review-"+key+".tex"
+        source = b"% NovaTeX review copy with a separate name.\n"+data
+        seed, edit = {entry: source}, {entry: source.replace(old, new)}
+        yield key, "supplement", entry, [("first", seed), ("edit", edit), ("undo", seed), ("redo", edit)]
