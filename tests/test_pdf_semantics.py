@@ -11,7 +11,8 @@ from unittest.mock import patch
 from pypdf import PdfReader, PdfWriter
 from pypdf.annotations import Link
 from pypdf.generic import (
-    ArrayObject, DecodedStreamObject, DictionaryObject, Fit, NameObject, NumberObject, TextStringObject,
+    ArrayObject, BooleanObject, DecodedStreamObject, DictionaryObject, Fit, NameObject, NullObject,
+    NumberObject, TextStringObject,
 )
 
 from tools import bench, bench_edits, compare_pdf
@@ -19,7 +20,7 @@ from tools import bench, bench_edits, compare_pdf
 
 def specimen(*, code="0041", font="Helvetica", x=20, title="Gauge", nested=True, dest=1,
              top=68, direct=False, url="https://example.invalid/a", role="P",
-             label="B", year=2025, renumber=False, identifier=False):
+             label="B", year=2025, renumber=False, identifier=False, remote=None):
     """A visible A, a named destination, outline, URI and tagged paragraph."""
     writer = PdfWriter()
     if renumber:
@@ -64,7 +65,18 @@ def specimen(*, code="0041", font="Helvetica", x=20, title="Gauge", nested=True,
     if not direct:
         writer.add_named_destination("gauge", dest, fit)
         link[NameObject("/Dest")] = TextStringObject("gauge")
-    writer.add_annotation(0, Link(rect=(42, 20, 72, 36), url=url))
+    second = writer.add_annotation(0, Link(rect=(42, 20, 72, 36), url=url))
+    if remote:
+        name, destination, window = remote
+        second[NameObject("/A")] = DictionaryObject({
+            NameObject("/S"): NameObject("/GoToR"),
+            NameObject("/F"): writer._add_object(DictionaryObject({
+                NameObject("/F"): TextStringObject(name)})),
+            NameObject("/D"): (TextStringObject(destination) if isinstance(destination, str) else
+                               ArrayObject([NumberObject(destination), NameObject("/XYZ"),
+                                            NumberObject(0), NumberObject(top), NullObject()])),
+            NameObject("/NewWindow"): BooleanObject(window),
+        })
     if identifier:
         writer.generate_file_identifiers()
     buf = BytesIO()
@@ -101,6 +113,28 @@ def document_items(path, field, pages, suffix):
 
 @unittest.skipUnless(POPPLER, "need Poppler")
 class Semantics(unittest.TestCase):
+    def test_remote_link_never_resolves_in_current_document(self):
+        def link(name="outside.pdf", dest=42, new=False, **kwargs):
+            pdf = PdfReader(BytesIO(specimen(remote=(name, dest, new), **kwargs)))
+            return bench.pdf_semantics.links(pdf, pdf.pages[0], pdf.named_destinations)[1]["target"]
+        a = link()
+        self.assertEqual(a["destination"], {"page": 43, "mode": "/XYZ", "args": [0, 68, None]})
+        self.assertEqual(link(dest="gauge")["destination"], {"name": "gauge"})
+        self.assertEqual(a, link(renumber=True))
+        for changed in (link("different.pdf"), link(dest=0), link(new=True), link(top=55)):
+            self.assertNotEqual(a, changed)
+        with self.assertRaisesRegex(RuntimeError, "remote"):
+            link(dest=-1)
+
+    def test_image_map_link_flag(self):
+        action = {"/S": "/URI", "/URI": "https://example.invalid/"}
+        original = bench.pdf_semantics.target(None, {"/A": action}, {})
+        action["/IsMap"] = BooleanObject(True)
+        self.assertNotEqual(original, bench.pdf_semantics.target(None, {"/A": action}, {}))
+        action["/IsMap"] = TextStringObject("yes")
+        with self.assertRaisesRegex(RuntimeError, "flag"):
+            bench.pdf_semantics.target(None, {"/A": action}, {})
+
     def test_document_items_use_earliest_physical_page(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp) / "a.pdf", Path(tmp) / "b.pdf"
