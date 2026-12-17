@@ -15,7 +15,7 @@ import tempfile
 import time
 from xml.etree.ElementTree import ParseError
 
-VERSION = "0.1.dev0"
+VERSION = "0.1.dev1"
 SUFFIXES = (".aux", ".toc", ".lof", ".lot", ".out", ".fls", ".log", ".synctex.gz", ".bcf", ".blg")
 DISABLE = ("NOVATEX_PROFILE", "NOVATEX_SESSION", "NOVATEX_FORMAT", "NOVATEX_TOKENS", "NOVATEX_NODES",
            "NOVATEX_DISPATCH", "NOVATEX_READAHEAD", "NOVATEX_ARGUMENT")
@@ -71,7 +71,31 @@ def check_runtime(bench):
     return dict(version=VERSION, tools=tools, pdf_readers=bench.pdf_semantics.VERSIONS)
 
 
-def build(bench, engine, root, files, entry, folder, deadline):
+def check_request(deadline, cancel):
+    check(time.monotonic() < deadline, "Build deadline expired")
+    check(not cancel or not os.path.lexists(cancel), "Build cancelled")
+
+
+def ordinary_aux(folder, entry, aux):
+    """One pass for a literal article with no lookup or previous-run consumers."""
+    source = (folder / entry.name).read_text(encoding="utf-8", errors="replace")
+    if not re.fullmatch(r"\s*\\documentclass\{article\}\s*\\begin\{document\}"
+                        r"[\w\s.,:!?()=+\-]*\\end\{document\}\s*", source):
+        return False
+    name = entry.stem + ".aux"
+    return set(aux) == {name} and bool(re.fullmatch(
+        rb"\\relax\s*(?:\\gdef\s*\\@abspage@last\{\d+\}\s*)?", (folder / name).read_bytes()))
+
+
+def pass_reason(bench, before, aux, log, simple):
+    if bench.REPEAT.search(log):
+        return "rerun-requested"
+    if before is None:
+        return "plain-article" if simple else "establish-aux"
+    return "stable" if before == aux else "aux-changed"
+
+
+def build(bench, engine, root, files, entry, folder, deadline, *, calls, cancel=None, normal=False):
     folder.mkdir()
     job = entry.stem
     for name, expected in files.items():
@@ -83,16 +107,23 @@ def build(bench, engine, root, files, entry, folder, deadline):
     log = folder / (job + ".log")
     before = None
     times = []
-    for _ in range(bench.MAX_PASSES):
+    for index in range(bench.MAX_PASSES):
         start = time.monotonic()
         pdf.unlink(missing_ok=True)
         log.unlink(missing_ok=True)
-        check(start < deadline, "Build deadline expired")
-        proc = subprocess.run([engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
-                               "-no-shell-escape", "--nosocket", "-recorder", "./" + entry.name],
-                              cwd=folder, env=bench.ENV, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=deadline-start)
-        times.append(round(1000*(time.monotonic()-start), 3))
+        check_request(deadline, cancel)
+        call = dict(stage=folder.name, number=index+1, reason="initial" if not index else calls[-1]["end"],
+                    end="failed")
+        calls.append(call)
+        try:
+            proc = subprocess.run([engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
+                                   "-no-shell-escape", "--nosocket", "-recorder", "./" + entry.name],
+                                  cwd=folder, env=bench.ENV, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=deadline-start)
+        finally:
+            call["ms"] = round(1000*(time.monotonic()-start), 3)
+            times.append(call["ms"])
+        check_request(deadline, cancel)
         if proc.returncode:
             raise RuntimeError(proc.stdout.decode(errors="replace")[-1400:])
         text = log.read_text(errors="replace")
@@ -102,13 +133,16 @@ def build(bench, engine, root, files, entry, folder, deadline):
               "Bibliography preprocessing required")
         aux = {p.relative_to(folder).as_posix(): digest(p) for p in folder.rglob("*")
                if p.is_file() and p.suffix in bench.AUX}
-        if aux == before and not bench.REPEAT.search(text):
+        call["end"] = pass_reason(bench, before, aux, text,
+                                  normal and not index and ordinary_aux(folder, entry, aux))
+        if call["end"] in ("plain-article", "stable"):
             break
         before = aux
     else:
         raise RuntimeError("Unresolved references or unstable auxiliary files")
     check(pdf.is_file() and not pdf.is_symlink(), "Missing complete PDF")
     check(all(digest(folder / k) == v for k, v in files.items()), "Build modified its inputs")
+    inspect = time.monotonic()
     result = bench.fingerprint(pdf, 120)
     with bench.pdf_semantics.pymupdf.open(pdf) as doc:
         glyphs = [bench.measurements.digest(bench.pdf_semantics.glyph_trace(page)) for page in doc]
@@ -119,7 +153,7 @@ def build(bench, engine, root, files, entry, folder, deadline):
     check(any(f["kind"] == "format" for f in manifest["files"]), "Missing format recording")
     warnings = [s for s in text.splitlines() if "Warning:" in s or "Underfull " in s]
     result.update(aux=aux, glyphs=glyphs, generated=generated, manifest=manifest, passes_ms=times,
-                  warnings=warnings)
+                  warnings=warnings, inspect_ms=round(1000*(time.monotonic()-inspect), 3))
     return result, pdf
 
 
@@ -136,13 +170,50 @@ def compile_entry(bench, args, runtime, root, output):
     files = snapshot(root, job)
     check(Path(args.entry.name) in files, "Missing source")
     revision = bench.measurements.digest(sorted((p.as_posix(), h) for p, h in files.items()))
-    note = dict(version=VERSION, revision=revision, mode="full", verified=False)
+    calls = []
+    note = dict(version=VERSION, revision=revision, mode="full", verified=False, calls=calls)
     with tempfile.TemporaryDirectory(dir=output) as d:
         work = Path(d)
 
-        def run(name, engine):
+        def run(name, engine, *, normal=False):
             print("Building", name, file=sys.stderr)
-            return build(bench, engine, root, files, args.entry, work / name, deadline)
+            return build(bench, engine, root, files, args.entry, work / name, deadline,
+                         calls=calls, cancel=args.cancel_file, normal=normal)
+
+        def publish(target, pdf, inspected):
+            t = time.monotonic()
+            check(runtime == check_runtime(bench), "Local TeX or PDF tools changed")
+            for item, directory in inspected:
+                folder = work / directory
+                check(bench.measurements.tex_inputs(folder, jobname=job, all_recorded=True) == item["manifest"],
+                      "Resource changed before publication")
+                check(digest(folder / pdf.name) == item["pdf_sha256"], "PDF changed before publication")
+                check(all(digest(folder / p) == h for p, h in item["generated"].items()),
+                      "Auxiliary changed before publication")
+            check(snapshot(root, job) == files, "Source revision changed")
+            check_request(deadline, args.cancel_file)
+            os.replace(pdf, target)
+            item = inspected[-1][0]
+            return dict(output=target.relative_to(output).as_posix(), sha256=item["pdf_sha256"],
+                        pages=len(item["pages"]), passes_ms=item["passes_ms"], warnings=item["warnings"],
+                        engine=runtime["tools"]["lualatex"], inputs=bench.measurements.digest(item["manifest"]),
+                        inspect_ms=sum(r["inspect_ms"] for r, _ in inspected),
+                        publish_ms=round(1000*(time.monotonic()-t), 3),
+                        elapsed_ms=round(1000*(time.monotonic()-start), 3))
+
+        if args.preview or args.native:
+            mode = "preview" if args.preview else "native"
+            side = output / ".novatex"
+            side.mkdir(mode=0o700, exist_ok=True)
+            trial, pdf = run(mode, original, normal=True)
+            target = side / (mode + ".pdf")
+            result = dict(note, mode=mode, status="unverified" if args.preview else "native",
+                          **publish(target, pdf, [(trial, mode)]))
+            if not args.audit:
+                return result
+            # Synchronous audit has the same revision, lock and deadline as the draft.
+            note["preview_ms"] = result["elapsed_ms"]
+            print(json.dumps(result), file=sys.stderr, flush=True)
 
         ref, _ = run("clean", original)
         trial = None
@@ -162,21 +233,9 @@ def compile_entry(bench, args, runtime, root, output):
         if trial is None:
             trial, pdf = run("full", original)
             check(not compare(bench, ref, trial), "Independent original output did not repeat")
-        check(runtime == check_runtime(bench), "Local TeX or PDF tools changed")
-        for item, directory in [(ref, "clean"), (trial, "candidate" if note["mode"] == "candidate" else "full")]:
-            folder = work / directory
-            check(bench.measurements.tex_inputs(folder, jobname=job, all_recorded=True) == item["manifest"],
-                  "Resource changed before publication")
-            check(digest(folder / pdf.name) == item["pdf_sha256"], "PDF changed before publication")
-            check(all(digest(folder / p) == h for p, h in item["generated"].items()),
-                  "Auxiliary changed before publication")
-        check(snapshot(root, job) == files, "Source revision changed")
-        check(time.monotonic() < deadline, "Deadline before publication")
-        os.replace(pdf, output / pdf.name)
-        note.update(verified=True, output=pdf.name, sha256=trial["pdf_sha256"], pages=len(trial["pages"]),
-                    clean_passes_ms=ref["passes_ms"], passes_ms=trial["passes_ms"], warnings=trial["warnings"],
-                    engine=runtime["tools"]["lualatex"], inputs=bench.measurements.digest(trial["manifest"]),
-                    elapsed_ms=round(1000*(time.monotonic()-start), 3))
+        directory = "candidate" if note["mode"] == "candidate" else "full"
+        note.update(verified=True, status="verified", clean_passes_ms=ref["passes_ms"],
+                    **publish(output / pdf.name, pdf, [(ref, "clean"), (trial, directory)]))
         return note
 
 
@@ -190,7 +249,13 @@ def main():
     group = cli.add_mutually_exclusive_group()
     group.add_argument("--candidate", help="optional trusted LuaLaTeX-compatible executable")
     group.add_argument("--full", action="store_true", help="use only local TeX Live (default)")
+    group.add_argument("--native", action="store_true", help="ordinary local build, separate native.pdf")
+    group.add_argument("--preview", action="store_true", help="unverified draft, separate preview.pdf")
+    cli.add_argument("--audit", action="store_true", help="run the full check after emitting the draft")
+    cli.add_argument("--cancel-file", type=Path, help="stop at pass and publication boundaries if present")
     args = cli.parse_args()
+    if args.audit and not args.preview:
+        cli.error("--audit requires --preview")
     if __package__:
         from . import bench
     else:
@@ -215,7 +280,8 @@ def main():
         with stamp.open("x", encoding="ascii") as f:
             f.write(identity)
     check(stamp.is_file() and not stamp.is_symlink() and stamp.read_text(encoding="ascii") == identity
-          and all(p.name in (stamp.name, name) and p.is_file() and not p.is_symlink() for p in output.iterdir()),
+          and all(not p.is_symlink() and ((p.name in (stamp.name, name) and p.is_file())
+                  or (p.name == ".novatex" and p.is_dir())) for p in output.iterdir()),
           "Output is busy or belongs to another project")
     lock = output / ".busy"
     with lock.open("x"):

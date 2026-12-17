@@ -53,6 +53,25 @@ def run(args):
     pdf = output / "survey.pdf"
     check(a["verified"] and a["mode"] == "full" and a["pages"] == 2 and len(a["passes_ms"]) >= 2
           and build_twins.sha(pdf) == a["sha256"], "First publication failed")
+    check(len(a["calls"]) == len(a["clean_passes_ms"]) + len(a["passes_ms"])
+          and a["calls"][0]["end"] == "rerun-requested", "Missing engine call trace")
+    draft = json.loads(execute(*base, "--preview"))
+    check(not draft["verified"] and draft["status"] == "unverified"
+          and len(draft["calls"]) >= 2 and draft["calls"][-1]["end"] == "stable"
+          and build_twins.sha(output / draft["output"]) == draft["sha256"]
+          and build_twins.sha(pdf) == a["sha256"], "Preview changed the verified PDF")
+    cancel = root / "cancel"
+    cancel.touch()
+    check("cancelled" in execute(*base, "--preview", "--audit", "--cancel-file", cancel, success=False)
+          and build_twins.sha(pdf) == a["sha256"], "Cancelled audit replaced a PDF")
+    plain = root / "plain"
+    plain.mkdir()
+    short = plain / "letter.tex"
+    short.write_bytes(br"\documentclass{article}\begin{document}Tide 76.\end{document}")
+    native = json.loads(execute(short, "--output", root / "rapid", "--native"))
+    check(not native["verified"] and native["status"] == "native" and len(native["calls"]) == 1
+          and native["calls"][0]["end"] == "plain-article", "Unexpected simple document pass")
+    print("Verified CLI single pass, reference convergence, separate draft and cancellation", flush=True)
     chapter.write_bytes(source + b"\nA new low tide.\n")
     b = json.loads(execute(*base, "--candidate", root / "absent"))
     check(b["mode"] == "full-fallback" and b["revision"] != a["revision"] and b["sha256"] != a["sha256"]
