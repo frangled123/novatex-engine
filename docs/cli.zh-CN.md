@@ -1,6 +1,6 @@
 # 本地开发者预览
 
-本地源码工具的版本为 `0.1.dev6`。该编号只用于识别开发构建，未创建发布或标签。预览包只装一个名为 `novatex-dev.pyz` 的 Python 源码归档。不会安装 TeX 引擎、模板、字体或系统命令，不改 PATH、发行版或注册表。请保留用于安装的源码版本供核验和卸载。查看[外部依赖与许可范围](third-party.zh-CN.md)。
+本地源码工具的版本为 `0.1.dev7`。该编号只用于识别开发构建，未创建发布或标签。预览包只装一个名为 `novatex-dev.pyz` 的 Python 源码归档。不会安装 TeX 引擎、模板、字体或系统命令，不改 PATH、发行版或注册表。请保留用于安装的源码版本供核验和卸载。查看[外部依赖与许可范围](third-party.zh-CN.md)。
 
 ## 安装和卸载
 
@@ -210,3 +210,53 @@ done
 `probes.json` 仅用于定位。`phases` 需要本机 `strace` 和跟踪自有子进程的权限。只跟踪父引擎，用首次输出截断、创建子进程和成功等待的边界估计复位、创建及子进程区间。其余协议与复核留在 `resume`。启动时跟踪扰动大，缺分界记为 `missing_splits`。`ns` 只给前台各嵌套调用的独占时间，包含等待，和为 `wall_ns`。请求外计时 `ms` 另含启动及响应传输等。后台 `parallel_work_ns` 已与前台重叠，不加入总账。`read_bytes` 只统计 Python 的 `Path.read_bytes`，不代表磁盘流量。
 
 `memory` 以约 50 毫秒间隔对原版引擎树或安装版 CLI 树做相同的 Linux `smaps_rollup` 扫描。用父子关系和启动时刻复核身份，区分 CLI、引擎、子进程和其他工具。各项先按同一扫描求和再分别取峰值。RSS 会重复计算共享页，PSS 按共享者分摊，私有页计干净、脏及私有大页。顺序扫描并非原子快照，可能漏掉短进程。保留各次耗时、缺样、响应后驻留及退出后观察到的进程是否消失。没有可靠样本时留空。采样运行不用于加速结论。
+
+### 段落设置与辅助文件
+
+`--layout-aux` 默认关闭。它只适用于同一个受信工程的稳定预览，不能与审计或正式成品组合。它不依赖 Linux 的进程快照。按上文的请求协议运行，去掉这一个开关即可撤销。
+
+```sh
+python3 tools/package_preview.py install out/layout-cli
+python3 -I out/layout-cli/novatex-dev.pyz "project/main.tex" --output out/layout \
+  --preview --stable-session --layout-aux
+```
+
+支持原有的普通文章或固定中文数学导言，在 `\begin{document}` 前允许一至两条形如 `\setlength{\parindent}{1.5em}` 或 `\setlength{\parskip}{4pt}` 的指令。长度限非负字面量，整数一至两位，小数至多两位，单位限 `pt`、`em`、`ex`、`mm`。正文和逐层输入仍须全部符合原语法。新增、删除或改变设置时，去掉设置的主文件及其余源文件必须相同。若同时改正文，先冷编。保留同样设置时可以正常改正文和子文件。自定义搜索覆盖、未识别的宏包、用户宏、动态 Lua、外部写入和任意旧工程辅助文件均不在适用范围内。仍须信任工具链和发行版，语法检查不提供沙箱。
+
+每次在复用前检查输入顺序、运行环境、工具、私有文件、上次预览、依赖清单、查找顺序及命中内容。只接受本会话上次完整收敛后产生的唯一 `.aux`，要求摘要相符，大小不超过 1 MiB，逐行只含规定的起始记号、节目录行、数字节标签和末页记录。其他文件即使扩展名相同也不能据此执行。退出既有引擎，清理旧私有目录，再把核验过的字节和本次源文件写入新目录。每次都启动普通引擎，按日志与辅助文件内容决定是否再排，重新检查完整 PDF 和依赖。发现后置查找证据失效时丢弃尝试，另起目录冷编。输入竞争、取消或编译错误会拒绝发布，保留上次好结果。退出会话时清理私有目录。
+
+`layout_aux` 记录 `seeded`、`cold`、`discarded`、`inactive` 或不支持原因。`engine_session.reason=layout-only` 表示没有复用引擎。设置没有改变且前后都不含设置指令时，按原有会话路径执行。预览仍为 `unverified`，只有另外请求 `--full` 才执行独立双路核验。
+
+#### 本地复测
+
+沿用上文同源 `-O2` 的 Linux 构建及字体缓存。先把 #60 的准确版本安装到独立目录。每次使用全新的输出目录，串行运行。故障检查使用本机 LuaLaTeX，含同名类文件优先级、等长替换并还原时间戳、损坏的辅助文件、含空格路径、撤销、取消和错误定位。
+
+```sh
+set -e
+mkdir out/src60
+git archive 93663e28e52d6b84ecb1a5ea000707eee47022fc | tar -x -C out/src60
+python3 out/src60/tools/package_preview.py install out/cli60
+set -- --twins out/twins --engine out/session --baseline out/cli60/novatex-dev.pyz
+python3 tools/check_layout.py --output out/layout-faults
+for c in sundial holdout canopy; do
+  python3 tools/bench_layout.py "$@" --memory --case "$c" --output "out/layout-memory-$c"
+done
+for c in holdout canopy; do
+  python3 tools/bench_layout.py "$@" --diagnose --case "$c" --output "out/layout-cold-$c"
+done
+for t in 1 2 3; do
+  for c in holdout canopy sundial shuttle loom session; do
+    python3 tools/bench_layout.py "$@" --trial "$t" --case "$c" --output "out/layout-$c-$t"
+  done
+done
+for c in grid echo; do
+  python3 tools/bench_layout.py "$@" --case "$c" --output "out/layout-$c"
+done
+for c in shuttle loom; do
+  python3 tools/bench_layout.py "$@" --sustained --case "$c" --output "out/layout-long-$c"
+done
+```
+
+`comparison.json` 保存每次修订、次序、工具和源码摘要、轮次、差异及耗时。沿用原始短历史，另有独立的[影长观测稿](../benchmarks/sundial/main.tex)，分三页介绍模型、读数及误差。每次改稿轮换六路，三次独立短会话按轮换表隔行取序。持续改稿的每类编辑每六次覆盖所有位置和相邻先后关系。`retained` 是原版保留辅助，`clean` 是原版每次全新目录。`baseline` 是 #60 安装版。`off` 与 `on` 使用同一份当前安装版，仅后者加 `--layout-aux`。三路预览均开启引擎会话、重叠检查和分组查找。`strict` 独立启动当前安装版，使用原版做两次全新构建，其轮数合计两路。每次都相对 `clean` 做完整 PDF 和可见写入检查，另存完整文件散列和逐字节诊断 `byte_comparison`。只有文件长度相同且差异完全落在 `startxref` 所指交叉引用流字典的两个固定长度十六进制标识符内，才记录 `xref-id-only`。这种情况仍算字节不同，不能替代任一原有检查。读回各路成品的跨路比较不计入请求耗时。
+
+`totals` 含会话退出。`parts_ms` 将每次请求分成首轮、后续调用、前置检查、丢弃、检查成品、建立证据、发布和余项。余项包含进程与协议等开销。重叠观察与子进程恢复时间不重复相加。短历史仅作配对描述。`--memory` 另跑上述 Linux 进程树采样。`--diagnose` 只对两份带外写稿跑原版两路和 #60，在原六次请求后追加无修改与撤销，逐轮记录辅助文件、外部依赖与 `main.events` 摘要。诊断的依赖和外写检查耗时仅指额外读回，写入本身包含在引擎时间内。每 10 毫秒尝试观察 `.aux` 首次为空的时刻，近似定位启动到正文附近的耗时。该区间包含引擎启动和依赖加载，不能单独归因于导言，漏采时为空。两种观察均不参与性能配对。

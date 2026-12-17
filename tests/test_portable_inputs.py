@@ -140,7 +140,7 @@ class Publication(unittest.TestCase):
         self.attempts.append(retained is not None)
         pdf.write_bytes(str(len(self.attempts)).encode())
         aux = folder / "main.aux"
-        aux.write_bytes(b"proof")
+        aux.write_bytes(getattr(self, "aux_data", b"proof"))
         calls.append(dict(number=1))
         hashes = {"main.aux": state.sha(aux)}
         row = dict(manifest=self.manifest, pdf_sha256=state.sha(pdf), generated=hashes, aux=hashes,
@@ -172,6 +172,29 @@ class Publication(unittest.TestCase):
         self.assertEqual(self.attempts, [False, True, False])
         self.assertEqual(len(row["calls"]), 2)
         self.assertEqual(self.target.read_bytes(), b"3")
+        self.assertIsNone(self.session.saved)
+
+    def test_layout_discards_new_tree_on_late_search_change(self):
+        self.session.layout_aux = True
+        self.aux_data = b"\\relax \n\\gdef \\@abspage@last{3}\n"
+        self.request()
+        previous = self.session.saved["folder"]
+        self.entry.write_bytes(self.entry.read_bytes().replace(br"\begin", br"\setlength{\parskip}{4pt}\begin"))
+        with patch.object(self.session, "evidence", side_effect=[self.key, b"changed"]):
+            row = self.request()
+        self.assertEqual((row["layout_aux"], row["reason"]), ("discarded", "post-pass-evidence"))
+        self.assertEqual((row["discarded_calls"], self.attempts), (1, [False, True, False]))
+        self.assertFalse(previous.exists())
+        self.assertEqual(self.target.read_bytes(), b"3")
+        self.assertIsNone(self.session.saved)
+
+    def test_layout_never_uses_unrecognised_old_output(self):
+        self.session.layout_aux = True
+        self.request()
+        self.entry.write_bytes(self.entry.read_bytes().replace(br"\begin", br"\setlength{\parskip}{1em}\begin"))
+        row = self.request()
+        self.assertEqual((row["reason"], row["evidence_issue"]), ("unsafe-aux", "unsafe-aux"))
+        self.assertEqual(self.attempts, [False, False])
         self.assertIsNone(self.session.saved)
 
     def test_corrupt_tree_and_draft_require_cold_builds(self):

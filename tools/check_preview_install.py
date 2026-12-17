@@ -32,6 +32,8 @@ def sequence(program, stage, env, entry, output, leaf, amended, label):
     stamp = leaf.stat()
     check(len(source) == len(amended) and source != amended, "Invalid edit")
     switches = ["--overlap-checks", "--cancel-file", cancel]
+    if label == "article":
+        switches.append("--layout-aux")
     if label == "math":
         switches.extend(["--engine-session", stage / "no-engine-here", "--parallel-lookups"])
     with stable.editor(program, entry, output, cwd=stage, env=env, switches=switches) as send:
@@ -84,6 +86,22 @@ def sequence(program, stage, env, entry, output, leaf, amended, label):
                   and before["glyphs"] == retry["glyphs"], "Stale state survived error recovery")
             print("Verified stable CLI", second["decision"], first.get("retired", "-"),
                   "and stale request", flush=True)
+            try:
+                leaf.write_bytes(source.replace(br"\begin", br"\setlength{\parindent}{0pt}\begin"))
+                layout, adjusted = read(8)
+                check(layout["calls"] and adjusted["pages"][0]["text"] == before["pages"][0]["text"]
+                      and adjusted["pages"][0]["positions"] != before["pages"][0]["positions"],
+                      "Paragraph setting did not reach the installed preview")
+                if layout["layout_aux"] == "seeded":
+                    check(len(layout["calls"]) == 1 and layout["calls"][0]["end"] == "stable",
+                          "Layout auxiliary did not converge")
+                else:
+                    check(layout["decision"] == "cold" and len(layout["calls"]) >= 2,
+                          "Unexpected layout recovery")
+                print("Installed paragraph change", layout["layout_aux"], len(layout["calls"]),
+                      layout.get("reason", "-"), flush=True)
+            finally:
+                leaf.write_bytes(source)
         print("Session trace", label, *(r["decision"] + "/" + str(len(r["calls"])) + "/" +
               r.get("evidence_issue", r.get("retired", r.get("reason", "ok")))
               for r in (first, second, edit, restored)), flush=True)

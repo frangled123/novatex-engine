@@ -1,0 +1,24 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math}
+\setmathfont{XITSMath-Regular.otf}
+\setlength{\parskip}{4pt}
+\begin{document}
+\section{用影长测旗杆}\label{model}
+操场地面平整，把一根直尺竖直插在旗杆附近。两人同时标出影子的尖端，从尺脚和杆脚各量到相应的标记。
+
+设尺的地上部分高 \(h\)，尺影长 \(a\)，杆影长 \(b\)。如果日光在这段距离内看作平行光线，两组三角形相似。旗杆高度为
+\[
+ H=h\frac{b}{a}.
+\]
+同一次观测的长度先换算到同一单位。第~\pageref{bounds}~页用上下界检查估计是否可信。
+\newpage
+\input{survey/procedure.tex}
+\newpage
+\section{把读数误差带回模型}\label{bounds}
+若第~\ref{sample}~节的尺影读数偏小，按第~\ref{model}~节计算的高度偏大。设量影长的误差不超过 \(d\)，并且 \(0\le d\le a/2\)。忽略直尺高度的误差，可以得到
+\[
+ h\frac{b-d}{a+d}\le H\le h\frac{b+d}{a-d}.
+\]
+试把两端分别代入实际读数。若只允许重测一个量，优先复核哪个影长？说明理由。
+\end{document}

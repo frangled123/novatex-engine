@@ -77,25 +77,26 @@ def tool_env(base, key, launcher):
     return dict(bench.ENV, PATH=str(directory) + os.pathsep + bench.ENV["PATH"])
 
 
-def compare(builds, paths, *, last_page=None):
+def compare(builds, paths, *, last_page=None, reference="retained"):
     proofs = {}
     for key, path in paths.items():
         row = builds[key]
         proof = dict(daily.check_pdf(path), aux=row["aux"], generated=row["generated"], warnings=row["warnings"])
         proofs[key] = proof
+        row["pdf_sha256"] = proof["pdf_sha256"]
         row["pages"] = len(proof["pages"])
         row["evidence_sha256"] = bench.measurements.digest(proof)
         row["visual_sha256"] = bench.measurements.digest([p["pixels"] for p in proof["pages"]])
-    ref = proofs["retained"]
+    ref = proofs[reference]
     if last_page is not None:
         first = "".join(ref["pages"][0]["words"])
         label = (r"\newlabel{last}{{8}{" + str(last_page) + "}").encode()
         require(len(ref["pages"]) == last_page and f"末页即第{last_page}页" in first
-                and label in paths["retained"].with_suffix(".aux").read_bytes(),
+                and label in paths[reference].with_suffix(".aux").read_bytes(),
                 "The page reference on the first page did not propagate")
     return {key: bench.differences(ref, proof) +
             [field for field in ("glyphs", "generated", "warnings") if ref[field] != proof[field]]
-            for key, proof in proofs.items() if key != "retained"}
+            for key, proof in proofs.items() if key != reference}
 
 
 def summarize(report):
