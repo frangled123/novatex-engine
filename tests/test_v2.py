@@ -3,11 +3,12 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
-from tools import v2_corpus, verify_v2 as verify
+from tools import v2_corpus, v2_state, verify_v2 as verify
 
 
 class V2Controls(unittest.TestCase):
@@ -49,3 +50,35 @@ class V2Controls(unittest.TestCase):
                 if Path(path).name == name:
                     self.assertEqual(data.count(old.encode()), 1)
                     self.assertNotEqual(old, new)
+
+    def test_v2_immutable_image_and_stale_channels(self):
+        if sys.platform != "linux" or not hasattr(os, "memfd_create"):
+            with self.assertRaisesRegex(ValueError, "requires Linux"):
+                v2_state.Session("B")
+            return
+        with v2_state.Session("B") as session:
+            cfg, (fd,) = session.begin({"NOVATEX_V2_A": "1", "NOVATEX_V2_BASE": "0"})
+            self.assertNotIn("NOVATEX_V2_A", cfg)
+            self.assertEqual(cfg["NOVATEX_V2_BASE"], str(fd))
+            with self.assertRaisesRegex(ValueError, "busy"):
+                session.begin({})
+            os.write(fd, b"isolated")
+            v2_state.seal(fd)
+            with self.assertRaises(OSError):
+                os.pwrite(fd, b"x", 0)
+            session.finish()
+            self.assertEqual(session.begin({})[1], (fd,))
+            self.assertEqual(os.pread(fd, 8, 0), b"isolated")
+            session.finish()
+        with self.assertRaisesRegex(ValueError, "Expired"):
+            session.begin({})
+        with v2_state.Session("B") as session:
+            session.begin({})
+            with self.assertRaisesRegex(ValueError, "seal"):
+                session.finish()
+
+    def test_v2_requires_real_format_hits(self):
+        verify.check_trace({"B": [1, 100, 900, 400]}, "B")
+        for trace in ([0, 0, 100, 50], [2, 100, 900, 400], [1, 100, 100, 200]):
+            with self.assertRaises(ValueError):
+                verify.check_trace({"B": trace}, "B")

@@ -3,17 +3,19 @@
 """Local Linux V2 controls. Retain the same actual resources and per-pass delivery checks."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 
 if __package__:
-    from . import build_v2, check_tokens, review_fmt_restore as common, review_lpeg_span as lab
+    from . import build_v2, check_tokens, review_fmt_restore as common, review_lpeg_span as lab, v2_state
 else:
     import build_v2
     import check_tokens
     import review_fmt_restore as common
     import review_lpeg_span as lab
+    import v2_state
 
 g, study, need = lab.g, lab.study, lab.need
 ROOT = build_v2.ROOT
@@ -38,6 +40,11 @@ def decode(raw, inputs):
 
 
 def check_trace(result, modules):
+    if "B" in modules:
+        hit, calls, length, data = result["B"]
+        need(hit in (0, 1) and calls > 0 and 0 < data < length <= 64 << 20, "No format data")
+    else:
+        need("B" not in result, "Unexpected format use")
     if "A" in modules:
         used, *sizes = result["A"]
         need(len(sizes) == 7 and min(sizes) > 0 and used == sum(sizes) <= 512 << 20
@@ -123,7 +130,71 @@ def context(work, setup, trees, engine):
     return dict(error=error, samples=samples)
 
 
-CHECKS = {"A": context}
+def invalid_images(work, env, engine, channel):
+    """Try changes independently, including the same bytes under a higher-priority name."""
+    fd = channel.base
+    size = channel.resident_bytes()
+    rejected = {}
+    for case, reason in (("truncated", "integrity"), ("flipped", "integrity"),
+                         ("version", "build-or-abi"), ("search", "selection"),
+                         ("shadow", "selection"), ("damaged-format", "format-content")):
+        with tempfile.TemporaryDirectory(dir=work) as tmp:
+            cwd = Path(tmp)
+            (cwd/"main.tex").write_bytes((FIXTURES/"cases/core.tex").read_bytes())
+            cfg = env | settings("B")
+            if case == "search":
+                cfg["TEXFORMATS"] = str(cwd)+":"+env["TEXFORMATS"]
+            if case in ("shadow", "damaged-format"):
+                # Ask Kpathsea to open another file. Never mutate the installed format.
+                data = (Path(env["TEXFORMATS"])/"lualatex.fmt").read_bytes()
+                if case == "damaged-format":
+                    data = data[:-1]+bytes([data[-1]^1])
+                (cwd/"lualatex.fmt").write_bytes(data)
+                cfg["TEXFORMATS"] = str(cwd)
+            test = os.memfd_create("nv2-negative", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+            try:
+                n = size-int(case == "truncated")
+                need(os.sendfile(test, fd, 0, n) == n, "Short witness")
+                if case in ("flipped", "version"):
+                    pos = 2 if case == "version" else n-15
+                    os.pwrite(test, bytes([os.pread(fd, 1, pos)[0]^1]), pos)
+                v2_state.seal(test)
+                cfg["NOVATEX_V2_BASE"] = str(test)
+                p = subprocess.run(common.command(engine), cwd=cwd, env=cfg, pass_fds=(test,),
+                                   capture_output=True, timeout=25, stdin=subprocess.DEVNULL)
+                need(p.returncode == 1 and ("rejected B "+reason).encode() in p.stderr and
+                     not (cwd/"main.pdf").exists(), f"Failed rejection {case} {p.stderr[-160:]}")
+                rejected[case] = reason
+            finally:
+                os.close(test)
+    return rejected
+
+
+def foundation(work, setup, trees, engine):
+    live = work/"current"
+    samples = []
+    for modes in ("AB", "B"):
+        with v2_state.Session(modes) as session:
+            for i, case in enumerate(("core", "drawing", "core") if modes == "AB" else ("core",)):
+                files = {"main.tex": (FIXTURES/"cases"/(case+".tex")).read_bytes()}
+                ref, original = measure(setup, trees, live, "main.tex", files)
+                lab.reset(live)
+                _, row = measure(dict(setup, session=session), trees, live, "main.tex", files,
+                                 exe=engine, modules=modes, ref=ref)
+                need(row["evidence"] == original["evidence"], "Restored execution differs")
+                seq = [s["trace"]["B"] for s in row["samples"]]
+                need([s[0] for s in seq] == [int(i != 0), 1] and
+                     all(s[2] == session.resident_bytes() for s in seq), "Missed reuse")
+                print(case, modes, row["bytes"], seq, flush=True)
+                samples.append(summary(row))
+                lab.reset(live)
+            if "A" in modes:
+                rejected = invalid_images(work, trees.arms["B"], engine, session)
+                print("Rejected", rejected, flush=True)
+    return dict(samples=samples, rejected=rejected)
+
+
+CHECKS = {"A": context, "B": foundation}
 
 
 def run(args):

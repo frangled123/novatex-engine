@@ -17,8 +17,9 @@ else:
 
 native, need, ROOT = recipe.native, recipe.need, recipe.ROOT
 PATCH = "patches/0012-v2.patch"
-FILES = ("engine/v2/arena.rs", "engine/v2/context.h", "engine/v2/context.inc")
+FILES = ("engine/v2/arena.rs", "engine/v2/context.h", "engine/v2/context.inc", "engine/v2/image.inc")
 SOURCES = {
+    "tex/texfileio.c": recipe.SOURCES["tex/texfileio.c"],
     "tex/mainbody.c": "1d56b3ce6d92b61c996757151b887eaf2442ce10f7f55bfb15a932ce6cc08901",
     "tex/dumpdata.c": recipe.SOURCES["tex/dumpdata.c"],
     "tex/textoken.c": "0bb9bced245c6880073e1eccda96d9d097126f5ba87ebea2729bc6fd052b1dc7",
@@ -77,7 +78,8 @@ def build(twins, destination, audit):
             cc = recipe.flags(log, "luatexdir/"+str(Path(unit).parent/obj))
             src = "texk/web2c/luatexdir/"+unit
             code = f'#line 1 "../../../source/{src}"\n'.encode() + (source/unit).read_bytes()
-            subprocess.run([*cc, *mode, f'-DNV2_ID="{build_id}"', "-I", ROOT/"engine",
+            subprocess.run([*cc, *mode, "-D_GNU_SOURCE", f'-DNV2_ID="{build_id}"',
+                            '-DNV2_FORMAT="'+inputs["format"]+'"', "-I", ROOT/"engine",
                             "-I", (twins/"source"/src).parent, "-x", "c", "-c", "-", "-o", work/obj],
                            cwd=cwd, input=code, check=True)
             objects.append(work/obj)

@@ -66,3 +66,38 @@
 +        new_fixmem = fixmemcast(nv2_extend(fixmem, sizeof(smemory_word) * (fix_mem_max + t + 1)));
          if (new_fixmem == NULL) {
              /*tex If memory is exhausted, display possible runaway text. */
+--- a/texk/web2c/luatexdir/tex/texfileio.c
++++ b/texk/web2c/luatexdir/tex/texfileio.c
+@@ -1095,4 +1095,5 @@
+
+ static gzFile gz_fmtfile = NULL;
++#include "v2/image.inc"
+
+ /*tex
+@@ -1237,4 +1238,8 @@
+     if (nitems == 0)
+         return;
++    if (nv2_image.read_only) {
++        nv2_record(p, item_size, nitems);
++        return;
++    }
+     if (gzread(gz_fmtfile, (void *) p, (unsigned) (item_size * nitems)) <= 0) {
+         fprintf(stderr, "Could not undump %d %d-byte item(s): %s.\n", nitems, item_size, gzerror(gz_fmtfile, &err));
+@@ -1244,4 +1249,5 @@
+     swap_items(p, nitems, item_size);
+ #endif
++    if (nv2_image.base) nv2_record(p, item_size, nitems);
+ }
+
+@@ -1275,4 +1281,5 @@
+     }
+     if (res) {
++        nv2_format_begin(*f, callbackid);
+         gz_fmtfile = gzdopen(fileno(*f), "rb" COMPRESSION);
+     }
+@@ -1300,4 +1307,5 @@
+ {
+     (void) f;
++    nv2_format_end();
+     gzclose(gz_fmtfile);
+ }
