@@ -26,7 +26,7 @@ MAGIC = {".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8",),
 
 def private(name):
     p = Path(name)
-    return (not p.is_absolute() and p.as_posix() == name and
+    return (not p.anchor and p.as_posix() == name and
             all(not n.startswith((".", "-")) for n in p.parts) and
             not any(c in name for c in "\\:\r\n\0"))
 
@@ -168,10 +168,19 @@ class Watch:
         os.close(self.fd)
 
 
+def font_inputs(folder, names):
+    # A font loader can satisfy a request from a .luc after stat() alone.
+    # Neither an inotify OPEN nor a recorder entry is then guaranteed.
+    return {name: guard.identity(folder/name) for name in names
+            if Path(name).suffix.lower() in (".otf", ".ttf")}
+
+
 class Recorded(guard.Observation):
     def __init__(self, folder, env, stem, command):
         super().__init__(folder, env, stem, command)
         self.record = guard.identity(folder/(stem+".fls"))
+        self.local_fonts = font_inputs(folder, (p.relative_to(folder).as_posix()
+                                                for p in folder.rglob("*") if p.is_file()))
 
 
 class Project(prior.Executor):
@@ -187,4 +196,9 @@ class Project(prior.Executor):
                     return "recorder-changed"
             except (OSError, ValueError):
                 return "recorder-lost"
+            try:
+                if self.observed.local_fonts != font_inputs(folder, files):
+                    return "font-changed"
+            except (OSError, ValueError):
+                return "font-lost"
         return why

@@ -45,6 +45,30 @@ class ProjectTests(unittest.TestCase):
         self.assertIn(entry, keys)
         self.assertEqual(len(keys), len(set(keys)))
 
+    def test_local_font_not_opened_or_recorded_can_invalidate_the_prefix(self):
+        files = self.files | {"assets/font.otf": b"OTTOaa"}
+        cp.prior.study.g.stage(self.live, files, False)
+        (self.live/"doc.log").touch()
+        (self.live/"doc.fls").write_bytes(b"INPUT ./doc.tex\n")
+        job = cp.Project(self.live, None)
+        job.observed = cp.Recorded(self.live, self.env, "doc", ["doc.tex"])
+        self.assertIsNone(job.preflight(self.live, self.env, "doc.tex", files))
+        files["assets/font.otf"] = b"OTTObb"
+        cp.prior.study.g.stage(self.live, files, True)
+        self.assertEqual(job.preflight(self.live, self.env, "doc.tex", files), "font-changed")
+        (self.live/"assets/font.otf").unlink()
+        del files["assets/font.otf"]
+        self.live.joinpath("assets").rmdir()
+        self.assertEqual(job.preflight(self.live, self.env, "doc.tex", files), "font-changed")
+
+    def test_drive_relative_and_rooted_windows_paths(self):
+        from pathlib import PureWindowsPath
+        from unittest.mock import patch
+        with patch.object(cp, "Path", PureWindowsPath):
+            for name in ("/u", "/sub/main.tex", "D:sub.tex", "D:/sub.tex", "//server/share/a.tex"):
+                self.assertFalse(cp.private(name))
+            self.assertTrue(cp.private("sub/main.tex"))
+
     def test_damaged_recorder_cannot_select_a_holder(self):
         record = self.live/"doc.fls"
         (self.live/"doc.log").touch()
