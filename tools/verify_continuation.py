@@ -5,11 +5,13 @@ from pathlib import Path
 
 if __package__:
     from . import build_continuation as build, continuation, project_corpus, verify_checkpoint as audit
+    from . import verify_runs
 else:
     import build_continuation as build
     import continuation
     import project_corpus
     import verify_checkpoint as audit
+    import verify_runs
 
 
 def run(args):
@@ -40,6 +42,9 @@ def run(args):
                         raise
                     audit.failed_reference(work, setup, trees, directory, project, item,
                                            args.bodies, why, executor)
+                for row in item["rows"]:
+                    for sample in row.get("samples", []):
+                        verify_runs.combined(sample)
                 if key == "field":
                     if args.startup:
                         first = next(r for r in item["rows"] if r["arm"] == "checkpoint")

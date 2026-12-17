@@ -42,7 +42,7 @@ def decode(raw):
                 invalidations=invalidations, bodies=bodies, old_reads=requests-hit+loaded)
 
 
-def audit(work, setup, trees, engine, report):
+def audit(work, setup, trees, engine, report, parse=decode):
     live = work/"project"
     fixtures = v.check_tokens.FIXTURE
     cases = [("order", (fixtures/"order.tex").read_bytes()), ("nested", v.NESTED), ("mutation", LUA),
@@ -65,7 +65,7 @@ def audit(work, setup, trees, engine, report):
         counts = []
         def execute(command, folder, env, stem, inputs):
             sample, raw, end = v.study.execute(command, folder, env | {FLAG: "1"}, stem)
-            counts.append(decode(raw))
+            counts.append(parse(raw))
             return sample, raw, end
         _, other = v.measure(dict(setup, stock=engine, executor=execute), trees, live,
                              "main.tex", files, ref=reference)
@@ -86,9 +86,9 @@ def audit(work, setup, trees, engine, report):
             expected = expected or actual
             need(expected == actual, "Macro error changed")
             if flag == "1":
-                decode(p.stderr)
+                parse(p.stderr)
             else:
-                need(b"NVSPAN " not in p.stderr and
+                need(b"NVSPAN " not in p.stderr and b"NVRUN " not in p.stderr and
                      (b"NovaTeX span fallback" in p.stderr) == (flag == "invalid"), "Bad switch")
     print("Nested line 9 error, disabled and invalid switches", flush=True)
 

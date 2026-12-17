@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from tools import checkpoint, checkpoint_corpus, checkpoint_guard, verify_checkpoint as verify
-from tools import verify_token_bodies
+from tools import verify_token_bodies, build_continuation
 
 
 class CheckpointTests(unittest.TestCase):
@@ -20,9 +20,12 @@ class CheckpointTests(unittest.TestCase):
     def test_checkpoint_ledger(self):
         tmp = tempfile.TemporaryDirectory()
         try:
-            for key in ("checkpoint", "checkpoint_tokens"):
+            for key in ("checkpoint", "checkpoint_tokens", "continuation_tokens"):
                 binary = Path(tmp.name)/(key+(".exe" if sys.platform == "win32" else ""))
                 source = verify.build.ROOT/"engine"/(key+".rs")
+                if key == "continuation_tokens":
+                    source = Path(tmp.name)/"runs.rs"
+                    source.write_bytes(build_continuation.rust_source())
                 subprocess.run(["rustc", "--edition=2021", "--test", source, "-o", binary],
                                check=True, timeout=90)
                 subprocess.run([binary], check=True, timeout=20)
