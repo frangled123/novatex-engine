@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Local Linux V2 controls. Retain the same actual resources and per-pass delivery checks."""
+
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+if __package__:
+    from . import build_v2, check_tokens, review_fmt_restore as common, review_lpeg_span as lab
+else:
+    import build_v2
+    import check_tokens
+    import review_fmt_restore as common
+    import review_lpeg_span as lab
+
+g, study, need = lab.g, lab.study, lab.need
+ROOT = build_v2.ROOT
+FIXTURES = ROOT/"benchmarks"
+
+
+def settings(modules):
+    need(set(modules) <= set("ABCD"), "Unknown V2 module")
+    return {"NOVATEX_V2_"+m: "1" for m in modules}
+
+
+def decode(raw, inputs):
+    result = {}
+    need(b"NovaTeX V2 fallback" not in raw, "Unplanned module fallback")
+    for line in raw.splitlines():
+        if line.startswith(b"NV2 "):
+            _, kind, *values = line.split()
+            key = kind.decode()
+            need(key not in result, "Duplicate V2 report")
+            result[key] = list(map(int, values))
+    return result
+
+
+def check_trace(result, modules):
+    if "A" in modules:
+        used, *sizes = result["A"]
+        need(len(sizes) == 7 and min(sizes) > 0 and used == sum(sizes) <= 512 << 20
+             and result["reset"] == [0], "Incomplete V2 execution state")
+    else:
+        need("A" not in result and "reset" not in result, "Unexpected allocator")
+
+
+def measure(setup, trees, live, entry, files, *, exe=None, modules="", ref=None, extra=None):
+    row = dict(mode="B", write_order=[], revision=g.corpus.revision(files))
+    diag = (exe, settings(modules) | (extra or {})) if exe else None
+    proof = study.trial(dict(setup, decode=decode), trees, live, {"entry": entry}, files, row, ref, diag)
+    if diag:
+        for sample in row["samples"]:
+            check_trace(sample["trace"], modules)
+    row["evidence"] = common.check.evidence(row)
+    return proof, row
+
+
+def summary(row):
+    return dict(revision=row["revision"], pages=row["pages"], passes=row["passes"],
+                bytes=row.get("bytes"), evidence=row["evidence"], ns=row["ns"],
+                rss=max(s["rss"] for s in row["samples"]),
+                trace=[s.get("trace") for s in row["samples"]])
+
+
+def faults(work, setup, env, engine, modules):
+    source = (check_tokens.FIXTURE/"error.tex").read_bytes()
+    expected = None
+    for mode in (None, "", modules, "unknown"):
+        with tempfile.TemporaryDirectory(dir=work) as tmp:
+            cwd = Path(tmp)
+            cfg = env.copy()
+            if mode == "unknown":
+                cfg["NOVATEX_V2_A"] = "invalid"
+            elif mode:
+                cfg.update(settings(mode))
+            proc = common.invoke(setup["stock"] if mode is None else engine, cwd, cfg, source)
+            need(proc.returncode == 1 and not (cwd/"main.pdf").exists(), "Error produced a PDF")
+            trace = check_tokens.context((cwd/"main.log").read_text(), source)
+            expected = expected or trace
+            need(trace == expected, "Macro error changed")
+            if mode == "unknown":
+                need(b"fallback NOVATEX_V2_A unknown-setting" in proc.stderr, "Silent fallback")
+            elif mode:
+                check_trace(decode(proc.stderr, None), mode)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        cwd = Path(tmp)
+        (cwd/"main.tex").write_bytes(br"\documentclass{article}\begin{document}"
+                                    br"\immediate\write16{NV-CANCEL}\loop\iftrue\repeat")
+        with subprocess.Popen(common.command(engine), cwd=cwd, env=env | settings(modules),
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT) as child:
+            try:
+                child.communicate(timeout=4)
+                raise ValueError("Cancellation witness terminated early")
+            except subprocess.TimeoutExpired:
+                child.kill()
+                raw, _ = child.communicate(timeout=5)
+                need(child.returncode < 0 and b"NV-CANCEL" in raw, "Did not reach running job")
+    print("Nested error at line 9, disabled/unknown and running cancellation verified", flush=True)
+    return study.digest(expected)
+
+
+def context(work, setup, trees, engine):
+    live = work/"current"
+    records = {}
+    for case in ("core", "drawing"):
+        files = {"main.tex": (FIXTURES/"cases"/(case+".tex")).read_bytes()}
+        ref, row = measure(setup, trees, live, "main.tex", files)
+        lab.reset(live)
+        records[case] = files, ref, row["evidence"]
+    samples = []
+    for index, case in enumerate(("core", "drawing", "core", "drawing", "core")):
+        if index == 3:
+            error = faults(work, setup, trees.arms["B"], engine, "A")
+        files, ref, evidence = records[case]
+        _, row = measure(setup, trees, live, "main.tex", files, exe=engine, modules="A", ref=ref)
+        need(row["evidence"] == evidence, "Cross-job read/write or output changes")
+        lab.reset(live)
+        print(case, row["bytes"], row["passes"], row["samples"][0]["trace"], flush=True)
+        samples.append(summary(row))
+    return dict(error=error, samples=samples)
+
+
+CHECKS = {"A": context}
+
+
+def run(args):
+    variant = args.variant.resolve()
+    record = build_v2.verify(args.twins.resolve(), variant)
+    need(record["audit"], "Use the audit build for qualification")
+    output = build_v2.native.destination(args.output)
+    with lab.lab(args, output) as (work, setup, trees):
+        need(record["inputs"]["reference"] == g.sha(setup["stock"]), "Changed stock")
+        data = CHECKS[args.stage](work, setup, trees, variant/"novatex-v2")
+        need(record == build_v2.verify(args.twins.resolve(), variant), "Changed build")
+    (output/"result.json").write_text(json.dumps(dict(build=record, **data)))
+
+
+if __name__ == "__main__":
+    parser = lab.arguments()
+    parser.add_argument("--variant", type=Path, required=True)
+    parser.add_argument("--stage", choices=CHECKS, required=True)
+    run(parser.parse_args())

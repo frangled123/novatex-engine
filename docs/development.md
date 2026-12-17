@@ -155,3 +155,7 @@ Use `python3 tools/check_fmt_restore.py` to verify the [format restoration study
 ### Built-in LPeg spans
 
 Use `python3 tools/check_lpeg_span.py` to reproduce the [LPeg span comparison](lpeg-span.zh-CN.md) from the de-identified observations. Only the isolated Linux x86-64 O2 candidate supports `NOVATEX_LPEG_SPAN=1`. An unset value or `0` retains the bitmap scan. Use the unmodified upstream build for the stock control. Keep the separate counting, sampling, branch audit and sanitizer builds out of timing runs. CI checks the patch against pristine source and verifies the recorded data. The actual candidate requires the local study described in the report.
+
+### V2 research build
+
+Use the [V2 instructions](v2.zh-CN.md) with a trusted, pristine O2 twin build. Keep `novatex-v2` separate from the original engine and the installed CLI. The optional Rust regions own real execution arrays. Run the context, failure and restart controls locally. A successful platform regression alone does not establish that the modified LuaHBTeX ran on that platform.

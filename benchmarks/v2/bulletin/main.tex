@@ -1,0 +1,18 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,unicode-math,booktabs}
+\setmathfont{XITS Math}
+\newcommand{\pair}[2]{#1 & \(#2\)\\}
+\begin{document}
+\section{校准记录}
+同一把尺测量两块样品。每次读数前先校准零点。
+\begin{center}
+\begin{tabular}{lr}
+\toprule 样品 & 长度（毫米）\\ \midrule
+\pair{北侧}{18.2}
+\pair{南侧}{18.6}
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent Mean length \(\mu=(a+b)/2\). 末次读数由两人复核。
+\end{document}
