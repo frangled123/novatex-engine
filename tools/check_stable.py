@@ -36,6 +36,7 @@ def editor(program, entry, output, *, switches=(), cwd=None, env=bench.ENV):
         return row
 
     try:
+        send.pid = process.pid
         yield send
     finally:
         process.stdin.close()
@@ -131,7 +132,7 @@ def check(row, label):
         require(row["reason"] == expected, "Accepted corrupted state")
 
 
-def faults(base, program):
+def faults(base, program, *, switches=()):
     if __package__:
         from .check_chapters import square
     else:
@@ -157,7 +158,7 @@ def faults(base, program):
 \directlua{local f=assert(io.open("reading.events","w")); f:write("harbor"); f:close()}
 \end{document}
 """)
-    with editor(program, entry, dest) as send:
+    with editor(program, entry, dest, switches=switches) as send:
         def current(n):
             row = send(n)
             require(row["status"] == "unverified" and row["decision"] == "cold" and row["calls"]
@@ -180,10 +181,10 @@ def faults(base, program):
         require(other["fonts"] != image["fonts"], "Old font")
         require(current(5) == other, "Unchanged Lua project mismatch")
     print("Checked cold package, image, font, Lua writes and repeated full fallback", flush=True)
-    lookup_faults(base, program)
+    lookup_faults(base, program, switches=switches)
 
 
-def lookup_faults(base, program):
+def lookup_faults(base, program, *, switches=()):
     """Exercise real kpathsea precedence without changing the installed distribution."""
     first, later, project = (base / d for d in ("first", "later", "paper"))
     first.mkdir()
@@ -194,7 +195,7 @@ def lookup_faults(base, program):
     shadow = first / "article.cls"
     env = dict(bench.ENV, TEXINPUTS=os.pathsep.join((".", first.as_posix(), later.as_posix(), "")))
     dest = base / "lookup"
-    with editor(program, project / "main.tex", dest, env=env, switches=["--overlap-checks"]) as send:
+    with editor(program, project / "main.tex", dest, env=env, switches=["--overlap-checks", *switches]) as send:
         def read(seq, expected):
             row = send(seq)
             require(row["status"] == "unverified" and row["decision"] == expected, "Unexpected lookup result")

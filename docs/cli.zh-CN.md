@@ -1,6 +1,6 @@
 # 本地开发者预览
 
-本地源码工具的版本为 `0.1.dev4`。该编号只用于识别开发构建，未创建发布或标签。预览包只装一个名为 `novatex-dev.pyz` 的 Python 源码归档。不会安装 TeX 引擎、模板、字体或系统命令，不改 PATH、发行版或注册表。请保留用于安装的源码版本供核验和卸载。查看[外部依赖与许可范围](third-party.zh-CN.md)。
+本地源码工具的版本为 `0.1.dev5`。该编号只用于识别开发构建，未创建发布或标签。预览包只装一个名为 `novatex-dev.pyz` 的 Python 源码归档。不会安装 TeX 引擎、模板、字体或系统命令，不改 PATH、发行版或注册表。请保留用于安装的源码版本供核验和卸载。查看[外部依赖与许可范围](third-party.zh-CN.md)。
 
 ## 安装和卸载
 
@@ -125,3 +125,43 @@ python3 tools/check_preview_install.py --output out/echo-install
 `kpsewhich -progname=lualatex -all` 按顺序返回所有命中。固定源码的 Kpathsea 6.4.2 在非末项缺失时输出空行，末项缺失只增加退出码。旧工具可能完全不输出空行。解析器同时接受 LF 和 CRLF，仅在空行数与退出码相容时把空行当作缺失标记。非空行逐个核实，保留路径里的空格。检查请求名列表、退出码、原始响应字节、别名与实际目标、工具与每个资源的内容。原始路径只留在进程内。非法编码、无法解开的路径、缺少类或必要字体、工具警告、异常退出和超时都不会建立命中。
 
 可用 `python3 tools/check_stable.py --faults --output out/lookup-faults` 在能取得完整证据的本机复核。它先验证宏包、图片、字体与动态 Lua 外写的冷编，再通过私有 `TEXINPUTS` 让同名类文件出现在更早的目录，原子替换成等长新内容并还原修改时间，然后移除。三步都要求丢弃旧状态并检查实际页面文字。无需改动发行版目录。
+
+## 导言结束处的引擎会话
+
+`--engine-session DIR` 默认关闭。它要求 `--preview`，自动开启稳定会话，沿用上面的受信输入和稳定发行版约束。不得与正式核验或同步审计组合。只写 `.novatex/preview.pdf`，回复仍为 `unverified`。关闭输入流后，另用默认模式或 `--full` 独立生成正式成品。已有的 `--stable-session` 不需要新引擎。
+
+在 Linux 上使用仓库固定的源码归档、同一套编译器与 TeX Live。构建和安装均使用新目录。`DIR` 指向本机受信的实验构建，包含绝对路径，不能搬移或从不可信来源下载。安装包本身仍然只有 Python 源码和随附说明。
+
+```sh
+python3 tools/build_twins.py --archive out/texlive-source.tar.gz --jobs 4 --optimization O2
+python3 tools/build_session.py --archive out/texlive-source.tar.gz --jobs 4
+python3 tools/package_preview.py install out/inline-cli
+python3 -I out/inline-cli/novatex-dev.pyz project/main.tex --output out/reading \
+  --preview --engine-session out/session --overlap-checks
+```
+
+按前述协议一次发送一个递增的请求号。每次保存后再发下一个请求。命令会核对本机记录、启动脚本、实际二进制、基线和格式文件。运行中发现工具被替换会拒绝发布，需修复安装并重启。macOS 和 Windows 记录 `linux-only`，Linux 缺少兼容的实验构建时记录 `session-unavailable`，均继续按稳定会话处理。没有跨主机快照。
+
+### 输入和退回
+
+仅考虑上文中文数学语法内的完整项目。`\begin{document}` 必须单独占一行并有 LF 或 CRLF，字节串只出现一次。主文件可以直接写正文，子文件可放在子目录。自定义输入搜索覆盖、无法识别的内容、动态 Lua 和外部写入不进入此引擎路径。普通文章仍按稳定会话处理。导言、输入次序、依赖查找、字体、程序、私有文件或上一次预览发生变化时，重新建立证据或拒绝请求。受信安装包含宏包、字体缓存及搜索配置。录入清单不能证明任意 Lua 程序没有读取其他文件。
+
+1. 首轮正常排版。在必要的第二轮开始时，仅把私有主文件写到该换行处。引擎在请求下一物理行、尚未执行行过滤器时，核对普通文件、逻辑位置、内核偏移和实际长度。要求主输入位于最外层、无活动 Lua 调用、垂直模式、未出页、单线程、四个预期句柄和不超过 512 MiB 的进程高水位。另核对录入清单中的本地输入与格式。准备成本计入当次请求。
+2. 保留暂停的父进程。在同一私有文件上恢复本次全部字节，父进程按保存的位置截断并复位输出，复位主文件偏移，用 `fork` 启动一次性子进程。此时首行及其后正文都未被 TeX 或标准库预读。子进程继续原来的行读取逻辑，独立改变 Lua、排版和 PDF 状态。每次等到子进程成功退出，验证日志、录入清单和辅助文件前缀，检查收敛、完整 PDF 和实际输入。作者的文件始终只读。
+3. 只要辅助摘要改变或日志要求重排，就退出父进程，用新辅助文件正常补足轮次。下次适用请求才重新准备。描述符、协议或子进程异常时丢弃本次尝试，在新目录从头编译。保留失败轮次和耗时。取消、过期、重复序号和输入竞争会拒绝请求，保留上次成品。关闭标准输入会回收父进程及私有工作区。
+4. `engine_session.decision` 的 `prepare` 包含本次初始化，`hit` 表示实际重新排版，`result` 只用于同修订，`fallback` 附原因。`prepare_ms`、`resume_ms` 都已计入对应调用。`retired` 记录必须继续排版的原因，父子高水位各自记录，不能相加当作独占内存。
+
+### 串行对照
+
+先用 `python3 tools/check_inline.py --faults --output out/inline-faults` 检查错误恢复。将 #58 提交 `dd2f57b7f6ed584053f31566665587b68049a4cd` 用其安装脚本独立构建成 `out/58.pyz`。基准校验归档散列。真实配对期间不要运行其他本机任务。
+
+```sh
+for project in echo grid session holdout canopy; do
+  python3 tools/bench_prefix.py --baseline out/58.pyz --case "$project" \
+    --runs 30 --output "out/inline-$project" || exit 1
+done
+```
+
+同机、同源、同档、同格式和同一已建立的字体缓存。每次落盘后串行轮换原版保留辅助、#58 安装版、当前候选关闭复用、候选开启复用及当前安装版使用原版的严格核验。三个预览都开稳定会话和并行只读检查。严格核验每次启动独立进程并在两个新目录编译，单列正式成品时间。直接原版计到正常收敛，CLI 从启动或提交请求到完整响应。轻量记录器只转交清理前已生成的辅助和外写摘要。逐次核对文字、字形、位置、像素、导航、页码、辅助、警告和可见写入，额外跨路复核不计入请求。共享 CI 只跑短回归。
+
+`echo` 和独立的[方格纸讲义](../benchmarks/grid/main.tex)各测 30 次主文件改稿与 30 次外部改稿，每一步只改一个文件并要求像素改变。另测首编、无改动、撤销、导言变动和退出。`session` 为三页稿，`holdout` 和 `canopy` 为四页与九页复杂稿，使用各自的短历史。`comparison.json` 保存次序、修订、轮次、各阶段耗时、证据摘要和差异。沿用上文配对统计和 RSS 口径。不足 20 次不报 P95，不足 30 对不报区间。`totals_ms` 计入全部请求和退出。`break_even` 只累计首编、真实改稿及退出，取累计净节省从此保持为正的首个改稿次数，未达到时返回空值。

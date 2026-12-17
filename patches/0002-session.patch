@@ -6,7 +6,14 @@
 +#include "novatex-session.inc"
 
  #include <string.h>
-@@ -995,5 +996,6 @@
+@@ -491,4 +492,6 @@
+         callback_id = read_file_callback_id[n];
++    if (n == 0 && bypass_eoln)
++        nv_inline_refill(f, callback_id);
+     if (callback_id > 0) {
+         last = first;
+         last_ptr = first;
+@@ -995,5 +998,6 @@
          scan_file_name_toks();
      }
      fn = pack_file_name(cur_name, cur_area, cur_ext);

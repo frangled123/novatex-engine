@@ -89,3 +89,7 @@ The PDF evidence introduced in schema 2 includes reader versions, page fonts, ma
 - Exit 0 means all requested controls passed. Exit 1 indicates a difference. Exit 2 indicates a setup, execution or validation failure. Investigate the earliest difference before making speed claims.
 - A performance claim requires a distinct candidate, complete environment records, at least 30 paired observations and uncertainty estimates. Keep cold startup, changed-input builds, no-change reuse and preview-only latency separate. Public shared CI is a correctness signal.
 - All fixtures are original and deliberately small. Extend the corpus with redistributable minimal examples. Do not submit private reports, full TeX installations or licensed fonts without permission.
+
+## Inline Chinese math edits
+
+`echo` and the independent `grid` worksheet exercise inline explanations, displayed arithmetic, nested files and forward references. In `grid` the first edit changes the width of a map in cells and metres. The second changes the number of interior cells and the resulting area, without changing the half-cell error bound. `tools/bench_prefix.py` alternates 30 distinct edits of each type per project. See the [installed CLI protocol](../docs/cli.zh-CN.md#导言结束处的引擎会话) for the five serial controls, invalidation and memory accounting.
