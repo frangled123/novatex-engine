@@ -159,3 +159,5 @@ Use `python3 tools/check_lpeg_span.py` to reproduce the [LPeg span comparison](l
 ### V2 research build
 
 Use the [V2 instructions](v2.zh-CN.md) with a trusted, pristine O2 twin build. Keep `novatex-v2` separate from the original engine and the installed CLI. The optional Rust regions own real execution arrays. Run the context, failure and restart controls locally. A successful platform regression alone does not establish that the modified LuaHBTeX ran on that platform.
+
+For a toolchain check, run `python3 tools/build_v2_abi.py`. Record the Rust host triple, C consumer result, any emulation and any skips separately from full-engine coverage. Use the [paired evaluation](v2-evaluation.zh-CN.md) for local measurements. Run `python3 tools/v2_analysis.py benchmarks/general/v2.json` to reproduce the aggregate checks without TeX. Keep the raw reports under `out/`. Never time the audit engine or combine shared CI timings across hosts.

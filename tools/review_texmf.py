@@ -107,7 +107,10 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
         exe, extra = diagnostic
         env = dict(env, NOVATEX_LUA_TRACE="1", **extra)
     stem = Path(entry).stem
+    publication = setup.get("publication")
+    staged = clock() if publication else 0
     g.stage(folder, files, False)
+    staging = clock()-staged if publication else 0
     buffers = []
     samples = row["samples"] = []
 
@@ -134,7 +137,13 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
     with g.writes(folder, row):
         start = clock()
         g.original(exe, folder, entry, "ordinary", row, invoke, control=False)
-        row["ns"] = buffers[-1][3] - start - sum(b[4] for b in buffers[:-1])
+        if publication:
+            # V2 includes final convergence, validation, publication and staging.
+            # Exclude only copies of per-pass audit evidence, as in the earlier study.
+            publication(folder/(stem+".pdf"))
+            row["ns"] = staging + clock() - start - sum(b[4] for b in buffers)
+        else:
+            row["ns"] = buffers[-1][3] - start - sum(b[4] for b in buffers[:-1])
     need(row["ns"] >= sum(s["ns"] for s in samples), "Process accounting")
     for s, (fls, log, raw, _, _) in zip(samples, buffers):
         inputs = tree.lua_trace.inputs(fls, folder)
@@ -146,7 +155,8 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
         else:
             need(not any(tag in raw for tag in (b"NV14 ", b"NV15 ", b"NV16 ", b"NV17 ", b"NV2 ")),
                  "Instrumented process")
-            need(b"NovaTeX format fallback" not in raw and b"NovaTeX LPeg fallback" not in raw,
+            need(b"NovaTeX format fallback" not in raw and b"NovaTeX LPeg fallback" not in raw
+                 and b"NovaTeX V2 fallback" not in raw,
                  "Unexpected fallback")
     g.recorded(folder, stem, files, setup["format"], row)
     # Preserve the #63 raw inventory as well. For comparison, canonicalise

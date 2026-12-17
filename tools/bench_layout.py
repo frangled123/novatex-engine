@@ -50,8 +50,22 @@ def rotate(i):
     return tuple(MODES[(i+j) % 6] for j in (0, 1, 5, 2, 4, 3))
 
 
+def classic_id(data, offset, end):
+    """Pinned writer's single classic table, followed immediately by its trailer."""
+    table = re.compile(rb"xref\n0 ([1-9]\d{0,9})\n").match(data, offset)
+    if not table:
+        return None
+    size = int(table[1])
+    pos = table.end() + size*20
+    if pos > end or not re.fullmatch(rb"(?:[0-9]{10} [0-9]{5} [nf] \n)+", data[table.end():pos]):
+        return None
+    trailer = (rb"trailer\n<< /Size " + table[1] + rb" /Root [0-9]+ 0 R /Info [0-9]+ 0 R "
+               rb"/ID \[ <([0-9A-F]{32})> <([0-9A-F]{32})> \] >>")
+    return re.compile(trailer).fullmatch(data, pos, end)
+
+
 def byte_difference(clean, actual):
-    """Diagnose only the pinned writer's xref stream. Never alter PDF validation."""
+    """Diagnose the pinned writer's xref stream or trailer. Never alter PDF validation."""
     if actual == clean:
         return "identical"
     start = re.search(rb"\nstartxref\n([0-9]{1,12})\n%%EOF\s*\Z", clean)
@@ -59,6 +73,8 @@ def byte_difference(clean, actual):
         offset = int(start[1])
         match = re.compile(rb"\d+ 0 obj\n<< /Type /XRef [^<>\n]* /ID \[ "
                            rb"<([0-9A-F]{32})> <([0-9A-F]{32})> \]").match(clean, offset)
+        if not match:
+            match = classic_id(clean, offset, start.start())
         if match and all(re.fullmatch(rb"[0-9A-F]{32}", actual[s:e]) for s, e in match.regs[1:]):
             a, b = match.span(1)
             c, d = match.span(2)
