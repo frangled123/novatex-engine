@@ -68,3 +68,32 @@ python3 tools/bench_workers.py --wasm out/wasm-budget --safari --mib 320 --steps
 `series.json` 中的 `loads` 含清单读取和核验、导入、模块编译与资源总字节。`elapsed_ms` 是发消息至接收结果。`gap_ms` 扣除初始化、暂存和引擎时间后，包含引擎返回后的格式摘要、提取和回包准备，以及收发、排队与调度余量 `outside_worker_ms`。不能把余量全部归到传输或回收。`digest_ms` 是客户端收包后另计的取摘要时间。`request_ms` 还把资源准备和格式创建计入每个新 Worker 的首份 PDF。`total_ms` 记录从读取配置后到结束的整段墙钟，包含取消和退出后额外的 800 毫秒空闲观察。P95 至少需要 20 个观测。实例内存上限、资源字节和 OS 采样 RSS 分开记录。按配置响应近似对齐，退出前后只用完整采样。没有强制 GC，下降或未下降均不能说明对象的具体生存期。手动 Safari 没有受控进程树 RSS。
 
 审查方在此前版本的 macOS 27.3 arm64、Safari 27.3、Emscripten 3.1.69 上用 `check_wasm.py --compact --repeat` 比对默认和模块复用，42 份 PDF 与各自同机原生逐字节一致。其中复用时一次撤销在 320 / 512 MiB 下客户端为 2634 / 2598 ms，引擎为 1624 / 1587 ms。只作为新增分项的复测线索，不能据此归因或推断长会话性能。本次新增路径仍需单独在 Safari 验证。
+
+## 在同一标签页内复用公开格式
+
+`--reuse-format` 是独立实验开关。仅在受控的公开 survey 工程中使用。首次制格式前没有工程源码。绑定 WASM 和引擎脚本、全部公开资源及字体的清单、构建报告、驱动版本、浏览器标识、预算、模块选项、制格式与排版参数、时区和固定时间。客户端验证只读 Blob 的字节数和 SHA-256，新 Worker 核实自身环境和格式字节再加载。每次排版仍重算格式摘要。只在同一工程的轮换或取消恢复时尝试，工程切换即丢弃。格式不写 Cache Storage，不共享私有文件、可变实例、线性内存、Lua 堆或 MEMFS。输入来自预先指定的本机公开文件，不能用于不可信来源。
+
+`--rotate-gap N` 与固定轮换互斥。同一 Worker 至少成功四次、最近一次 `gap_ms` 达到 N 毫秒时，下次请求才轮换。这个单样本信号不区分调度和回收，默认关闭。以下命令分别复测固定轮换、格式损坏与版本失效、强制触发按需轮换。对照去掉 `--reuse-format`，或再去掉 `--reuse-module`，每次使用空输出目录。
+
+```sh
+python3 tools/bench_workers.py --wasm out/wasm-budget --chromium google-chrome --firefox firefox --steps 100 --rotate 20 --reuse-module --reuse-format --output out/bound-format
+python3 tools/bench_workers.py --wasm out/wasm-budget --chromium google-chrome --steps 6 --rotate 2 --reuse-module --reuse-format --format-faults --output out/broken-format
+python3 tools/bench_workers.py --wasm out/wasm-budget --chromium google-chrome --steps 12 --rotate-gap 1 --reuse-module --reuse-format --output out/gap-control
+```
+
+`request_ms` 现在从上次客户端完成验证（首份从读取配置后）计到本次客户端验证完毕。包含必要的新建 Worker、准备、失败重制、排版、取消恢复、回传、摘要及按序号和修订核对原生结果。原生对照预先在本机生成，回传后 Python 另作逐次独立核验。`without_idle_ms` 仅扣除显式插入的退出观察窗口。`summary.initial` 和 `summary.edits` 分列初版与后续编辑，`total_ms` 还包含最终退出。`format_create_ms` 和 `format_reuse_ms` 是制格式或加载格式的消息往返时间，首次导出后的客户端校验另含在请求总时间内。
+
+两端用 `performance.timeOrigin + performance.now()` 对齐。`queue_ms`、`handler_ms`、`reply_ms` 分别计发出到进入 Worker、处理、发回到接收。可有计时精度误差。`digest_submit_ms` 与 `digest_resume_ms` 分开记录格式摘要提交和等待恢复。`slow_indices` 报告 `gap_ms` 至少 500 毫秒的请求。逐条结合分解、进程树样本和浏览器可选的主线程 JS 堆读数检查慢请求是否只是换了位置。回收时机及异步恢复的等待原因不能由这些读数唯一确定。缺失的堆读数或 RSS 样本不当作零。
+
+### 单 Worker 的审查序列
+
+`--safari-trace` 可在三种浏览器上独立重放。初始读数 64。令 `i=0..19`，对 `j=0,1,2` 分别取 `11+((3*i+j)*37)%79` 为 a、b、c，每组依次写入 a、b、c、b、c，最后两次为撤销和重做。保持 320 MiB。无取消或跨工程切换。另保留上面的跨工程序列。
+
+```sh
+python3 tools/bench_workers.py --wasm out/wasm-budget --safari --safari-trace --mib 320 --output out/safari-plain
+python3 tools/bench_workers.py --wasm out/wasm-budget --safari --safari-trace --mib 320 --reuse-module --output out/safari-module
+```
+
+换新目录按相反顺序再跑一轮。核实每轮 101 份 PDF，分开核对初稿、100 次编辑的请求 P95、慢请求分布和排队、等待恢复、回传各段。保持可见的普通窗口并记录系统、Safari、工具链和电源状态。
+
+审查方在 **#47** 的 macOS 27.3 arm64、Safari 27.3、emsdk 3.1.69 上提供了两轮反序结果。404 份 PDF 均匹配原生。默认 P95 1742 / 1772 ms，模块复用 2685 / 2698 ms。每轮默认 0 次、复用 49 次额外等待至少 500 ms，出现在第 2、4、…、82 及 85、87、…、99 次。第二轮这 49 次均落在格式摘要异步等待窗口，P95 1002 ms。另一次临时诊断改用创建时摘要和每次前后全字节复核，101 份匹配，39 次慢请求移到进入 Worker 前，排队 P95 999 ms，回传 P95 1 ms。以上仅作为复测线索，不能归因于 SHA 算法，不能当作 #50 或本版本的 Safari 验证。

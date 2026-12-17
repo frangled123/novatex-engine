@@ -169,7 +169,12 @@ jobs:
           wait "$chrome" || status=1
           cat out/chrome.log out/firefox.log
           test "$status" = 0
-          python3 tools/bench_workers.py --chromium google-chrome --mib 512 --steps 6 --output out/browser/session
+          python3 tools/bench_workers.py --chromium google-chrome --mib 512 --steps 6 --output out/browser/session >out/control-session.log 2>&1 &
+          control=$!
+          python3 tools/bench_workers.py --chromium google-chrome --mib 320 --steps 6 --rotate 2 --reuse-module --reuse-format --format-faults --output out/browser/formats || status=1
+          wait "$control" || status=1
+          cat out/control-session.log
+          test "$status" = 0
       - name: Show native build diagnostics on failure
         if: failure()
         run: |

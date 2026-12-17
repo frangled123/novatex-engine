@@ -23,8 +23,15 @@ function dispatch(worker, command) {
         data.cancelled = true;
       }
       if (data.error) return reject(new Error(data.error + "\n" + data.stack));
-      const elapsed_ms = performance.now() - start;
-      resolve({...data, elapsed_ms, ...(data.worker_ms === undefined ? {} : {
+      const received = performance.now();
+      const elapsed_ms = received - start;
+      if (command.clock && data.enter !== undefined) {
+        data.queue_ms = data.enter - (performance.timeOrigin + start);
+        data.reply_ms = performance.timeOrigin + received - data.post;
+        data.handler_ms = data.post - data.enter;
+        data.sent = performance.timeOrigin + start;
+      }
+      resolve({...data, elapsed_ms, ...(data.engine_ms === undefined ? {} : {
         outside_worker_ms: elapsed_ms - data.worker_ms,
         gap_ms: elapsed_ms - data.init_ms - data.stage_ms - data.engine_ms,
       })});
@@ -39,9 +46,15 @@ async function series(config) {
   const origin = performance.now();
   const loads = [], rows = [], stops = [];
   let worker;
-  const {manifest, args, formatArgs, surveyMiB, reuseModule, plan} = config;
-  const options = {survey: true, article: true, compactProof: true, surveyMiB};
+  const {manifest, args, formatArgs, surveyMiB, reuseModule, plan, keepFormat, rotateGap} = config;
+  const options = {survey: true, article: true, compactProof: true, surveyMiB, clock: true};
   const now = () => performance.now() - origin;
+  const binding = keepFormat && [config.buildKey, formatArgs, args, surveyMiB, reuseModule,
+                                 "UTC", "1735689600", "format-v1"];
+  let saved, start = 0, age = 0, attempts = 0, lastGap = 0;
+  const hash = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+                                         b => b.toString(16).padStart(2, "0")).join("");
+  const heap = () => performance.memory?.usedJSHeapSize ?? null;
 
   async function retire(reason) {
     const start_ms = now();
@@ -50,40 +63,80 @@ async function series(config) {
     const stopped_ms = now();
     // Probe the actual live process tree during an idle window. No forced GC.
     await new Promise(done => setTimeout(done, 800));
-    stops.push({reason, worker: loads.length, start_ms, stopped_ms, end_ms: now()});
+    stops.push({reason, worker: loads.length, start_ms, stopped_ms, end_ms: now(), heap_after: heap()});
+    if (reason === "switch" || reason === "end") saved = undefined;
   }
 
   async function step(item, kind) {
     const command = {kind, ...options, args: kind === "format" ? formatArgs : args};
     if (kind !== "format") Object.assign(command, {source: item.source, station: item.station});
-    const {pdf, ...row} = await dispatch(worker, command);
+    if (kind === "format" && keepFormat) {
+      command.keepFormat = true;
+      command.saved = saved;
+      if (saved && config.faults) {
+        attempts++;
+        if (attempts === 1) {
+          command.saved = {...saved, blob: new Blob([new Uint8Array(saved.size)])};
+        } else if (attempts === 2) {
+          command.saved = {...saved, key: "old-build"};
+        }
+      }
+    }
+    const {pdf, blob, ...row} = await dispatch(worker, command);
     row.worker = loads.length;
     row.end_ms = now();
+    if (kind === "format" && keepFormat) {
+      if (row.format_key !== loads.at(-1).formatKey) throw new Error("Format key mismatch");
+      if (blob) {
+        if (blob.size !== row.format_bytes || await hash(await blob.arrayBuffer()) !== row.format_sha256) {
+          throw new Error("Bad exported format");
+        }
+        saved = {blob, sha: row.format_sha256, size: blob.size, key: row.format_key};
+      } else if (!saved || saved.sha !== row.format_sha256 || saved.key !== row.format_key) {
+        throw new Error("Unbound format");
+      }
+    }
     if (kind === "run") {
       if (!(pdf instanceof Uint8Array) || pdf.byteLength !== row.pdf_bytes) throw new Error("Missing PDF");
-      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", pdf));
-      row.sha256 = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("");
+      row.sha256 = await hash(pdf);
+      const record = [item.index, item.revision, row.sha256].join("/");
+      if (await hash(new TextEncoder().encode(record)) !== item.proof) throw new Error("Native proof failed");
       row.digest_ms = now() - row.end_ms;
       row.index = item.index;
+      row.checked_ms = now();
+      row.request_ms = row.checked_ms - start;
+      row.js_heap = heap();
+      lastGap = row.gap_ms;
+      age++;
+      start = row.checked_ms;
     } else if (pdf || (kind === "cancel" && !row.cancelled)) {
       throw new Error("Unexpected outcome for " + kind);
     }
     rows.push(row);
   }
 
+  async function open(item) {
+    if (worker) throw new Error("Worker still active");
+    worker = new Worker("worker.js");
+    age = 0;
+    loads.push(await dispatch(worker, {manifest, survey: true, reuseModule, binding, clock: true}));
+    await step(item, "format");
+  }
+
   try {
     for (const item of plan) {
       if (item.kind === "open") {
-        if (worker) throw new Error("Worker still active");
-        worker = new Worker("worker.js");
-        loads.push(await dispatch(worker, {manifest, survey: true, reuseModule}));
-        await step(item, "format");
+        await open(item);
       } else if (item.kind === "cancel") {
         await step(item, "cancel");
         await retire("cancel");
         const cache = await caches.open(cacheId);
         await cache.put(new URL("XITSMath-Regular.otf", location.href), new Response("damaged"));
       } else if (item.kind === "run") {
+        if (rotateGap && age >= 4 && lastGap >= rotateGap) {
+          await retire("slow");
+          await open(item);
+        }
         await step(item, "run");
       } else {
         await retire(item.kind);
