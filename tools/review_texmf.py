@@ -29,7 +29,7 @@ digest = tree.lua_trace.digest
 FONT = re.compile(r"<([^<>]+\.(?:otf|ttf|ttc|pfb))>")
 
 
-def execute(command, folder, env, stem, *, pass_fds=()):
+def execute(command, folder, env, stem, *, pass_fds=(), timeout=240):
     """Use wait4 for an individual child's high-water RSS, with no RSS polling."""
     lib = ctypes.CDLL(None, use_errno=True)
     fd = lib.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
@@ -44,7 +44,7 @@ def execute(command, folder, env, stem, *, pass_fds=()):
                 last = None
                 try:
                     while True:
-                        remaining = 240 - (clock()-started)/1e9
+                        remaining = timeout - (clock()-started)/1e9
                         need(remaining > 0, "TeX timeout")
                         ready = select.select([pidfd, fd], [], [], remaining)[0]
                         if pidfd in ready:
