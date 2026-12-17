@@ -66,6 +66,8 @@ Use the [native twin build](native-build.md) for issue #4. It creates a pristine
 
 After verifying the unpatched pair, use the [phase timing procedure](profiling.md) for issue #5. It includes separate checks for default, disabled and enabled timing and measures overhead across balanced orders.
 
+The [upstream comparison and decision record](review.zh-CN.md) describes the local Linux experiments with Tenkana, native phase counters and math font loading. Keep these serial trials separate from hosted CI. Report full convergence, unverified previews, independent audits, unchanged results and local redraws separately.
+
 For the five-project profile and the isolated format reader experiment, see the [format read-ahead protocol](readahead.zh-CN.md). The [session checks](session.zh-CN.md) also cover invalidation, rearming and stale forward references after edits.
 
 The [Linux session experiment](session.zh-CN.md) for issue #6 builds a separate candidate from the same pin. Its default worker mode accepts only the reviewed two-file project. Run it with a Rust compiler and the same TeX environment as the verified native pair.
