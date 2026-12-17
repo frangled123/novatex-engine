@@ -10,10 +10,10 @@ import subprocess
 import tarfile
 
 if __package__:
-    from . import build_fmt_restore, build_lpeg_span
+    from . import build_fmt_restore, build_lpeg_span, build_v2
     from . import build_experiment, build_profile, build_session, build_twins as native, measurements, review_sources
 else:
-    import build_fmt_restore, build_lpeg_span
+    import build_fmt_restore, build_lpeg_span, build_v2
     import build_experiment, build_profile, build_session, build_twins as native, measurements, review_sources
 
 
@@ -90,10 +90,11 @@ def experiments(source, inputs):
     variants = {"profile": (build_profile.PATCH, build_profile.FILES),
                 "fmt-restore": (build_fmt_restore.PATCH, build_fmt_restore.FILES),
                 "lpeg-span": (build_lpeg_span.PATCH, build_lpeg_span.FILES),
+                "v2": (build_v2.PATCH, build_v2.FILES),
                 "session": (build_session.PATCH, build_session.FILES)}
     variants.update({k: (v["diff"], v["files"]) for k, v in build_experiment.EXPERIMENTS.items()})
     patches = [diff for diff, _ in variants.values()]
-    require(len(set(patches)) == len(patches) == 11 and
+    require(len(set(patches)) == len(patches) == 12 and
             set(patches) == {p for p in inputs if p.startswith("patches/")}, "Unexpected patch family")
     records = {}
     for name, (diff, files) in variants.items():
