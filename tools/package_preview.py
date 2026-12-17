@@ -17,7 +17,7 @@ PROGRAM = "novatex-dev.pyz"
 def archive():
     files = {"__main__.py": "tools/novatex_cli.py", "LICENSE": "LICENSE",
              "requirements-pdf.txt": "requirements-pdf.txt", "NOTICE": "release/preview-notice.txt"}
-    for name in ("bench.py", "measurements.py", "pdf_semantics.py"):
+    for name in ("bench.py", "measurements.py", "pdf_semantics.py", "novatex_state.py"):
         files[name] = "tools/" + name
     data = {key: (ROOT / name).read_bytes() for key, name in files.items()}
     manifest = {key: hashlib.sha256(value).hexdigest() for key, value in data.items()}
