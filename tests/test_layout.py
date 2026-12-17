@@ -92,6 +92,19 @@ class Layout(unittest.TestCase):
                     changed.replace(b"A", b"D"), changed + b"\n"):
             self.assertEqual(study.byte_difference(pdf, bad), "other")
 
+    def test_classic_identifier_requires_complete_xref_and_trailer(self):
+        ids = b"<" + b"A"*32 + b"> <" + b"B"*32 + b">"
+        pdf = (b"data\nxref\n0 1\n0000000000 65535 f \ntrailer\n"
+               b"<< /Size 1 /Root 3 0 R /Info 4 0 R /ID [ "+ids+b" ] >>\nstartxref\n5\n%%EOF\n")
+        changed = pdf.replace(b"B"*32, b"C"*32)
+        self.assertEqual(study.byte_difference(pdf, changed), "xref-id-only")
+        for old, new in ((b"0 1\n", b"0 2\n"), (b"65535", b"abcde"), (b"/Size 1", b"/Size 2"),
+                         (b"5\n%%", b"4\n%%"), (b"/ID ", b"/XX ")):
+            self.assertEqual(study.byte_difference(pdf.replace(old, new), changed.replace(old, new)), "other")
+        for other in (changed.replace(b"data", b"new!"), changed.replace(b"C"*32, b"Z"*32),
+                      changed.replace(b"4 0 R", b"7 0 R")):
+            self.assertEqual(study.byte_difference(pdf, other), "other")
+
     def test_control_order_and_clean_reference_are_fixed(self):
         plan = [(label, study.bp.daily.bench_edits.identify(files)["revision"])
                 for label, files in study.history("sundial")]
