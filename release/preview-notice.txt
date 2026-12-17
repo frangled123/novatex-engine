@@ -1,0 +1,14 @@
+NovaTeX developer preview
+SPDX-License-Identifier: GPL-2.0-or-later
+
+This executable archive contains the NovaTeX Python source. See LICENSE
+for the GNU General Public License version 2. The code is offered under
+that version or, at your option, any later version, without warranty.
+MANIFEST.json records SHA-256 hashes of the included source and notices.
+
+Use separately installed Python, TeX Live with LuaLaTeX, Poppler,
+PyMuPDF (AGPL-3.0) and pypdf (BSD-3-Clause). The PDF readers are pinned
+in requirements-pdf.txt. No interpreter, typesetter, third-party library,
+font, PDF, native patch, credential or project source is bundled.
+Check docs/third-party.zh-CN.md before considering distribution.
+This local experiment is not a published release.

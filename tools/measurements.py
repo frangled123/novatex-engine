@@ -44,11 +44,11 @@ def logical_source(path, project):
     return "external", path.name
 
 
-def tex_inputs(folder):
+def tex_inputs(folder, *, jobname="main", all_recorded=False):
     """Catalog files independently of read order. Repeated reads retain their positions."""
     folder = Path(os.path.abspath(folder))
-    recorder = (folder / "main.fls").read_text(errors="replace")
-    log = (folder / "main.log").read_text(errors="replace").replace("\n", "")
+    recorder = (folder / (jobname + ".fls")).read_text(errors="replace")
+    log = (folder / (jobname + ".log")).read_text(errors="replace").replace("\n", "")
     groups = defaultdict(set)
     kinds = {}
 
@@ -57,16 +57,16 @@ def tex_inputs(folder):
         for name in names:
             path = Path(os.path.abspath(folder / name))
             kind = next((k for k, exts in KINDS.items() if path.suffix.lower() in exts), None)
-            if kind and path.is_file():
+            if (kind or all_recorded) and path.is_file():
                 groups[logical_source(path, folder)].add(path)
-                kinds[path] = kind
+                kinds[path] = kind or "resource"
                 paths.append(path)
         return paths
 
     reads = record(line[6:] for line in recorder.splitlines() if line.startswith("INPUT "))
     fonts = record(re.findall(r"<([^<>]+\.(?:otf|ttf|ttc|pfb))>", log))
     # BibTeX has a separate resolver. The public fixture uses exactly this database and style.
-    if (folder / "sources.bib").exists():
+    if not all_recorded and (folder / "sources.bib").exists():
         style = subprocess.check_output(["kpsewhich", "plain.bst"], cwd=folder,
                                         text=True, timeout=10).strip()
         record(["sources.bib", style])
