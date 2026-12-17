@@ -22,9 +22,9 @@ END = b"\n\\end{document}\n"
 
 class Delivery(host.Job):
     """Share V2's convergence, source transaction and publication rules."""
-    def __init__(self, root, entry, output, directory, stock, env):
+    def __init__(self, root, entry, output, directory, stock, env, executor=checkpoint.Executor):
         super().__init__(root, entry, output, directory/"checkpoint", env, "")
-        self.runner = checkpoint.Executor(directory, stock)
+        self.runner = executor(directory, stock)
 
     def __enter__(self):
         self.runner.__enter__()
@@ -50,7 +50,7 @@ class Delivery(host.Job):
             raise
 
 
-def exercise(work, setup, trees, directory, key, versions):
+def exercise(work, setup, trees, directory, key, versions, executor=checkpoint.Executor):
     live = work/"current"
     clean, stock, results = [], [], []
     env = trees.arms["B"]
@@ -64,7 +64,7 @@ def exercise(work, setup, trees, directory, key, versions):
         for arm in ("clean", "stock", "test"):
             previous = {}
             appended = b""
-            with checkpoint.Executor(directory, setup["stock"]) as runner:
+            with executor(directory, setup["stock"]) as runner:
                 for index, files in enumerate(versions):
                     if key == "dynamic":
                         env["DECK"] = ("Early", "Later")[index]
@@ -115,25 +115,25 @@ def exercise(work, setup, trees, directory, key, versions):
         env.update(before)
 
 
-def risks(work, setup, trees, directory, report):
+def risks(work, setup, trees, directory, report, executor=checkpoint.Executor):
     for project, revisions in g.corpus.risks():
         key = project["id"]
         if key in ("appears", "shadow"):
             revisions = [*revisions, revisions[0]]
-        report[key] = exercise(work, setup, trees, directory, key, revisions)
+        report[key] = exercise(work, setup, trees, directory, key, revisions, executor)
     files = [{"control.tex": dep.DYNAMIC, "stage.txt": b"Shore\n"},
              {"control.tex": dep.DYNAMIC.replace(b"Bright", b"Yellow").replace(b"=17", b"=19"),
               "stage.txt": b"Field\n"}]
-    report["dynamic"] = exercise(work, setup, trees, directory, "dynamic", files)
+    report["dynamic"] = exercise(work, setup, trees, directory, "dynamic", files, executor)
 
 
-def failure(work, stock, env, directory, mode):
+def failure(work, stock, env, directory, mode, executor=checkpoint.Executor):
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         root = Path(tmp)/"root"
         initial = OPEN+b"First line.\n\nLast line."+END
         files = {"paper.tex": initial}
         g.stage(root, files, False)
-        with Delivery(root, "paper.tex", Path(tmp)/"published", directory, stock, env) as job:
+        with Delivery(root, "paper.tex", Path(tmp)/"published", directory, stock, env, executor) as job:
             last = job.deliver()["sha256"]
             runner = job.runner
             need(runner.points and runner.resident()["Pss"] > 0, "No holder")
@@ -195,12 +195,12 @@ def failure(work, stock, env, directory, mode):
             return hit[0]
 
 
-def lifetime(work, setup, trees, directory, report):
+def lifetime(work, setup, trees, directory, report, executor=checkpoint.Executor):
     stock = setup["stock"]
     env = trees.arms["B"]
     for mode in ("corrupt", "stale", "cancel", "timeout", "crash", "diagnostic"):
-        report[mode] = failure(work, stock, env, directory, mode)
-    with checkpoint.Executor(directory, stock) as runner:
+        report[mode] = failure(work, stock, env, directory, mode, executor)
+    with executor(directory, stock) as runner:
         results = []
         for stem in ("inlet", "shelf", "inlet"):
             folder = work/stem
@@ -214,7 +214,7 @@ def lifetime(work, setup, trees, directory, report):
         print("A/B/A separate generations", flush=True)
 
 
-def package_order(work, setup, trees, directory):
+def package_order(work, setup, trees, directory, executor=checkpoint.Executor):
     """Change a real miss into a positive match, then reorder and remove it."""
     env = trees.arms["B"]
     original = env.copy()
@@ -230,7 +230,7 @@ def package_order(work, setup, trees, directory):
     baseline = work/"full"
     live = work/"live"
     try:
-        with checkpoint.Executor(directory, setup["stock"]) as runner:
+        with executor(directory, setup["stock"]) as runner:
             for step, expected in enumerate(("Low", "High", "High", "Low", "Low", "High", "Low")):
                 if step == 1:
                     (first/package).write_bytes(br"\def\observed{High}")
@@ -255,20 +255,56 @@ def package_order(work, setup, trees, directory):
         env.update(original)
 
 
+def recorder(work, setup, trees, directory, executor):
+    folder = work/"current"
+    files = {"paper.tex": OPEN+b"Line one.\nLine two.\nLine three."+END}
+    seen = []
+    with executor(directory, setup["stock"]) as runner:
+        for action in ("initial", "recorder-changed", "new", "recorder-lost"):
+            record = folder/"paper.fls"
+            if action.startswith("recorder-"):
+                need(runner.points, "Missing live state before recorder damage")
+                if action == "recorder-changed":
+                    record.write_bytes(b"INPUT ./paper.tex\n")
+                else:
+                    record.unlink()
+            ref, old = v.measure(setup, trees, work/"complete", "paper.tex", files)
+            _, row = v.measure(dict(setup, stock=directory/"checkpoint", executor=runner),
+                               trees, folder, "paper.tex", files, ref=ref)
+            need(old["evidence"] == row["evidence"], "Recorder recovery mismatch")
+            sample = row["samples"][0]
+            if action.startswith("recorder-"):
+                need(not sample["resume"] and sample.get("reason") == action, "Stale recorder")
+            seen.append(sample.get("reason", sample["resume"]))
+    print("recorder", seen, flush=True)
+    return seen
+
+
 def run(args):
     directory = args.checkpoint.resolve()
-    version = verify.build.verify(args.twins.resolve(), directory)
+    if args.project:
+        if __package__:
+            from . import build_continuation as builder, continuation
+        else:
+            import build_continuation as builder
+            import continuation
+        executor = continuation.Project
+    else:
+        builder, executor = verify.build, checkpoint.Executor
+    version = builder.verify(args.twins.resolve(), directory)
     need(version["audit"], "Expected audit engine")
     out = verify.build.native.destination(args.output)
     report = dict(build=version, completed=False)
     try:
         with v.lab.lab(args, out) as (work, setup, trees):
             if args.part in ("all", "risks"):
-                risks(work, setup, trees, directory, report)
+                risks(work, setup, trees, directory, report, executor)
             if args.part in ("all", "scope"):
-                report["lookup"] = package_order(work, setup, trees, directory)
+                report["lookup"] = package_order(work, setup, trees, directory, executor)
+                if args.project:
+                    report["recorder"] = recorder(work, setup, trees, directory, executor)
             if args.part in ("all", "lifetime"):
-                lifetime(work, setup, trees, directory, report)
+                lifetime(work, setup, trees, directory, report, executor)
         report["completed"] = True
     finally:
         (out/"controls.json").write_text(json.dumps(report))
@@ -276,6 +312,7 @@ def run(args):
 
 if __name__ == "__main__":
     parser = v.lab.arguments()
+    parser.add_argument("--project", action="store_true")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--part", choices=("all", "risks", "lifetime", "scope"), default="all")
     run(parser.parse_args())

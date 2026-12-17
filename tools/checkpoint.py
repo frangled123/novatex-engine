@@ -107,6 +107,12 @@ class Ledger:
 
 class Executor:
     """One linear stack of COW parents for one isolated workspace."""
+    preflight = staticmethod(eligibility)
+    observe = guard.Observation
+
+    def watch(self, folder, stem, files, entry):
+        return guard.Closes(folder)
+
     def __init__(self, directory, stock, *, timeout=90, bodies=False):
         self.directory, self.stock, self.timeout = directory, stock, timeout
         self.bodies = bodies
@@ -199,10 +205,15 @@ class Executor:
         try:
             need(all((folder/name).read_bytes() == data for name, data in files.items()),
                  "Unstaged revision")
-            why = eligibility(folder, env, command[-1], files)
+            why = self.preflight(folder, env, command[-1], files)
             if not why and self.observed:
                 why = self.observed.valid(env)
                 need(not select.select([self.channel], [], [], 0)[0], "Holder died between passes")
+            if not why:
+                try:
+                    observer = self.watch(folder, stem, files, command[-1])
+                except OSError:
+                    why = "watch-unavailable"
             if why:
                 self.close()
                 token_only = self.bodies and why == "no-aux"
@@ -212,7 +223,7 @@ class Executor:
                                                  timeout=self.timeout)
                 sample.update(reason=why, resume=0, guard=sample.get("guard", 0)+end-start-sample["ns"])
             else:
-                with closing(guard.Closes(folder)) as closes:
+                with closing(observer) as closes:
                     if self.bodies:
                         env = dict(env, NOVATEX_TOKEN_BODIES="1")
                     sample, raw, end = self.run(command, folder, env, stem, files, start, closes)
@@ -281,6 +292,8 @@ class Executor:
                 sample["saved"].append(point)
                 self.points.append(point)
                 self.channel.sendall(b"+")
+            elif msg[0] == "SOURCE" and hasattr(closes, "source"):
+                closes.source(*map(int, msg[1:]))
             elif msg[0] == "EXEC":
                 sample["execution"] = list(map(int, msg[1:]))
             elif msg[0] == "DONE":
@@ -301,7 +314,7 @@ class Executor:
             if self.observed is not None:
                 need(not self.observed.valid(env), "Dependency changed during restore")
             try:
-                self.observed = guard.Observation(folder, env, stem, command)
+                self.observed = self.observe(folder, env, stem, command)
                 sample.update(reads=len(self.observed.order), fonts=len(self.observed.fonts),
                               dependencies=len(self.observed.paths))
                 self.previous = source

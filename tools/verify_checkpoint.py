@@ -30,13 +30,13 @@ def check_execution(sample):
         need(not any((old, lines, pages, sample["resume"])), "Unowned state")
 
 
-def compare(root, setup, trees, directory, project, report, bodies=False):
+def compare(root, setup, trees, directory, project, report, bodies=False, executor=checkpoint.Executor):
     key, group, entry, edits = project
     live = root/"current"
     clean, retained = [], []
     report.update(group=group, entry=entry, rows=[], completed=False)
     for arm in ("clean", "stock", "checkpoint"):
-        with checkpoint.Executor(directory, setup["stock"], bodies=bodies) as runner:
+        with executor(directory, setup["stock"], bodies=bodies) as runner:
             for i, (label, files) in enumerate(edits):
                 item = dict(arm=arm, edit=label, revision=g.corpus.revision(files))
                 report["rows"].append(item)
@@ -89,7 +89,8 @@ def diagnosis(exc, live, stem):
     return reason
 
 
-def failed_reference(root, setup, trees, directory, project, report, bodies, reason):
+def failed_reference(root, setup, trees, directory, project, report, bodies, reason,
+                     executor=checkpoint.Executor):
     """Retain first-build incompatibilities and force both other arms through them."""
     key, _, entry, edits = project
     live = root/"current"
@@ -98,7 +99,7 @@ def failed_reference(root, setup, trees, directory, project, report, bodies, rea
     for arm in ("stock", "checkpoint"):
         if live.exists():
             v.lab.reset(live)
-        with checkpoint.Executor(directory, setup["stock"], bodies=bodies) as runner:
+        with executor(directory, setup["stock"], bodies=bodies) as runner:
             cfg = setup if arm == "stock" else dict(setup, stock=directory/"checkpoint", executor=runner)
             try:
                 v.measure(cfg, trees, live, entry, edits[0][1])

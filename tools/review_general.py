@@ -271,6 +271,10 @@ def stage(folder, files, restore):
     folder.mkdir(exist_ok=True)
     for name, data in files.items():
         path = folder / name
+        if path.parent != folder:
+            require(not Path(name).is_absolute() and ".." not in Path(name).parts
+                    and path.resolve().is_relative_to(folder.resolve()), "Escaping input")
+            path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
             if path.read_bytes() == data:
                 continue
