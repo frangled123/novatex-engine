@@ -26,14 +26,20 @@ int main(void)
     CHECK(plan->argc == 2 && plan->body == 4 && plan->len == 6);
     CHECK(plan->cells[4].value == 0xa00002 && plan->cells[5].next == 0);
     struct nv2_batch batch;
-    memset(&batch, 0, sizeof(batch));
+    /* Production passes uninitialized stack output, including on a D-only miss. */
+    CHECK(nv2_scan(NV2_ABI, words, 20, 8, plan, &batch));
+    CHECK(batch.len == 5 && batch.cells[4].pos == 12);
+    CHECK(!nv2_scan(NV2_ABI, words, 20, 8, plan, NULL));
+    memset(&batch, 0xa5, sizeof(batch));
     CHECK(!nv2_scan(NV2_ABI-1, words, 20, 8, plan, &batch));
     CHECK(!nv2_scan(NV2_ABI, words, 12, 8, plan, &batch));
     CHECK(nv2_scan(NV2_ABI, words, 20, 8, plan, &batch));
+    CHECK(batch.cells[5].value == (int32_t)0xa5a5a5a5u && batch.args[2].len == 0xa5a5a5a5u);
     CHECK(batch.len == 5 && batch.args[0].strip && batch.args[1].start == 4);
     CHECK(batch.cells[4].pos == 12 && batch.cells[4].value == 0x1600042);
     words[11].hhlh++;
     CHECK(!nv2_scan(NV2_ABI, words, 20, 8, plan, &batch));
+    CHECK(batch.len == 0);
     CHECK(!nv2_reset(&ctx, lease) && !ctx.used);
     CHECK(nv2_reset(&ctx, lease));
     printf("V2 ABI run %zu %zu %zu\n", sizeof(ctx), sizeof(*plan), sizeof(batch));
