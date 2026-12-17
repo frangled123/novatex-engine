@@ -19,12 +19,18 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-# Only literal input names, section headings, references and text. No TeX token
-# inference through arbitrary macro definitions. Require one connected rooted tree.
+# Literal inputs, section headings, references and text. The second profile
+# adds closed math spans with explicit commands. No user macro definitions.
 INPUT = re.compile(r"\\input\{([\w./ -]+\.tex)\}")
-BODY = re.compile(r"(?:[\w\s.,:!?()=+~\-]|\\(?:newpage|par)\b|\\section\{[\w .-]+\}"
+BODY = re.compile(r"(?:[\w\s.,:!?()=+~\-，。！？、：；（）]|\\(?:newpage|par)\b|\\section\{[\w .-]+\}"
                   r"|\\(?:ref|pageref|label)\{[A-Za-z0-9:.-]+\})*")
-MAIN = re.compile(r"\s*\\documentclass\{article\}\s*\\begin\{document\}(.*?)\\end\{document\}\s*", re.S)
+MAIN = re.compile(r"\s*\\documentclass(?:\{article\}|"
+                  r"(?P<cjk>\[UTF8,fontset=fandol\]\{ctexart\}\s*"
+                  r"\\usepackage\{amsmath,unicode-math\}\s*\\setmathfont\{XITSMath-Regular\.otf\}))"
+                  r"\s*\\begin\{document\}(?P<body>.*?)\\end\{document\}\s*", re.S)
+SYMBOLS = (r"(?:[A-Za-z0-9\s_.,+=(){}^/\-]|\\,|"
+           r"\\(?:frac|sqrt|mathrm|sum|times|cdot|le|ge|Delta|alpha|beta|pi)(?![A-Za-z]))+")
+MATH = re.compile(r"\\\(" + SYMBOLS + r"\\\)|\\\[" + SYMBOLS + r"\\\]")
 
 
 def admitted(root, entry, files):
@@ -32,31 +38,37 @@ def admitted(root, entry, files):
                               for f in files):
         return None
     order = []
+    cjk = False
 
     def visit(name):
+        nonlocal cjk
         path = Path(name)
         if (path not in files or path in order or path.is_absolute() or ".." in path.parts
                 or path.as_posix() != name or (root / path).stat().st_size > 256*1024):
             return False
         order.append(path)
         text = (root / path).read_text(encoding="utf-8")
+        # ^^ processing precedes comment removal, including in the preamble.
+        if "^^" in text:
+            return False
+        text = re.sub(r"(?m)^[ \t]*%[^\n]*$", "", text)
         if path == Path(entry.name):
             found = MAIN.fullmatch(text)
             if not found:
                 return False
-            text = found[1]
-        # Strip only full, inert comment lines. ^^ has meaning before comment removal.
-        if "^^" in text:
-            return False
-        text = re.sub(r"(?m)^\s*%[^\n]*$", "", text)
+            cjk = found["cjk"] is not None
+            text = found["body"]
+        children = INPUT.findall(text)
+        if cjk:
+            text = MATH.sub(" ", text)
         # Replace inputs with a separator so two broken commands cannot form a match.
-        if not BODY.fullmatch(INPUT.sub(" ", text)):
+        if INPUT.findall(text) != children or not BODY.fullmatch(INPUT.sub(" ", text)):
             return False
-        return all(visit(child) for child in INPUT.findall(text))
+        return all(visit(child) for child in children)
 
     try:
         if visit(entry.name) and len(order) == len(files):
-            return tuple(order)
+            return tuple((cjk, path) for path in order)
     except (OSError, UnicodeError):
         pass
     return None
@@ -76,9 +88,42 @@ class Unobserved(Exception):
     """A public reason code, never a file name, tool output or environment value."""
 
 
+def lookup_paths(folder, completed, count):
+    """Decode kpsewhich -all without losing negative probes or splitting spaces."""
+    status = completed.returncode
+    if not 0 <= status < count:
+        raise Unobserved("lookup-exit")
+    if completed.stderr:
+        reason = "warning" if b"warning" in completed.stderr.lower() else "diagnostic"
+        raise Unobserved("lookup-stderr-" + reason)
+    lines = completed.stdout.split(b"\n")
+    if lines.pop() or b"\0" in completed.stdout:
+        raise Unobserved("lookup-invalid-output")
+    items = [line.removesuffix(b"\r").decode("utf-8") for line in lines]
+    # Kpathsea 6.4.2 prints one blank for each miss except a possible final
+    # miss. Older builds emit no blanks. Never interpret a blank as cwd.
+    blanks = items.count("")
+    if blanks and status not in (blanks, blanks + 1):
+        raise Unobserved("lookup-miss-count")
+    matches = []
+    for item in items:
+        if item == "":
+            continue
+        resolved = (folder / item).absolute()
+        if "\r" in item or not resolved.is_file():
+            raise Unobserved("lookup-path-unresolved")
+        matches.append(resolved)
+    if not any(p.name.casefold() == "article.cls" for p in matches):
+        raise Unobserved("lookup-no-class")
+    if len(matches) < count - status:
+        raise Unobserved("lookup-too-few-results")
+    return matches
+
+
 def resources(bench, folder, entry, files):
     """Bind absolute resolved reads locally. Search probes also see earlier shadows."""
-    paths, read = set(), set()
+    paths, read = {}, set()
+    private = folder.resolve(strict=True)
     recorder = folder / (entry.stem + ".fls")
     for line in recorder.read_text(encoding="utf-8", errors="strict").splitlines():
         if not line.startswith("INPUT "):
@@ -92,13 +137,14 @@ def resources(bench, folder, entry, files):
                            ".log", ".otf", ".ttf", ".cls", ".sty", ".def", ".map"):
                 ext = "-other"
             raise Unobserved(f"recorder-{scope}-{kind}{ext}")
-        if p.is_relative_to(folder):
-            read.add(p.relative_to(folder))
+        actual = p.resolve(strict=True)
+        if actual.is_relative_to(private):
+            read.add(actual.relative_to(private))
         else:
-            paths.add(p)
+            paths[str(p)] = p
     if not files.keys() <= read:
         raise Unobserved("entry-not-recorded" if Path(entry.name) not in read else "input-not-recorded")
-    if not any(p.suffix == ".fmt" for p in paths):
+    if not any(p.suffix.casefold() == ".fmt" for p in paths.values()):
         raise Unobserved("format-not-recorded")
     text = (folder / (entry.stem + ".log")).read_text(encoding="utf-8").replace("\n", "")
     fonts = re.findall(r"<([^<>]+\.(?:otf|ttf|ttc|pfb))>", text)
@@ -106,28 +152,24 @@ def resources(bench, folder, entry, files):
         raise Unobserved("font-not-recorded")
     if any(not (folder / name).is_file() for name in fonts):
         raise Unobserved("font-path-unresolved")
-    paths.update((folder / name).absolute() for name in fonts)
+    for name in fonts:
+        p = (folder / name).absolute()
+        paths[str(p)] = p
     probe = bench.executable("kpsewhich")
-    names = sorted({p.name for p in paths} | {"texmf.cnf", "texmfcnf.lua", "article.cls",
-                                               "fonttext.cfg", "language.dat", "luaotfload.conf"})
+    names = sorted({p.name for p in paths.values()} | {"texmf.cnf", "texmfcnf.lua", "article.cls",
+                                                        "fonttext.cfg", "language.dat", "luaotfload.conf"})
     if any(n.startswith("-") for n in names) or len(names) > 256:
         raise Unobserved("probe-name-or-budget")
     p = subprocess.run([probe, "-progname=lualatex", "-all", *names], cwd=folder, env=bench.ENV,
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
-    # Some TeX Live builds return the number of unresolved optional probes.
-    if not 0 <= p.returncode < len(names):
-        raise Unobserved("lookup-exit")
-    if p.stderr:
-        reason = "warning" if b"warning" in p.stderr.lower() else "diagnostic"
-        raise Unobserved("lookup-stderr-" + reason)
-    if b"article.cls" not in p.stdout:
-        raise Unobserved("lookup-no-class")
-    for item in p.stdout.decode().splitlines():
-        resolved = (folder / item).absolute()
-        if not resolved.is_file():
-            raise Unobserved("lookup-path-unresolved")
-        paths.add(resolved)
-    return (sha(Path(probe)), p.stdout, tuple((p, p.resolve(), sha(p)) for p in sorted(paths)))
+    for path in lookup_paths(folder, p, len(names)):
+        paths[str(path)] = path
+    # Keep raw bytes (including negative slots, aliases and search order) and
+    # the exact requests in process memory. Never serialize the local paths.
+    results = (tuple(names), p.returncode, p.stdout)
+    tool = (probe, str(Path(probe).resolve(strict=True)), sha(Path(probe)))
+    return (tool, results, tuple((name, str(path.resolve(strict=True)), sha(path))
+                                 for name, path in sorted(paths.items())))
 
 
 class Session:
@@ -200,6 +242,8 @@ class Session:
                   or bench.measurements.tex_inputs(folder, jobname=entry.stem,
                                                    all_recorded=True) != old["manifest"]):
                 reason = "lookup-or-resource-changed"
+                if self.issue:
+                    note["evidence_issue"] = self.issue
             else:
                 note["guard_ms"] = elapsed(t)
                 note["decision"] = "result" if files == old["files"] else "retained"
@@ -215,36 +259,41 @@ class Session:
         return Path(self.space.name) / "preview", order, None
 
     def remember(self, bench, folder, entry, files, runtime, order, row, result, old):
+        # Do fallible reads before publication. Keep the private tree alive until
+        # the caller moves the checked PDF or discards this entire attempt.
+        self.saved = None
         if not order:
-            self.drop()
             return
         t = time.monotonic()
         if "observation" in row:
             before, key, result["observer_ms"] = row["observation"]
         else:
             key = self.evidence(bench, folder, entry, files)
-        private = local_files(folder)
-        cost = elapsed(t)
-        result["setup_ms"] = cost
+        private = local_files(folder, skip=folder / (entry.stem + ".pdf"))
+        if (not private or ("observation" in row and before != private)
+                or any(private.get(f) != h for f, h in files.items())
+                or any(private.get(Path(name)) != h for name, h in row["aux"].items())):
+            raise RuntimeError("Private inputs changed before publication")
+        manifest = row["manifest"]
+        fonts = {manifest["files"][i]["name"].casefold() for i in manifest["log_fonts"]}
         issue = None
         if not key:
             issue = self.issue or "no-evidence"
-        elif not private:
-            issue = "private-inventory"
-        elif "observation" in row and before != private:
-            issue = "changed-during-check"
-        elif bench.measurements.tex_inputs(folder, jobname=entry.stem, all_recorded=True) != row["manifest"]:
-            issue = "input-manifest-changed"
-        elif any(private.get(f) != h for f, h in files.items()):
-            issue = "private-source-changed"
-        elif any(private.get(Path(name)) != h for name, h in row["aux"].items()):
-            issue = "private-aux-changed"
+        elif old and key != old["resources"]:
+            issue = "post-pass-lookup-changed"
+        elif order[0][0] and not any(name.startswith("fandol") for name in fonts):
+            issue = "cjk-font-not-recorded"
+        elif order[0][0] and "xitsmath-regular.otf" not in fonts:
+            issue = "math-font-not-recorded"
+        elif bench.measurements.tex_inputs(folder, jobname=entry.stem, all_recorded=True) != manifest:
+            raise RuntimeError("Recorded inputs changed before publication")
         elif set(row["generated"]) != {entry.stem + ".aux"} or row["generated"] != row["aux"]:
             issue = "unexpected-generated-files"
+        cost = elapsed(t)
+        result["setup_ms"] = cost
         if issue:
             result["retired"] = "incomplete-evidence"
             result["evidence_issue"] = issue
-            self.drop()
             return
         full = sum(row["passes_ms"]) + row["inspect_ms"]
         self.debt += cost + result["guard_ms"]
@@ -254,7 +303,6 @@ class Session:
         result["estimated_debt_ms"] = round(self.debt, 3)
         if self.debt >= budget:
             result["retired"] = "cost"
-            self.drop()
             self.debt, self.cooldown = 0, 3
             return
         self.saved = dict(folder=folder, files=files, runtime=runtime, order=order, private=private,

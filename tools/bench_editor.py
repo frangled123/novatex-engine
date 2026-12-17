@@ -33,6 +33,8 @@ def history(case, runs):
             yield label, files
     elif case == "session":
         yield from st.trace(runs)
+    elif case == "math":
+        yield from st.math_trace(runs)
     elif case == "canopy":
         yield from daily.canopy.revisions()
     else:
@@ -143,7 +145,7 @@ def run(args):
     daily.package_preview.manage("build", current)
     engine = bench.executable("lualatex")
     source = base / "input"
-    clients = {k: Client(p, source, base / k, args.case == "session", k == "current")
+    clients = {k: Client(p, source, base / k, args.case in ("session", "math"), k == "current")
                for k, p in (("baseline", args.baseline.resolve()), ("current", current))}
     report = dict(checked=False, rows=[], case=args.case, baseline=BASELINE, exit_ms={},
                   cli=daily.build_twins.sha(current), host=bench.measurements.host(),
@@ -192,7 +194,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--baseline", required=True, type=Path)
     cli.add_argument("--output", required=True, type=Path)
-    cli.add_argument("--case", choices=("simple", "session", "canopy", "holdout"), required=True)
+    cli.add_argument("--case", choices=("simple", "session", "math", "canopy", "holdout"), required=True)
     cli.add_argument("--runs", type=int, default=30)
     options = cli.parse_args()
     if not 1 <= options.runs <= 100:

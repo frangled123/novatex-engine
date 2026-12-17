@@ -5,6 +5,7 @@
 import argparse
 import contextlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -19,10 +20,11 @@ bench, require = daily.bench, daily.require
 
 
 @contextlib.contextmanager
-def editor(program, entry, output):
+def editor(program, entry, output, *, switches=(), cwd=None, env=bench.ENV):
     process = subprocess.Popen([sys.executable, "-I", program, entry, "--output", output,
-                                "--preview", "--stable-session"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               env=bench.ENV, text=True, encoding="utf-8")
+                                "--preview", "--stable-session", *switches],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=cwd,
+                               env=env, text=True, encoding="utf-8")
 
     def send(seq):
         process.stdin.write(str(seq) + "\n")
@@ -55,6 +57,29 @@ def project(value, parts="abc", grow=False):
     body = "\\newpage\n".join("\\input{" + k + "}\n" for k in files)
     src = r"\documentclass{article}\begin{document}" + "\n" + body + r"\end{document}"
     return {"main.tex": src.encode(), **files}
+
+
+def echo(delay):
+    """An original two-file worksheet, with the computed answer edited too."""
+    root = bench.ROOT / "benchmarks/echo"
+    files = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*.tex")}
+    name = "data/echo.tex"
+    data = files[name]
+    for token, value in (("20", str(delay)), ("3.40", f"{delay*17/100:.2f}")):
+        old = (r"\(" + token + r"\)").encode()
+        require(data.count(old) == 1, "Ambiguous echo reading")
+        data = data.replace(old, (r"\(" + value + r"\)").encode())
+    files[name] = data
+    return files
+
+
+def math_trace(repeats):
+    for i in range(repeats+1):
+        files = echo(20+i)
+        yield "edit" if i else "first", files
+        if i in (0, repeats//2, repeats):
+            yield "unchanged", files
+    yield "undo", echo(20)
 
 
 def trace(repeats):
@@ -155,6 +180,44 @@ def faults(base, program):
         require(other["fonts"] != image["fonts"], "Old font")
         require(current(5) == other, "Unchanged Lua project mismatch")
     print("Checked cold package, image, font, Lua writes and repeated full fallback", flush=True)
+    lookup_faults(base, program)
+
+
+def lookup_faults(base, program):
+    """Exercise real kpathsea precedence without changing the installed distribution."""
+    first, later, project = (base / d for d in ("first", "later", "paper"))
+    first.mkdir()
+    later.mkdir()
+    stage(project, {"main.tex": br"\documentclass{article}\begin{document}Harbor.\end{document}"})
+    original = subprocess.check_output(["kpsewhich", "article.cls"], text=True).strip()
+    (later / "stock.tex").write_bytes(Path(original).read_bytes())
+    shadow = first / "article.cls"
+    env = dict(bench.ENV, TEXINPUTS=os.pathsep.join((".", first.as_posix(), later.as_posix(), "")))
+    dest = base / "lookup"
+    with editor(program, project / "main.tex", dest, env=env, switches=["--overlap-checks"]) as send:
+        def read(seq, expected):
+            row = send(seq)
+            require(row["status"] == "unverified" and row["decision"] == expected, "Unexpected lookup result")
+            if seq > 2 and expected == "cold":
+                require(row["reason"] == "lookup-or-resource-changed" and row["calls"], "Stale class lookup")
+            return daily.check_pdf(dest / row["output"])["pages"][0]["text"]
+
+        before = read(1, "cold")
+        require(read(2, "result") == before, "Changed result")
+        data = br"\input{stock.tex}\AtBeginDocument{Pier A. }"
+        shadow.write_bytes(data)
+        changed = read(3, "cold")
+        require(changed != before and read(4, "result") == changed, "Earlier class missed")
+        stamp = shadow.stat()
+        swap = first / "replacement"
+        swap.write_bytes(data.replace(b"Pier A", b"Pier B"))
+        os.replace(swap, shadow)
+        os.utime(shadow, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        replaced = read(5, "cold")
+        require(replaced != changed and read(6, "result") == replaced, "Replacement missed")
+        shadow.unlink()
+        require(read(7, "cold") == before, "Missing dependency did not restore the original class")
+    print("Verified earlier class, same-size replacement with restored mtime and disappearance", flush=True)
 
 
 def run(args):
