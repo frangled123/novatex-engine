@@ -96,8 +96,14 @@ jobs:
       - name: Rearm from verified edits and recheck the contents, links and bookmarks
         timeout-minutes: 6
         run: |
-          python3 tools/check_rolling.py --reuse --output out/rolling
-          python3 tools/bench_preview.py --reuse --preview --overlap-reference --runs 1 --output out/preview
+          python3 tools/check_rolling.py --reuse --output out/rolling >out/rolling.log 2>&1 &
+          rolling=$!
+          status=0
+          python3 tools/bench_preview.py --reuse --preview --overlap-reference --runs 1 --output out/preview || status=1
+          python3 tools/check_graph_edits.py --reuse --short --output out/graph-edits || status=1
+          wait "$rolling" || status=1
+          cat out/rolling.log
+          test "$status" = 0
       - name: Check format decoding and first-use math and font controls
         run: |
           gcc -std=c11 -O2 -Wall -Wextra -Werror tests/format_control.c -o out/format-control

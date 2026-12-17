@@ -26,13 +26,52 @@ pub fn names(index: &str) -> Result<Vec<&str>> {
 pub const CJK: &str = "\\documentclass[UTF8,fontset=fandol]{ctexart}\n\
                         \\usepackage{amsmath,unicode-math}\n\\setmathfont{XITSMath-Regular.otf}\n";
 
-// Only literal, single-line formulas. Never let TeX's ^^ input conversion
+fn label(key: &str) -> bool {
+    !key.is_empty() && key.len() <= 40 && key.as_bytes()[0].is_ascii_lowercase()
+        && key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b":-".contains(&b))
+}
+
+fn formula(mut s: &str) -> bool {
+    if s.trim().is_empty() { return false; }
+    let mut level = 0;
+    while !s.is_empty() {
+        if let Some(cmd) = s.strip_prefix('\\') {
+            let n = cmd.bytes().take_while(u8::is_ascii_alphabetic).count();
+            if !matches!(&cmd[..n], "frac" | "sqrt" | "sum" | "alpha" | "beta" | "gamma"
+                | "pi" | "cdot" | "leq" | "geq" | "infty") { return false; }
+            s = &cmd[n..];
+            continue;
+        }
+        match s.as_bytes()[0] {
+            b'{' if level < 12 => level += 1,
+            b'}' if level > 0 => level -= 1,
+            b if b.is_ascii_alphanumeric() || b" +-*/=(),.^_".contains(&b) => (),
+            _ => return false,
+        }
+        s = &s[1..];
+    }
+    level == 0
+}
+
+// Only closed, single-line formulas. Never let TeX's ^^ input conversion
 // synthesize a control sequence after this check.
 fn text(mut body: &str, chinese: bool) -> bool {
     if body.trim().is_empty() || body.len() > 65536 || body.contains("^^") || body.contains("$$") {
         return false;
     }
     while !body.is_empty() {
+        if let Some(next) = body.strip_prefix("\r\n").or_else(||
+                body.strip_prefix(r"\refstepcounter{equation}")) {
+            body = next;
+            continue;
+        }
+        if let Some(next) = [r"\label{", r"\pageref{", r"\ref{"].iter()
+                .find_map(|s| body.strip_prefix(s)) {
+            let Some((key, rest)) = next.split_once('}') else { return false };
+            if !label(key) { return false; }
+            body = rest;
+            continue;
+        }
         let c = body.chars().next().unwrap();
         if c.is_ascii_alphanumeric() || " ,.!?:;-\n".contains(c)
             || chinese && (('\u{4e00}'..='\u{9fff}').contains(&c) || "，。！？、：；（）".contains(c)) {
@@ -42,9 +81,8 @@ fn text(mut body: &str, chinese: bool) -> bool {
         let (source, close) = if let Some(v) = body.strip_prefix('$') { (v, "$") }
             else if let Some(v) = body.strip_prefix(r"\[") { (v, r"\]") }
             else { return false };
-        let Some((formula, rest)) = source.split_once(close) else { return false };
-        if formula.trim().is_empty() || !formula.bytes().all(|b|
-            b.is_ascii_alphanumeric() || b" +-*/=(),.^_".contains(&b)) { return false; }
+        let Some((expr, rest)) = source.split_once(close) else { return false };
+        if !formula(expr) { return false; }
         body = rest;
     }
     true
@@ -98,7 +136,10 @@ pub fn project() -> Result<(Vec<u8>, String, String)> {
     let Some(header) = main.strip_suffix("\\begin{document}\n\\input{body.tex}\n\\end{document}\n")
         else { return Err("article-prefix") };
     if !matches!(header, "\\documentclass{article}\n" |
-        "\\documentclass{article}\n\\usepackage{amsmath}\n" | CJK) { return Err("article-class"); }
+        "\\documentclass{article}\n\\usepackage{amsmath}\n" |
+        "\\documentclass{article}\n\\usepackage{amsmath,amssymb}\n" | CJK) {
+        return Err("article-class");
+    }
     let mut tree = Tree::default();
     tree.walk(&read("body.tex")?, header == CJK, 1)?;
     let mut files: BTreeSet<&str> = tree.order.iter().map(String::as_str).collect();
@@ -122,12 +163,25 @@ pub fn validate_seed(names: &[String], recorder: &str, aux: &[u8]) -> Result<()>
     let actual = recorder.lines().filter_map(|s| s.strip_prefix("INPUT "))
         .map(|s| s.strip_prefix("./").unwrap_or(s)).filter(|s| !Path::new(s).is_absolute());
     if !actual.eq(order) { return Err("chapter-order"); }
+    if !aux.ends_with(b"\n") { return Err("chapter-aux"); }
     let mut lines = std::str::from_utf8(aux).map_err(|_| "chapter-aux")?.lines();
-    if lines.next().map(str::trim_end) != Some(r"\relax") { return Err("chapter-aux"); }
-    let count = lines.next().and_then(|s| s.strip_prefix(r"\gdef \@abspage@last{"))
+    if lines.next().map(|s| s.trim_end_matches(' ')) != Some(r"\relax") { return Err("chapter-aux"); }
+    let count = lines.next_back().and_then(|s| s.strip_prefix(r"\gdef \@abspage@last{"))
         .and_then(|s| s.strip_suffix('}')).ok_or("chapter-aux")?;
-    if count.is_empty() || !count.bytes().all(|c| c.is_ascii_digit()) || lines.next().is_some() {
+    if count.is_empty() || !count.bytes().all(|c| c.is_ascii_digit()) {
         return Err("chapter-aux");
+    }
+    let mut keys = BTreeSet::new();
+    for line in lines {
+        let (key, rest) = line.strip_prefix(r"\newlabel{").and_then(|s| s.strip_suffix("}{}}"))
+            .and_then(|s| s.split_once("}{{")).ok_or("chapter-aux")?;
+        let (number, rest) = rest.split_once("}{").ok_or("chapter-aux")?;
+        let (page, anchor) = rest.split_once("}{}{").ok_or("chapter-aux")?;
+        if !label(key) || !keys.insert(key) || page.is_empty()
+            || (!anchor.is_empty() && (number.is_empty() || anchor.strip_prefix("equation.") != Some(number)))
+            || !number.bytes().chain(page.bytes()).all(|b| b.is_ascii_digit()) {
+            return Err("chapter-aux");
+        }
     }
     Ok(())
 }
@@ -151,11 +205,32 @@ mod tests {
     }
 
     #[test]
+    fn matching_line_endings_and_commands() {
+        assert_eq!(names("\\input{ridge.tex}\r\n").unwrap(), ["ridge.tex"]);
+        assert!(names("\\input{ridge.tex}\r").is_err());
+        assert!(text("A\r\nB $\\frac{\\alpha}{x_1}$", false));
+        assert!(text(r"\refstepcounter{equation}\label{eq:dry} See \ref{eq:dry}.", false));
+        for body in [r"\ref{Bad}", r"$\fract{x}$", r"$\sqrt{\time}$", r"$a}$", r"$\frac{a$"] {
+            assert!(!text(body, true));
+        }
+    }
+
+    #[test]
     fn recorder_and_auxiliary_bytes_are_required() {
         let index = &["grove.tex".to_owned()];
         let trace = "INPUT main.tex\nINPUT main.aux\nINPUT body.tex\nINPUT ./grove.tex\nINPUT main.aux";
         let aux = b"\\relax \n\\gdef \\@abspage@last{1}\n";
         assert!(validate_seed(index, trace, aux).is_ok());
+        let with_label = "\\relax \r\n\\newlabel{first}{{1}{3}{}{}{}}\r\n\\gdef \\@abspage@last{3}\r\n";
+        assert!(validate_seed(index, trace, with_label.as_bytes()).is_ok());
+        for (anchor, ok) in [("equation.1", true), ("equation.2", false), ("equation.", false)] {
+            let changed = with_label.replace("{}{}{}", &format!("{{}}{{{anchor}}}{{}}"));
+            assert_eq!(validate_seed(index, trace, changed.as_bytes()).is_ok(), ok);
+        }
+        for bad in [with_label.replace("first", r"\time"), with_label.trim_end().to_owned(),
+                    with_label.replace("{3}", "{-1}"), with_label.replace(" \r", "\t\r")] {
+            assert!(validate_seed(index, trace, bad.as_bytes()).is_err());
+        }
         assert!(validate_seed(index, &trace.replace("grove", "bank"), aux).is_err());
         assert!(validate_seed(index, trace, b"\\relax\n\\input{grove.tex}").is_err());
     }
