@@ -47,10 +47,18 @@ def check_trace(result, modules):
         need("B" not in result, "Unexpected format use")
     if "A" in modules:
         used, *sizes = result["A"]
-        need(len(sizes) == 7 and min(sizes) > 0 and used == sum(sizes) <= 512 << 20
+        need(len(sizes) == 8 and min(sizes[:7]) > 0 and (sizes[7] > 0) == ("C" in modules)
+             and used == sum(sizes) <= 512 << 20
              and result["reset"] == [0], "Incomplete V2 execution state")
     else:
         need("A" not in result and "reset" not in result, "Unexpected allocator")
+    if "C" in modules:
+        c = result["C"]
+        need(len(c) == 16 and min(c) >= 0 and min(c[0:4]+c[7:10]) > 0 and
+             c[3] == c[10]+sum(c[12:13]+c[14:16]) and c[4] >= c[5] and c[4] >= c[6],
+             "Missing or unbalanced scanner evidence")
+    else:
+        need("C" not in result, "Unexpected macro module")
 
 
 def measure(setup, trees, live, entry, files, *, exe=None, modules="", ref=None, extra=None):
@@ -194,7 +202,57 @@ def foundation(work, setup, trees, engine):
     return dict(samples=samples, rejected=rejected)
 
 
-CHECKS = {"A": context, "B": foundation}
+NESTED = br"""\documentclass{article}
+\begin{document}
+\def\pick#1/#2;#3{(#2:#1:#3)}
+\def\stream{\pick{a/{b}}/{c};{d}\pick/e;f\pick{x}{y}/{{z}};{}}
+\stream\par
+\def\simple#1{[#1]}\def\outertest{\simple{today}\simple\bank}
+\def\bank{north}
+\begingroup\def\bank{west}\outertest
+  \begingroup\gdef\bank{east}\endgroup\outertest\endgroup\par
+\catcode33=13 \def!{First}\def\useit{\simple{!}}\useit
+\directlua{token.set_macro("bank","south","global")}
+\def!{Last}\useit\outertest\par\stream
+\end{document}
+"""
+
+
+def macros(work, setup, trees, engine):
+    live = work/"current"
+    samples = []
+    for name in ("order", "dispatch", "nested", "core"):
+        src = (NESTED if name == "nested" else
+               ((FIXTURES/"cases" if name == "core" else check_tokens.FIXTURE)/(name+".tex")).read_bytes())
+        files = {"main.tex": src}
+        ref, original = measure(setup, trees, live, "main.tex", files)
+        if name == "order":
+            baseline = check_tokens.expansion((live/"main.log").read_text())
+        lab.reset(live)
+        for compare, modules in ((True, "C"), (False, "ABC")):
+            with v2_state.Session(modules) as session:
+                _, row = measure(dict(setup, session=session), trees, live, "main.tex", files,
+                                 exe=engine, modules=modules, ref=ref, extra={"NV2_COMPARE": str(int(compare))})
+                need(row["evidence"] == original["evidence"], "Macro resource or output changes")
+                if name == "order":
+                    need(check_tokens.expansion((live/"main.log").read_text()) == baseline, "Expansion order")
+                if name == "dispatch":
+                    need((live/"main.log").read_text().count("DISPATCH-LUA=GULL") == 1, "Lua token read")
+                for s in row["samples"]:
+                    c = s["trace"]["C"]
+                    if compare:
+                        need(c[10] > 0 and c[13] >= c[10] and not c[4], "Missing scanner oracle")
+                    else:
+                        need(c[4] and not c[10] and not c[13], "No parameter batches")
+                        if name == "nested":
+                            need(c[5] >= 12 and c[6] >= 8, "Expected groups and delimiter matches")
+                print(name, modules, row["bytes"], row["samples"][0]["trace"]["C"], flush=True)
+                samples.append(dict(name=name, modules=modules, **summary(row)))
+                lab.reset(live)
+    return dict(samples=samples, error=faults(work, setup, trees.arms["B"], engine, "AC"))
+
+
+CHECKS = {"A": context, "B": foundation, "C": macros}
 
 
 def run(args):

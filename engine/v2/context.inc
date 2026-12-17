@@ -18,11 +18,11 @@ int nv2_enabled(const char *name)
 static void nv2_close(void)
 {
     if (!nv2_lease) return;
-    NV2_LOG("\nNV2 A %zu %zu %zu %zu %zu %zu %zu %zu\n", nv2_job.used,
+    NV2_LOG("\nNV2 A %zu %zu %zu %zu %zu %zu %zu %zu %zu\n", nv2_job.used,
         nv2_job.slots[NV_NEST].bytes, nv2_job.slots[NV_SAVE].bytes,
         nv2_job.slots[NV_INPUT].bytes, nv2_job.slots[NV_PARAM].bytes,
         nv2_job.slots[NV_HASH].bytes, nv2_job.slots[NV_EQTB].bytes,
-        nv2_job.slots[NV_TOKEN].bytes);
+        nv2_job.slots[NV_TOKEN].bytes, nv2_job.slots[NV_PLANS].bytes);
     nest = NULL;
     save_stack = NULL;
     input_stack = NULL;

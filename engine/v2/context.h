@@ -27,10 +27,17 @@ int nv2_enabled(const char *);
 void *nv2_tables(size_t, size_t);
 void *nv2_tokens(size_t);
 void *nv2_extend(void *, size_t);
+extern int nv2_c;
+extern int32_t *nv2_names;
+void nv2_macro_open(void);
+int nv2_fetch(int32_t, int32_t, int32_t *, int32_t *);
 
 #ifdef NV2_AUDIT
+extern unsigned long nv2_counts[16];
+#define NV2_COUNT(i) (++nv2_counts[i])
 #define NV2_LOG(...) fprintf(stderr, __VA_ARGS__)
 #else
+#define NV2_COUNT(i) ((void)0)
 #define NV2_LOG(...) ((void)0)
 #endif
 #endif

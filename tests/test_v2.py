@@ -31,7 +31,7 @@ class V2Controls(unittest.TestCase):
                     time.sleep(.02 * 2**i)
 
     def test_v2_traces_reject_missing_regions_and_silent_fallback(self):
-        good = b"NV2 A 8 1 1 1 1 1 1 2\nNV2 reset 0"
+        good = b"NV2 A 8 1 1 1 1 1 1 2 0\nNV2 reset 0"
         verify.check_trace(verify.decode(good, None), "A")
         for raw in (good.replace(b"reset 0", b"reset 1"), good.replace(b"A 8", b"A 9"),
                     good.replace(b"1 2", b"0 3"), good+b"\nNovaTeX V2 fallback A"):
@@ -76,6 +76,13 @@ class V2Controls(unittest.TestCase):
             session.begin({})
             with self.assertRaisesRegex(ValueError, "seal"):
                 session.finish()
+
+    def test_v2_scanner_coverage_is_accounted(self):
+        c = [1, 2, 3, 4, 6, 2, 1, 2, 3, 4, 1, 0, 1, 3, 1, 1]
+        verify.check_trace({"C": c}, "C")
+        for i in (0, 1, 2, 3, 7, 8, 9, 10, 12, 14, 15):
+            with self.assertRaises(ValueError):
+                verify.check_trace({"C": c[:i]+[0]+c[i+1:]}, "C")
 
     def test_v2_requires_real_format_hits(self):
         verify.check_trace({"B": [1, 100, 900, 400]}, "B")

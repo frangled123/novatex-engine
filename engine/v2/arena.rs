@@ -4,6 +4,7 @@
 #![cfg_attr(not(test), no_std)]
 
 use core::{ffi::c_void, ptr};
+mod spans;
 
 const ABI: u32 = 0x0002_0001;
 const N: usize = 8;
