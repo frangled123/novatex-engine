@@ -42,11 +42,13 @@ struct Arg {
     strip: u32,
 }
 
+const CAPACITY: u32 = 96;
+
 #[repr(C)]
 pub struct Batch {
     len: u32,
     args: [Arg; 9],
-    cells: [Cell; 96],
+    cells: [Cell; CAPACITY as usize],
 }
 
 struct Stream {
@@ -120,26 +122,39 @@ pub unsafe extern "C" fn nv2_compile(
 }
 
 // SAFETY: same word lifetime as compile. The plan must be a completed plan.
+// C lends exclusive, aligned storage for one Batch, disjoint from both inputs.
+// It may be uninitialized. Never form a Batch reference, even on success.
+// Only a successful scan publishes args[..plan.argc] and cells[..len].
+// Failure leaves no consumable result. Unused tails are never read or copied.
 // No stack transitions here. In particular out_param must go to get_next.
 // CS meanings, interrupts and outer command restrictions are checked in C.
 #[no_mangle]
 pub unsafe extern "C" fn nv2_scan(
-    abi: u32, words: *const Word, bound: usize, start: i32, plan: &Plan, out: &mut Batch,
+    abi: u32, words: *const Word, bound: usize, start: i32, plan: &Plan, out: *mut Batch,
 ) -> i32 {
-    out.len = 0;
+    if out.is_null() || !out.is_aligned() {
+        return 0;
+    }
+    let length = core::ptr::addr_of_mut!((*out).len);
+    length.write(0);
     if abi != super::ABI || words.is_null() || plan.owner == 0 || plan.argc > 9 {
         return 0;
     }
     let mut src = Stream { words, bound, index: start };
-    for (arg, &delim) in out.args.iter_mut().zip(&plan.delims).take(plan.argc as usize) {
-        *arg = Arg { start: out.len, len: 0, strip: 0 };
+    let args = core::ptr::addr_of_mut!((*out).args).cast::<Arg>();
+    let cells = core::ptr::addr_of_mut!((*out).cells).cast::<Cell>();
+    let mut len = 0;
+    for (i, &delim) in plan.delims.iter().take(plan.argc as usize).enumerate() {
+        let mut arg = Arg { start: len, len: 0, strip: 0 };
         let mut depth = 0;
         let mut items = 0;
         loop {
-            let Some(cell) = out.cells.get_mut(out.len as usize) else { return 0 };
+            if len == CAPACITY {
+                return 0;
+            }
             let Some(node) = src.take() else { return 0 };
-            *cell = node;
-            out.len += 1;
+            cells.add(len as usize).write(node);
+            len += 1;
             let t = node.word.value;
             if depth == 0 {
                 if delim != 0 && t == delim {
@@ -172,7 +187,9 @@ pub unsafe extern "C" fn nv2_scan(
         if items != 1 {
             arg.strip = 0;
         }
+        args.add(i).write(arg);
     }
+    length.write(len);
     1
 }
 
@@ -201,6 +218,38 @@ mod tests {
                 v[3].next = next;
                 assert_eq!(nv2_compile(super::super::ABI, v.as_ptr(), v.len(), 1, &mut p), 0);
             }
+        }
+    }
+
+    #[test]
+    fn uninitialized_output_and_exact_capacity() {
+        use core::{mem::{align_of, size_of, MaybeUninit}, ptr};
+        assert_eq!((size_of::<Batch>(), align_of::<Batch>()), (1264, 4));
+        // Keep this type assertion: merely calling through an uninitialized
+        // reference would already violate the ABI, even if the test passed.
+        let scan: unsafe extern "C" fn(u32, *const Word, usize, i32, &Plan, *mut Batch) -> i32 = nv2_scan;
+        unsafe {
+            let abi = super::super::ABI;
+            let mut p: Plan = core::mem::zeroed();
+            let def = words(&[0, 0, MATCH, LETTER, END]);
+            assert_eq!(nv2_compile(abi, def.as_ptr(), def.len(), 1, &mut p), 1);
+            let mut v = words(&[LETTER+1; 98]);
+            let mut storage = MaybeUninit::<Batch>::uninit();
+            let out = storage.as_mut_ptr();
+            assert_eq!(scan(abi, v.as_ptr(), v.len(), 1, &p, ptr::null_mut()), 0);
+            assert_eq!(scan(abi, v.as_ptr(), v.len(), 1, &p, out.cast::<u8>().add(1).cast()), 0);
+            v[97].value = LETTER;
+            assert_eq!(scan(abi, v.as_ptr(), v.len(), 1, &p, out), 0);
+            assert_eq!(ptr::addr_of!((*out).len).read(), 0);
+            let mut fresh = MaybeUninit::<Batch>::uninit();
+            let out = fresh.as_mut_ptr();
+            v[96].value = LETTER;
+            assert_eq!(scan(abi, v.as_ptr(), v.len(), 1, &p, out), 1);
+            assert_eq!(ptr::addr_of!((*out).len).read(), 96);
+            assert_eq!(ptr::addr_of!((*out).args[0].len).read(), 95);
+            assert_eq!(ptr::addr_of!((*out).cells[95].index).read(), 96);
+            assert_eq!(scan(abi, v.as_ptr(), 96, 1, &p, out), 0);
+            assert_eq!(ptr::addr_of!((*out).len).read(), 0);
         }
     }
 
