@@ -56,9 +56,19 @@ def check_trace(result, modules):
         c = result["C"]
         need(len(c) == 16 and min(c) >= 0 and min(c[0:4]+c[7:10]) > 0 and
              c[3] == c[10]+sum(c[12:13]+c[14:16]) and c[4] >= c[5] and c[4] >= c[6],
-             "Missing or unbalanced scanner evidence")
+             f"Missing or unbalanced scanner evidence {c}")
     else:
         need("C" not in result, "Unexpected macro module")
+    if "D" in modules:
+        generation, size, order, seen, empty, definition, data, saved, hit, skip, *events = result["D"]
+        need(len(events) == 9 and 0 < size <= 8 << 20 and order and generation > 0 and
+             seen == empty+definition+data+hit and seen+skip == events[0] and
+             0 <= hit <= saved <= seen and not (hit and generation == 1),
+             "Missing or unbalanced dependency trace")
+        if "C" in modules:
+            need(c[2]+c[3]+hit == events[0], "Lost macro call")
+    else:
+        need("D" not in result, "Unexpected history")
 
 
 def measure(setup, trees, live, entry, files, *, exe=None, modules="", ref=None, extra=None):
@@ -256,6 +266,12 @@ CHECKS = {"A": context, "B": foundation, "C": macros}
 
 
 def run(args):
+    if args.stage == "D":
+        if __package__:
+            from . import v2_dependencies
+        else:
+            import v2_dependencies
+        CHECKS["D"] = v2_dependencies.controls(args.tenkana)
     variant = args.variant.resolve()
     record = build_v2.verify(args.twins.resolve(), variant)
     need(record["audit"], "Use the audit build for qualification")
@@ -270,5 +286,6 @@ def run(args):
 if __name__ == "__main__":
     parser = lab.arguments()
     parser.add_argument("--variant", type=Path, required=True)
-    parser.add_argument("--stage", choices=CHECKS, required=True)
+    parser.add_argument("--stage", choices=[*CHECKS, "D"], required=True)
+    parser.add_argument("--tenkana", type=Path)
     run(parser.parse_args())

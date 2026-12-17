@@ -143,7 +143,6 @@ static void nv2_bind(const struct nv2_batch *b, unsigned argc)
             p = token_link(temp_token_head);
             pstack[j] = token_link(p);
             free_avail(p);
-            NV2_COUNT(6);
         } else {
             pstack[j] = token_link(temp_token_head);
         }
@@ -193,6 +192,8 @@ static void nv2_check(const struct nv2_attempt *a, unsigned argc, halfword r)
 #define nv2_check(a,n,r) ((void)0)
 #endif
 
+#include "history.inc"
+
 static int nv2_dispatch(halfword owner, halfword *end, int *argc, struct nv2_attempt *a)
 {
     if (tracing_macros_par > 0 || interrupt || lua_active || cur_cs <= 0 ||
@@ -229,8 +230,10 @@ static int nv2_dispatch(halfword owner, halfword *end, int *argc, struct nv2_att
         for (unsigned i = 0; i < plan->argc; i++) {
             NV2_COUNT(4);
             if (plan->delim[i]) NV2_COUNT(5);
+            if (a->batch.args[i].strip) NV2_COUNT(6);
         }
 #endif
+        if (nv2_d) nv2_learn(plan, &a->batch);
         nv2_bind(&a->batch, plan->argc);
     }
     *argc = (int)plan->argc;

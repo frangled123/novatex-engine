@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-from tools import v2_corpus, v2_state, verify_v2 as verify
+from tools import v2_corpus, v2_dependencies, v2_state, verify_v2 as verify
 
 
 class V2Controls(unittest.TestCase):
@@ -89,3 +89,44 @@ class V2Controls(unittest.TestCase):
         for trace in ([0, 0, 100, 50], [2, 100, 900, 400], [1, 100, 100, 200]):
             with self.assertRaises(ValueError):
                 verify.check_trace({"B": trace}, "B")
+
+    def test_v2_history_grows_only_after_verified_exit(self):
+        if sys.platform != "linux" or not hasattr(os, "memfd_create"):
+            with self.assertRaises(ValueError):
+                v2_state.Session("D")
+            return
+        with v2_state.Session("D") as session:
+            cfg, (write,) = session.begin({"NOVATEX_V2_READ": "8"})
+            self.assertNotIn("NOVATEX_V2_READ", cfg)
+            os.write(write, b"first")
+            with self.assertRaisesRegex(ValueError, "history"):
+                session.finish()
+            self.assertIsNone(session.previous)
+            v2_state.seal(write)
+            session.finish()
+            cfg, (read, new) = session.begin({})
+            self.assertEqual(int(cfg["NOVATEX_V2_READ"]), read)
+            self.assertEqual(write, read)
+            self.assertNotEqual(read, new)
+            os.write(new, b"pending")
+            self.assertEqual(session.resident_bytes(), 12)
+        for fd in (read, new):
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+
+    def test_v2_reject_old_pdf_equivalent_side_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for bad in (b"PBB", b"PBPBPB", b"PPBB", b""):
+                (folder/"audit.events").write_bytes(bad)
+                with self.assertRaisesRegex(ValueError, "append"):
+                    v2_dependencies.ledger(folder, 2)
+            (folder/"audit.events").write_bytes(b"PBPB")
+            self.assertEqual(v2_dependencies.ledger(folder, 2), b"PBPB")
+
+    def test_v2_reject_false_cross_run_hits(self):
+        data = [2, 2048, 89, 10, 3, 1, 2, 6, 4, 2, 12]+[1]*8
+        verify.check_trace({"D": data}, "D")
+        for i in (0, 1, 3, 4, 5, 6, 7, 8, 9, 10):
+            with self.assertRaises(ValueError):
+                verify.check_trace({"D": data[:i]+[1 if i == 0 else 0]+data[i+1:]}, "D")
