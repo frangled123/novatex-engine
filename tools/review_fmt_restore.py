@@ -31,11 +31,11 @@ def command(exe):
     return [exe, "--progname=lualatex", "--fmt=lualatex", *g.base.TEX[1:]]
 
 
-def invoke(exe, cwd, env, content, setting=None):
+def invoke(exe, cwd, env, content, setting=None, *, key=KEY):
     (cwd/"main.tex").write_bytes(content)
     cfg = env.copy()
     if setting is not None:
-        cfg[KEY] = setting
+        cfg[key] = setting
     result = subprocess.run(command(exe), env=cfg, cwd=cwd, capture_output=True,
                             stdin=subprocess.DEVNULL, timeout=120)
     if result.returncode < 0:
@@ -159,14 +159,14 @@ def clock_runs(work, env, variant):
     return samples
 
 
-def delivered(setup, trees, variant, live, project, files, arm, row, ref=None):
+def delivered(setup, trees, variant, live, project, files, arm, row, ref=None, *, key=KEY):
     row.update(mode="B", arm=arm, revision=g.corpus.revision(files), write_order=[])
     stock_env = trees.arms["B"]
     if arm != "stock":
         setup = dict(setup, stock=variant/"candidate")
     setting = check.SETTINGS.get(arm)
     if setting is not None:
-        trees.arms["B"] = dict(stock_env, **{KEY: setting})
+        trees.arms["B"] = dict(stock_env, **{key: setting})
     try:
         proof = study.trial(setup, trees, live, project, files, row, ref)
     finally:
@@ -177,7 +177,7 @@ def delivered(setup, trees, variant, live, project, files, arm, row, ref=None):
     return proof
 
 
-def semantics(work, trees, setup, variant):
+def semantics(work, trees, setup, variant, *, key=KEY):
     fixtures = {
         "macros": {"main.tex": (check_tokens.FIXTURE/"order.tex").read_bytes()},
         "callbacks": {k: (check_nodes.FIXTURE/k).read_bytes() for k in ("main.tex", "observe.lua")},
@@ -190,7 +190,8 @@ def semantics(work, trees, setup, variant):
         for arm in ("stock", "default", "off", "on"):
             with tempfile.TemporaryDirectory(dir=work) as tmp:
                 cwd, row = Path(tmp), {}
-                proof = delivered(setup, trees, variant, cwd, {"entry": "main.tex"}, files, arm, row, ref)
+                proof = delivered(setup, trees, variant, cwd, {"entry": "main.tex"}, files, arm, row, ref,
+                                  key=key)
                 if arm == "stock":
                     ref = proof
                 if label == "macros":
@@ -209,7 +210,7 @@ def semantics(work, trees, setup, variant):
         with tempfile.TemporaryDirectory(dir=work) as tmp:
             cwd = Path(tmp)
             exe = setup["stock"] if arm == "stock" else variant/"candidate"
-            proc = invoke(exe, cwd, env, source, check.SETTINGS.get(arm))
+            proc = invoke(exe, cwd, env, source, check.SETTINGS.get(arm), key=key)
             need(proc.returncode == 1 and not (cwd/"main.pdf").exists(), "Expected macro error")
             context = digest(check_tokens.context((cwd/"main.log").read_text(), source))
             need(result.setdefault("error", context) == context, "Different macro error")

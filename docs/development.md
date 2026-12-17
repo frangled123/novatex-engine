@@ -151,3 +151,7 @@ Run `python3 tools/check_texmf.py` to reproduce the [distribution tree compariso
 ### Isolated format restoration
 
 Use `python3 tools/check_fmt_restore.py` to verify the [format restoration study](fmt-restore.zh-CN.md). Only the separate Linux x86-64 O2 candidate recognizes `NOVATEX_FMT_LEAVES=1`. Leave it unset or use `0` for the original reader. The patch is independent of the read-ahead and byte-order experiments. Use only the trusted local formats and private build trees described in the study. CI checks patch applicability, the standalone decoder where a compiler is available, and the recorded evidence. The timed candidate is built and run locally.
+
+### Built-in LPeg spans
+
+Use `python3 tools/check_lpeg_span.py` to reproduce the [LPeg span comparison](lpeg-span.zh-CN.md) from the de-identified observations. Only the isolated Linux x86-64 O2 candidate supports `NOVATEX_LPEG_SPAN=1`. An unset value or `0` retains the bitmap scan. Use the unmodified upstream build for the stock control. Keep the separate counting, sampling, branch audit and sanitizer builds out of timing runs. CI checks the patch against pristine source and verifies the recorded data. The actual candidate requires the local study described in the report.

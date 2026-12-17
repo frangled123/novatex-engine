@@ -1,0 +1,67 @@
+--- a/texk/web2c/luatexdir/luapeg/lpeg.c
++++ b/texk/web2c/luatexdir/luapeg/lpeg.c
+@@ -1,3 +1,36 @@
+ #include "lpeg.h"
++#include <stdlib.h>
++
++/* NovaTeX, isolated single-state research build. Keep ISpan's bytecode
++   layout and bitmap. A zero key always selects the original loop. */
++static int nv_span_enabled;
++
++static void nv_span_init(void) {
++  const char *setting = getenv("NOVATEX_LPEG_SPAN");
++  nv_span_enabled = 0;
++  if (!setting || !strcmp(setting, "0")) return;
++  if (strcmp(setting, "1")) {
++    fputs("NovaTeX LPeg fallback unknown-setting\n", stderr);
++    return;
++  }
++#if UCHAR_MAX == 255 && defined(__linux__) && defined(__x86_64__) && !defined(LuajitTeX)
++  nv_span_enabled = 1;
++#else
++  fputs("NovaTeX LPeg fallback unsupported-build\n", stderr);
++#endif
++}
++
++/* A single clear bit in the entire set, encoded as 1..256. */
++static short nv_span_key(const byte *set) {
++  short key = 0;
++  for (int i = 0; i < CHARSETSIZE; ++i) {
++    unsigned missing = set[i] ^ 255u;
++    if (!missing) continue;
++    if (key || (missing & (missing - 1))) return 0;
++    key = (short)(8 * i + 1);
++    while (missing >>= 1) ++key;
++  }
++  return key;
++}
+
+ /*
+@@ -488,5 +521,12 @@
+       }
+       case ISpan: {
+-        for (; s < e; s++) {
++        if (p->i.key) {
++          int stop = p->i.key - 1;
++          if (s < e && (byte)*s != stop) {
++            const char *hit = memchr(s + 1, stop, (size_t)(e - s - 1));
++            s = hit ? hit : e;
++          }
++        }
++        else for (; s < e; s++) {
+           int c = (byte)*s;
+           if (!testchar((p+1)->buff, c)) break;
+@@ -1407,5 +1447,6 @@
+   Charset st;
+   if (tocharset(tree, &st)) {
+-    addinstruction(compst, ISpan, 0);
++    int pc = addinstruction(compst, ISpan, 0);
++    getinstr(compst, pc).i.key = nv_span_enabled ? nv_span_key(st.cs) : 0;
+     addcharset(compst, st.cs);
+   }
+@@ -3479,4 +3520,5 @@
+ int luaopen_lpeg (lua_State *L);
+ int luaopen_lpeg (lua_State *L) {
++  nv_span_init();
+   luaL_newmetatable(L, PATTERN_T);
+   lua_pushnumber(L, MAXBACK);  /* initialize maximum backtracking */
