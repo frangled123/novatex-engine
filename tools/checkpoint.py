@@ -107,8 +107,9 @@ class Ledger:
 
 class Executor:
     """One linear stack of COW parents for one isolated workspace."""
-    def __init__(self, directory, stock, *, timeout=90):
+    def __init__(self, directory, stock, *, timeout=90, bodies=False):
         self.directory, self.stock, self.timeout = directory, stock, timeout
+        self.bodies = bodies
         self.proc = self.channel = self.stream = None
         self.ledger = None
         self.points = []
@@ -204,12 +205,22 @@ class Executor:
                 need(not select.select([self.channel], [], [], 0)[0], "Holder died between passes")
             if why:
                 self.close()
-                sample, raw, end = study.execute([self.stock, *command[1:]], folder, env, stem,
+                token_only = self.bodies and why == "no-aux"
+                engine = command[0] if token_only else self.stock
+                cfg = dict(env, NOVATEX_TOKEN_BODIES="1") if token_only else env
+                sample, raw, end = study.execute([engine, *command[1:]], folder, cfg, stem,
                                                  timeout=self.timeout)
                 sample.update(reason=why, resume=0, guard=sample.get("guard", 0)+end-start-sample["ns"])
             else:
                 with closing(guard.Closes(folder)) as closes:
+                    if self.bodies:
+                        env = dict(env, NOVATEX_TOKEN_BODIES="1")
                     sample, raw, end = self.run(command, folder, env, stem, files, start, closes)
+            need(b"NovaTeX span fallback" not in raw, "Unrequested token fallback")
+            for line in raw.splitlines():
+                if line.startswith(b"NVSPAN "):
+                    need(self.bodies and "spans" not in sample, "Unexpected token trace")
+                    sample["spans"] = list(map(int, line.split()[1:]))
             need(all((folder/name).read_bytes() == data for name, data in files.items()),
                  "Source changed during pass")
             sample["serial"] = self.serial

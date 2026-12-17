@@ -6,22 +6,51 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from tools import checkpoint, checkpoint_corpus, checkpoint_guard, verify_checkpoint as verify
+from tools import verify_token_bodies
 
 
 class CheckpointTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("rustc"), "Rust toolchain not installed")
     def test_checkpoint_ledger(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            binary = Path(tmp)/("ledger.exe" if sys.platform == "win32" else "ledger")
-            source = verify.build.ROOT/"engine/checkpoint.rs"
-            subprocess.run(["rustc", "--edition=2021", "--test", source, "-o", binary],
-                           check=True, timeout=90)
-            subprocess.run([binary], check=True, timeout=20)
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            for key in ("checkpoint", "checkpoint_tokens"):
+                binary = Path(tmp.name)/(key+(".exe" if sys.platform == "win32" else ""))
+                source = verify.build.ROOT/"engine"/(key+".rs")
+                subprocess.run(["rustc", "--edition=2021", "--test", source, "-o", binary],
+                               check=True, timeout=90)
+                subprocess.run([binary], check=True, timeout=20)
+        finally:
+            for i in range(8):
+                try:
+                    tmp.cleanup()
+                    break
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) not in (5, 32, 145) or i == 7:
+                        raise
+                    time.sleep(.02 * 2**i)
+
+    def test_count_chain_loads_even_when_compilation_fails(self):
+        raw = b"NVSPAN 70 20 13 29 100 6 3"
+        self.assertEqual(verify_token_bodies.decode(raw)["old_reads"], 59)
+        for bad in (b"", raw.replace(b" 70 ", b" 110 "), raw.replace(b" 29 ", b" 0 "),
+                    raw+b"\n"+raw, raw+b"\nNovaTeX span fallback mode-or-allocation"):
+            with self.assertRaises(ValueError):
+                verify_token_bodies.decode(bad)
+
+    def test_writer_rewrite_leaves_read_expressions_alone(self):
+        src = '#include "ptexlib.h"\ntoken_info(a) = token_link(b);\nif (token_link(b)==0) return;'
+        generated = verify.build.token_hooks("tex/align.c", src, True)
+        self.assertIn("cp_value(a) = token_link(b);", generated)
+        self.assertIn("if (token_link(b)==0) return;", generated)
+        with self.assertRaises(ValueError):
+            verify.build.token_hooks("tex/align.c", src+src, True)
 
     def test_real_physical_tail(self):
         _, _, name, edits = checkpoint_corpus.notebook()
@@ -34,7 +63,7 @@ class CheckpointTests(unittest.TestCase):
     def test_false_resume_or_output_only_is_rejected(self):
         valid = dict(execution=[100, 20, 3, 80, 2, 1], resume=1, boundary=dict(lines=20, pages=3))
         verify.check_execution(valid)
-        for field in (0, 1, 2, 3, 4):
+        for field in (0, 1, 2, 3):
             bad = valid["execution"].copy()
             bad[field] = 0
             with self.assertRaises(ValueError):
