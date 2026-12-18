@@ -20,7 +20,7 @@ class CheckpointTests(unittest.TestCase):
     def test_checkpoint_ledger(self):
         tmp = tempfile.TemporaryDirectory()
         try:
-            for key in ("checkpoint", "checkpoint_tokens", "continuation_tokens", "frame_tokens"):
+            for key in ("checkpoint", "checkpoint_tokens", "continuation_tokens", "frame_tokens", "arena"):
                 binary = Path(tmp.name)/(key+(".exe" if sys.platform == "win32" else ""))
                 source = verify.build.ROOT/"engine"/(key+".rs")
                 if key == "continuation_tokens":
