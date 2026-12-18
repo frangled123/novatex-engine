@@ -31,3 +31,20 @@ class FrameTests(unittest.TestCase):
         self.assertIn("cp_edit(a)->hhlh", body)
         self.assertIn("cp_edit(a)->hhrh", body)
         self.assertNotIn("cp_run_write", body)
+
+    def test_group_splice_keeps_consumption_and_free_list_accounted(self):
+        baseline = dict.fromkeys(audit.COUNTS, 0)
+        baseline.update(scanned=14, list_reads=12, allocations=13, released=11, copies=8)
+        splice = baseline | dict(template_hits=1, groups=2, shared=1, hits=4, list_reads=8,
+                                 allocations=9, released=7, copies=4)
+        arms = {"observe": [baseline], "FS": [splice]}
+        audit.check_work(arms)
+        for field in ("scanned", "list_reads", "allocations", "released", "copies", "hits"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                audit.check_work(arms | {"FS": [splice | {field: splice[field]+1}]})
+        with self.assertRaises(ValueError):
+            audit.check_work(arms | {"F": [splice]})
+        with self.assertRaises(ValueError):
+            audit.check_work(arms | {"FS": []})
+        with self.assertRaises(ValueError):
+            audit.check_work(arms | {"F": [baseline | {"template_hits": 1}]})
