@@ -3,6 +3,7 @@
    is entered only after the current filename is fully scanned. Never save
    an open child stream or synthesize a return from a callback. */
 static int project_opaque;
+static int project_skip_body;
 int project_first;
 
 /* Called at get_next's first transition to the physical input after
@@ -47,9 +48,12 @@ static void project_line(FILE *file, int reader, int initial)
     snprintf(msg, sizeof(msg), "SOURCE %llu %llu", (unsigned long long)s.st_dev,
              (unsigned long long)s.st_ino);
     cp_send(msg);
-    if (project_initial && !cp_depth && !cp_lines && in_open == 1 &&
-        cp_regular(fileno(file), cp_entry))
-        project_first = 1;
+    if (!cp_depth && !cp_lines && in_open == 1 && cp_regular(fileno(file), cp_entry)) {
+        const char *skip = getenv("NOVATEX_NO_DOCUMENT_HOLDERS");
+        project_skip_body = skip && !strcmp(skip, "1");
+        if (project_initial)
+            project_first = 1;
+    }
 }
 
 static void project_enter(void)
@@ -57,7 +61,7 @@ static void project_enter(void)
     FILE *f;
     struct stat st;
     off_t pos;
-    if (cp_control < 0 || project_initial || cp_depth >= CP_MAX + project_saved ||
+    if (cp_control < 0 || project_initial || project_skip_body || cp_depth >= CP_MAX + project_saved ||
         project_opaque || lua_active ||
         in_open != 1 || input_file_callback_id[1] > 0 || total_pages <= cp_last_page)
         return;

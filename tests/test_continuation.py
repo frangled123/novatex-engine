@@ -6,10 +6,20 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import continuation as cp, project_corpus, verify_checkpoint
+from tools import continuation as cp, project_corpus, verify_checkpoint, verify_runs
 
 
 class ProjectTests(unittest.TestCase):
+    def test_run_audit_accounts_for_builds_and_multiple_words(self):
+        a = b"NVSPAN 70 20 13 29 100 6 3\n"
+        b = b"NVRUN 4 4 2 1 48 15 1 0"
+        parsed = verify_runs.decode(a+b)
+        self.assertEqual((parsed["old_reads"], parsed["crossings"]), (59, 8))
+        for report in (a, a+b+b"\n"+b, a+b.replace(b"48", b"0"), a+b.replace(b"4 4", b"3 4"),
+                       a+b.replace(b"15", b"29"), a+b.replace(b"2 1", b"3 1")):
+            with self.assertRaises(ValueError):
+                verify_runs.decode(report)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -233,6 +233,9 @@ class Executor:
                 if line.startswith(b"NVSPAN "):
                     need(self.bodies and "spans" not in sample, "Unexpected token trace")
                     sample["spans"] = list(map(int, line.split()[1:]))
+                if line.startswith(b"NVRUN "):
+                    need(self.bodies and "runs" not in sample, "Unexpected cursor trace")
+                    sample["runs"] = list(map(int, line.split()[1:]))
             need(all((folder/name).read_bytes() == data for name, data in files.items()),
                  "Source changed during pass")
             sample["serial"] = self.serial
