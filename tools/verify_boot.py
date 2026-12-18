@@ -86,7 +86,7 @@ office -- \textbf{field} \emph{file} \(\int_0^1 x^2 dx\)
     return results
 
 
-def run(args):
+def run(args, factory=Active):
     directory = args.checkpoint.resolve()
     identity = build.verify(args.twins.resolve(), directory)
     need(identity["audit"], "Use audit build")
@@ -97,12 +97,12 @@ def run(args):
             if args.modes:
                 report["modes"] = mode_checks(work, setup, trees, directory)
             elif args.controls:
-                verify.controls(work, setup, trees, directory, args, report, Active)
+                verify.controls(work, setup, trees, directory, args, report, factory)
             else:
                 for key, group, entry, _, history in verify.corpus.versions(args):
                     if key in args.only:
                         verify.check(work, setup, trees, directory, (key, group, entry, history),
-                                     report["results"].setdefault(key, {}), factory=Active)
+                                     report["results"].setdefault(key, {}), factory=factory)
                         (out/"proof.json").write_text(json.dumps(report))
                 need(set(args.only) == report["results"].keys(), "Missing project")
         need(build.verify(args.twins.resolve(), directory) == identity, "Changed build")
@@ -119,4 +119,15 @@ if __name__ == "__main__":
     scope.add_argument("--only", action="append")
     scope.add_argument("--modes", action="store_true")
     scope.add_argument("--controls", action="store_true")
-    run(parser.parse_args())
+    parser.add_argument("--guard", action="store_true", help="Linux private-tree dependency observer")
+    args = parser.parse_args()
+    if args.guard:
+        if args.modes:
+            parser.error("standalone startup modes have no holders")
+        if __package__:
+            from .dependencies import Efficient
+        else:
+            from dependencies import Efficient
+        run(args, Efficient)
+    else:
+        run(args)

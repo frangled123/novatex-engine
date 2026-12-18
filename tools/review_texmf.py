@@ -166,7 +166,7 @@ def trial(setup, trees, folder, project, files, row, ref=None, diagnostic=None):
     row["raw_resources"] = row["resources"]
     row["resources"] = samples[-1]["order"][0]
     row["outputs"] = g.output_counts(row, stem+".pdf")
-    proof = g.inspect(folder/(stem+".pdf"), row, ref, "ordinary")
+    proof = g.inspect(folder/(stem+".pdf"), row, ref, "ordinary", exact=setup.get("exact", False))
     need(not row.get("differences"), f"Wrong delivery {row.get('differences')}")
     return proof
 
