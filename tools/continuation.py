@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import struct
+from typing import NamedTuple
 
 if __package__:
     from . import checkpoint as prior, checkpoint_guard as guard
@@ -164,6 +165,17 @@ class Watch:
                  for line in data.splitlines() if line.startswith("INPUT ")}
         return all(self.folder/name in reads for name in self.opened | self.stack | {self.entry})
 
+    def initial(self):
+        # Before the first source token there must be no other local input.
+        if self.opened != self.stack or self.stack != {self.entry} or self.main_opens != 1:
+            return False
+        for record in self.record.read_text().splitlines():
+            if record.startswith("INPUT "):
+                p = Path(os.path.abspath(self.folder/record[6:]))
+                if p.is_relative_to(self.folder) and p != self.folder/self.entry:
+                    return False
+        return True
+
     def close(self):
         os.close(self.fd)
 
@@ -202,3 +214,110 @@ class Project(prior.Executor):
             except (OSError, ValueError):
                 return "font-lost"
         return why
+
+
+def cache_stamp(env):
+    """Private lab. Verify the whole writable font cache namespace, even
+    for negative lookups. Positive external reads are also hashed by Recorded."""
+    paths = {env.get(k) for k in ("TEXMFVAR", "TEXMFCACHE", "XDG_CACHE_HOME")}
+    if len(paths) != 1 or not all(paths):
+        return None
+    base = Path(paths.pop())
+    if not base.is_absolute() or not base.is_dir() or base.resolve() != base:
+        return None
+    snapshot = {}
+    for root, dirs, files in os.walk(base, onerror=raise_error):
+        for name in dirs+files:
+            path = Path(root)/name
+            if path.is_symlink() or not (path.is_dir() or path.is_file()):
+                return None
+            st = path.stat()
+            snapshot[path] = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    return snapshot or None
+
+
+def raise_error(exc):
+    raise exc
+
+
+class Initial(NamedTuple):
+    workspace: tuple
+    command: tuple
+    env: dict
+    files: dict
+    cache: dict
+
+
+class ConvergenceLedger(prior.Ledger):
+    """One extra live parent. Valid only across passes of the first revision.
+    Rust continues to decide all non-initial body reuse, including aux changes."""
+    saved = False
+    first = None
+
+    @staticmethod
+    def key(folder, command, env, files):
+        try:
+            cache = cache_stamp(env)
+            if cache:
+                st = folder.stat()
+                return Initial((folder, st.st_dev, st.st_ino), tuple(command), dict(env), dict(files), cache)
+        except OSError:
+            pass
+        return None
+
+    def select(self, folder, command, env, files):
+        level = super().select(folder, command, env, files)
+        if not self.saved:
+            if self.step(5) != 1 or prior.study.g.auxiliary(folder):
+                self.first = None
+            else:
+                self.first = self.key(folder, command, env, files)
+            return level
+        # Once an edit occurs or any dependency changes, this root stays
+        # dormant until the regular holders are retired. No undo can revive it.
+        if self.first and self.first != self.key(folder, command, env, files):
+            self.first = None
+        if not level and self.first is None:
+            return 0
+        return level+1
+
+    def seed(self, pos):
+        prior.need(not self.saved and self.first is not None and
+                   0 < pos <= len(self.first.files[self.first.command[-1]]), "Invalid initial prefix")
+        self.saved = True
+        return 1
+
+    def save(self, *args):
+        level, reads = super().save(*args)
+        return level+int(self.saved), reads
+
+
+class WithCache(Recorded):
+    def __init__(self, folder, env, stem, command):
+        super().__init__(folder, env, stem, command)
+        self.cache = cache_stamp(env)
+        if not self.cache:
+            raise ValueError("Cannot identify cache namespace")
+
+
+class Startup(Project):
+    ledger_type = ConvergenceLedger
+    observe = WithCache
+
+    def preflight(self, folder, env, entry, files):
+        why = super().preflight(folder, env, entry, files)
+        if why and (why != "no-aux" or self.observed or prior.study.g.auxiliary(folder)):
+            return why
+        try:
+            stamp = cache_stamp(env)
+        except OSError:
+            return "cache-unavailable"
+        if not stamp:
+            return "empty-or-open-cache"
+        if self.observed and self.observed.cache != stamp:
+            return "cache-changed"
+        return None
+
+    def launch(self, command, folder, env):
+        initial = self.ledger.first is not None
+        super().launch(command, folder, dict(env, NOVATEX_CONVERGE=str(int(initial))))

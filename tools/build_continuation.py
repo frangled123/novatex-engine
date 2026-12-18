@@ -32,16 +32,43 @@ def verify(twins, out):
     return item
 
 
+def backend():
+    """Keep the reference checkpoint build reproducible. Adapt just the
+    initial descriptor set and an optional parent above the normal stack."""
+    code = (ROOT/"engine/checkpoint.inc").read_text()
+    replace = prior.replace
+    code = replace(code, "static int cp_control =",
+                   "static int project_initial, project_saved;\nstatic int cp_control =")
+    code = replace(code, "    return (int)fd;", """    const char *boot = getenv("NOVATEX_CONVERGE");
+    project_initial = boot && !strcmp(boot, "1");
+    return (int)fd;""")
+    code = replace(code, "return !e && ok && (seen & 7)",
+                   "if (project_initial) return !e && ok && seen == 3;\n    return !e && ok && (seen & 7)")
+    code = replace(code, '"SAVE %d %ld %d %ld %d"',
+                   'project_initial ? "SEED %d %ld %d %ld %d" : "SAVE %d %ld %d %ld %d"')
+    code = replace(code, "    cp_depth++;", """    if (project_initial) project_saved = 1;
+    cp_depth++;""")
+    code = replace(code, "                cp_reopen(", """                project_initial = 0;
+                cp_reopen(""")
+    code = replace(code, "cp_depth >= CP_MAX", "cp_depth >= CP_MAX + project_saved")
+    return replace(code, "if (cp_depth && (total_pages", "if (cp_depth > project_saved && (total_pages")
+
+
 def hooks(unit, code, audit):
     code = prior.hooks(unit, code, audit)
+    if unit == "tex/textoken.c":
+        code = prior.replace(code, "        if (!get_next_file())", """        extern int project_first;
+        extern void project_bootstrap(void);
+        if (project_first && iindex == 1 && in_open == 1) project_bootstrap();
+        if (!get_next_file())""")
     if unit == "tex/texfileio.c":
         code = prior.replace(code, '#include "checkpoint.inc"',
-                             '#include "checkpoint.inc"\n#include "continuation.inc"')
+                             backend() + '\n#include "continuation.inc"')
         line = "    if (n == 0 && bypass_eoln) cp_refill(f, callback_id);"
         code = prior.replace(code, line, """    if (n == 0) {
         if (cp_control == -2) cp_control = cp_enable();
         project_line(f, callback_id, !bypass_eoln);
-        if (bypass_eoln && !project_opaque) cp_refill(f, callback_id);
+        if (bypass_eoln && !project_opaque && !project_initial) cp_refill(f, callback_id);
     }""")
         marker = "    fn = pack_file_name(cur_name, cur_area, cur_ext);\n    while (1) {"
         code = prior.replace(code, marker, marker.replace("    while", "    project_enter();\n    while"))

@@ -19,6 +19,7 @@ def run(args):
     need(info["audit"], "Use an audit binary")
     out = build.native.destination(args.output)
     report = dict(build=info, results={}, completed=False)
+    executor = continuation.Startup if args.startup else continuation.Project
     try:
         with v.lab.lab(args, out) as (work, setup, trees):
             projects = [project_corpus.field(), audit.corpus.notebook(),
@@ -32,14 +33,18 @@ def run(args):
                 item = report["results"][key] = {}
                 try:
                     audit.compare(work, setup, trees, directory, project, item, args.bodies,
-                                  continuation.Project)
+                                  executor)
                 except RuntimeError as exc:
                     why = audit.diagnosis(exc, work/"current", Path(project[2]).stem)
                     if why == "unclassified" or len(item["rows"]) != 1:
                         raise
                     audit.failed_reference(work, setup, trees, directory, project, item,
-                                           args.bodies, why, continuation.Project)
+                                           args.bodies, why, executor)
                 if key == "field":
+                    if args.startup:
+                        first = next(r for r in item["rows"] if r["arm"] == "checkpoint")
+                        need(any((s.get("boundary") or {}).get("initial") for s in first["samples"]),
+                             "No initialization reuse on consecutive passes")
                     samples = {r["edit"]: r["samples"][0] for r in item["rows"] if r["arm"] == "checkpoint"}
                     for name in ("tail", "image", "references", "middle"):
                         s = samples[name]
@@ -59,5 +64,6 @@ if __name__ == "__main__":
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--only", action="append")
     parser.add_argument("--bodies", action="store_true")
+    parser.add_argument("--startup", action="store_true")
     parser.add_argument("--ams", type=Path)
     run(parser.parse_args())

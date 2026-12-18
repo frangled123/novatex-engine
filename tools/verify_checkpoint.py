@@ -23,7 +23,11 @@ def check_execution(sample):
     old, lines, pages, new, current, shipped = sample["execution"]
     need(new > 0 and current >= 0 and shipped >= 0, "No new execution")
     boundary = sample["boundary"]
-    if boundary:
+    if boundary and boundary.get("initial"):
+        need(not any((lines, pages, boundary["lines"], boundary["pages"])) and
+             sample["resume"] == 1 and sample["changed_byte"] is None and
+             boundary["pos"] > 0, "Unowned initialization")
+    elif boundary:
         need(old > 0 and lines == boundary["lines"] and pages == boundary["pages"]
              and sample["resume"] > 0, "False prefix")
     else:
