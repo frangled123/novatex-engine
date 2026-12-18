@@ -8,6 +8,40 @@ from tools import arena_results as results, arena_benchmark as experiment
 
 
 class ArenaResultsTests(unittest.TestCase):
+    def test_receipts_follow_project_revision_and_block(self):
+        root = Path(__file__).resolve().parents[1]/"benchmarks/general"
+        data = results.base.load(root/"arena.json")
+        earlier = results.base.load(root/"frames.json")
+        tables = ("warm", "cold", "repeats")
+        self.assertEqual(sum(len(g["receipts"]) for t in tables for g in data[t]), 256)
+        # Independent runs can have different timing, file IDs and path digests.
+        data["repeats"][0]["references"][0][2] += 1
+        data["repeats"][0]["references"][0][4] = "a"*64
+        results.selection(data, earlier)
+        for table in tables:
+            group = data[table][0]
+            def reject(change, both=True):
+                g = copy.deepcopy(group)
+                for i in ([0, len(g["references"])] if both else [0]):
+                    change(g["receipts"][i])
+                with self.assertRaises(ValueError):
+                    results.selection(dict(data, **{table: [g, *data[table][1:]]}), earlier)
+
+            for slot, bad in ((1, "f"*64), (2, ["lost"]), (3, ["abc"])):
+                reject(lambda r: r.__setitem__(slot, bad))
+            reject(lambda r: r.__setitem__(0, r[0][:16]+"G"*48))
+            reject(lambda r: r[2].__setitem__(1, "x"*64))
+            reject(lambda r: r[2].__setitem__(2, True))
+            reject(lambda r: r[2].__setitem__(3, -1))
+            reject(lambda r: r[2].__setitem__(4, r[2][2]+1))
+            reject(lambda r: r[2].__setitem__(0, "d"*64), both=False)
+            reject(lambda r: r[3].reverse())
+            reject(lambda r: r[3].extend(r[3]))
+        a, b = data["warm"][0]["receipts"][:2]
+        a[1], b[1] = b[1], a[1]
+        with self.assertRaises(ValueError):
+            results.selection(data, earlier)
+
     def test_same_engine_toggles_keep_distinct_controls(self):
         legacy, frames, current, erased = map(Path, ("old", "frames", "current", "erased"))
         stock = {"stock": "reference"}

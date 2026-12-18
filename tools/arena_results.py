@@ -4,6 +4,7 @@
 import argparse
 from collections import Counter
 import json
+import re
 from itertools import chain
 from pathlib import Path
 from statistics import median
@@ -125,6 +126,47 @@ def export(reports, proofs, repeats, stopped, diagnosis):
     return data
 
 
+def check_receipts(group, warm, steps):
+    """Bind compact receipts to the frozen audit. No PDF or path reconstruction."""
+    receipts = group["receipts"]
+    require(isinstance(receipts, list) and len(receipts) == (0 if group["failed"] else len(steps)),
+            "Lost receipts")
+    if group["failed"]:
+        return
+    def digest(s):
+        return isinstance(s, str) and re.fullmatch("[0-9a-f]{64}", s) is not None
+
+    refs = group["references"]
+    width = len(refs)
+    require(receipts[:width] == receipts[width:], "Changed receipt in reversed block")
+    audited = [r for r in warm["audit"] if r[0] not in ("unchanged", "undo", "redo")]
+    for n, (step, receipt) in enumerate(zip(steps, receipts)):
+        i = n % width
+        ref, original = refs[i], warm["references"][i]
+        require(isinstance(receipt, list) and len(receipt) == 4, "Malformed receipt")
+        evidence, visual, read, writes = receipt
+        require(ref[:2] == original[:2] and digest(ref[0]) and
+                (len(ref) == 2 or (ref[3] == visual and digest(ref[4]))) and
+                visual == original[3] and digest(visual) and digest(evidence) and
+                all(r[-1] == evidence[:16] for r in step), "Lost paired evidence")
+        require(isinstance(read, list) and len(read) == 5 and all(map(digest, read[:2])) and
+                all(type(v) is int and v >= 0 for v in read[2:]) and
+                read[2] >= max(1, read[3], read[4]), "Invalid final read order")
+        passes = len(audited[i][5])
+        require(passes and all(type(r[3]) is int and r[3] == passes for r in step)
+                and isinstance(writes, list) and writes == warm["receipts"][i][3]
+                and all(isinstance(w, str) for w in writes), "Unmatched passes or writes")
+        # All accepted projects in this archive write one stable sequence per pass.
+        one = writes[:len(writes)//passes]
+        require(len(one) >= 4 and writes == one * passes and one[0].endswith(".aux"),
+                "Incomplete per-pass writes")
+        stem = one[0][:-4]
+        require(stem and not re.search(r"[/\\\x00]", stem) and
+                one[-3:] == [stem+s for s in (".pdf", ".log", ".fls")] and
+                one[1:-3] in ([], [stem+".out"], [stem+".toc"], [stem+".out", stem+".toc"],
+                              [stem+".out", stem+".hd"]), "Invalid per-pass write order")
+
+
 def validate(data):
     base.validate(data, cold_arms=ARMS, **OPTIONS)
     require(data["warm"] and len(data["excluded"]) == 1 and data["counters"] == list(COUNTERS),
@@ -181,10 +223,7 @@ def validate(data):
             for arm, (_, stop) in zip(ARMS, block["costs"]):
                 require(arm not in STATELESS or stop == 0, "Teardown on a stateless arm")
         steps = [step for block in group["blocks"] for step in block["steps"]]
-        require(len(group["receipts"]) == (0 if group["failed"] else len(steps)), "Lost receipts")
-        for step, (evidence, visual, read, writes) in zip(steps, group["receipts"]):
-            require(len(evidence) == len(visual) == 64 and read and writes and
-                    all(r[-1] == evidence[:16] for r in step), "Lost paired evidence")
+        check_receipts(group, by_id[group["id"]], steps)
         rows = [row for step in steps for row in step]
         require(len(group["rounds_ns"]) == len(rows), "Missing pass times")
         for row, times in zip(rows, group["rounds_ns"]):
