@@ -185,3 +185,8 @@ Follow the [ten-way delivery comparison](frame-evaluation.zh-CN.md) to check
 the kernel with recovery disabled and alongside both recovery paths.
 Use `python3 tools/frame_results.py --read benchmarks/general/frames.json`
 to reproduce the paired statistics without a local engine build.
+
+The [single-store engine](arena.zh-CN.md) is opt-in. Rebuild the pristine
+control, check ordinary and audit identities separately, then compare the
+numbered input, Lua witnesses, errors and parameter recycling with the same
+reference. Do not use instrumented executions as timing samples.
