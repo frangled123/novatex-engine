@@ -168,3 +168,12 @@ The [live checkpoint and macro execution experiments](checkpoints.zh-CN.md)
 and [paired delivery measurements](checkpoint-evaluation.zh-CN.md) require Linux
 x86-64, a private lab and reviewed inputs. Keep the ordinary and audit binaries
 separate. The installed command does not enable these paths.
+
+The [multi-file continuation experiment](continuation.zh-CN.md) adds guarded
+chapter input, initialization reuse during first-revision convergence and
+continuous token runs. Use the same Linux lab. Keep Tenkana's control pipes
+outside the shared TeX font cache. Run the [delivery checks](continuation-evaluation.zh-CN.md)
+against both fresh and retained originals before collecting paired timings.
+To recompute the published comparisons without TeX, run
+`python3 tools/delivery_results.py --read benchmarks/general/delivery.json`.
+Record full-engine runs separately from native toolchain tests and fallbacks.
