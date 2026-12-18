@@ -195,3 +195,9 @@ The [bounded loader](arena-startup.zh-CN.md) uses the same descriptor and
 an optional local libdeflate on Linux x86-64. Check the disabled paths,
 corruptions, multi-member fallback, same-time replacement and joint
 recovery with the audit build. Record the decoder identity separately.
+
+Recompute the [twelve-way arena deliveries](arena-evaluation.zh-CN.md) with
+`python3 tools/arena_results.py --read benchmarks/general/arena.json`.
+Keep all previous histories, the extra independent repetition and the failed
+Chinese empty-cache receipt. Record restored console prefixes separately
+from new work. Run all timed arms serially after completing the audits.
