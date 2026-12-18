@@ -48,3 +48,15 @@ class FrameTests(unittest.TestCase):
             audit.check_work(arms | {"FS": []})
         with self.assertRaises(ValueError):
             audit.check_work(arms | {"F": [baseline | {"template_hits": 1}]})
+
+    def test_dispatch_cannot_skip_a_placeholder_or_executable(self):
+        before = dict.fromkeys(audit.COUNTS, 0)
+        before.update(calls=4, expansion=8, execution=2, list_reads=11, scanned=3, parameter_frames=2)
+        after = before | dict(list_reads=3, hits=8, direct=7, substitute=2, scan_direct=1,
+                              simple=1, delivered=2, main_direct=1)
+        audit.check_work({"observe": [before], "FD": [after]})
+        for k in ("parameter_frames", "execution", "calls", "scanned", "expansion", "main_direct"):
+            with self.subTest(field=k), self.assertRaises(ValueError):
+                audit.check_work({"observe": [before], "FD": [after | {k: 0}]})
+        with self.assertRaises(ValueError):
+            audit.check_work({"observe": [before], "F": [after]})

@@ -3,8 +3,10 @@ struct ft_state ft;
 static int ft_configure(void)
 {
     const char *mode = getenv("NOVATEX_FRAME_MODE");
-    ft.scan = !mode || !strcmp(mode, "FS");
-    return ft.scan || !strcmp(mode, "F");
+    if (!mode) mode = "FSD";
+    ft.scan = !strcmp(mode, "FS") || !strcmp(mode, "FSD");
+    ft.dispatch = !strcmp(mode, "FD") || !strcmp(mode, "FSD");
+    return ft.scan || ft.dispatch || !strcmp(mode, "F");
 }
 #ifdef NVCP_AUDIT
 extern uint64_t ft_reads(const void *);

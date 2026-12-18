@@ -15,7 +15,8 @@ v, need = previous.v, previous.need
 COUNTS = ("calls arguments cold reuse install rejected suppressed guarded lost barriers retire "
           "template_values template_links rescans scanned copies allocations released parameter_frames "
           "list_reads requests hits expansion execution template_hits arg_install arg_reject "
-          "shared groups interiors group_reads").split()
+          "shared groups interiors group_reads direct substitute scan_direct simple delivered main_direct").split()
+MODES = ("F", "FS", "FD", "FSD")
 EXERCISE = br"""\documentclass{article}
 \def\pair#1ab#2;{[#2:#1:#2]}
 \def\put#1{\pair #1aab{y{z}};}
@@ -63,7 +64,9 @@ def decode(raw, observe=False):
          c["install"] >= c["rejected"] and c["requests"] >= c["hits"] and
          c["barriers"] >= c["retire"] and c["arg_install"] >= c["arg_reject"] and
          c["arg_install"] + c["shared"] <= c["parameter_frames"] and
-         c["interiors"] <= c["copies"] and c["groups"] <= c["arguments"] * 9,
+         c["interiors"] <= c["copies"] and c["groups"] <= c["arguments"] * 9 and
+         c["main_direct"] <= c["delivered"] <= c["expansion"] and c["simple"] <= c["reuse"] and
+         c["hits"] >= c["direct"] >= c["substitute"]+c["scan_direct"]+c["simple"]+c["delivered"],
          "Unbalanced frame counts")
     if observe:
         need(c["calls"] == c["guarded"] and not c["hits"], "Observer performed a fetch")
@@ -89,7 +92,7 @@ def exercise(work, setup, trees, engine, source=EXERCISE):
     expected = trace()
     v.lab.reset(live)
     evidence = {}
-    for arm in ("observe", "F", "FS"):
+    for arm in ("observe", *MODES):
         counts = evidence[arm] = []
         def execute(command, folder, env, stem, inputs):
             flags = {previous.FLAG: "1", "NOVATEX_FRAME_OBSERVE": str(int(arm == "observe")),
@@ -115,6 +118,9 @@ def check_work(evidence):
                  before["list_reads"] == after["list_reads"] + after["hits"], "Lost or duplicated work")
             need(all(bool(after[k]) == ("S" in arm) for k in ("template_hits", "groups", "shared")),
                  "Unexercised scanner or disabled path ran")
+            need(all(bool(after[k]) == ("D" in arm) for k in (
+                "direct", "substitute", "scan_direct", "simple", "delivered", "main_direct")),
+                "Unexercised dispatcher or disabled path ran")
 
 
 def errors(work, setup, trees, engine):
@@ -122,7 +128,7 @@ def errors(work, setup, trees, engine):
     for fault in ERRORS:
         src = b"\\documentclass{article}\n\\begin{document}\n"+fault+b"\n\\end{document}\n"
         expected = None
-        for mode in (None, "F", "FS", "invalid"):
+        for mode in (None, *MODES, "invalid"):
             with tempfile.TemporaryDirectory(dir=work) as tmp:
                 cwd = Path(tmp)
                 env = trees.arms["B"] if mode is None else dict(trees.arms["B"], NOVATEX_FRAME_MODE=mode)
@@ -134,7 +140,7 @@ def errors(work, setup, trees, engine):
                 context = log[at:log.index("\n", log.index("l.3 ", at))]
                 expected = expected or context
                 need(context == expected, "Changed scan error trace")
-                if mode in ("F", "FS"):
+                if mode in MODES:
                     decode(p.stderr)
                 elif mode:
                     need(b"NovaTeX span fallback" in p.stderr and b"NVFRAME " not in p.stderr, "Invalid mode")
