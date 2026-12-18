@@ -16,13 +16,17 @@ else:
 prior, recipe, PIN = old.prior, old.recipe, old.PIN
 native, need, ROOT, replace = old.native, old.need, old.ROOT, old.replace
 FILES = ("tools/build_arena.py", "engine/arena.rs", "engine/arena.h",
-         "engine/arena.inc", "engine/arena_scan.h")
+         "engine/arena.inc", "engine/arena_scan.h", "engine/arena_inflate.h")
 UNITS = ("tex/mainbody.c", "tex/inputstack.c", "tex/expand.c", "tex/maincontrol.c", "tex/textoken.c")
+
+
+DECODER = Path("/usr/lib/x86_64-linux-gnu/libdeflate.so.0")
 
 
 def identity(twins):
     inputs = old.identity(twins)
     inputs["files"].update({name: native.sha(ROOT/name) for name in FILES})
+    inputs["decoder"] = native.sha(DECODER) if DECODER.is_file() else None
     return inputs
 
 
@@ -113,7 +117,18 @@ def control(code):
 
 def hooks(unit, code, audit):
     if unit == "tex/texfileio.c":
-        return old.previous.hooks(unit, code, audit)
+        code = old.previous.hooks(unit, code, audit)
+        header = "static gzFile gz_fmtfile = NULL;"
+        code = replace(code, header, header+f'\n#define NV_DECODER_PATH "{DECODER}"\n#include "arena_inflate.h"')
+        open_file = '        gz_fmtfile = gzdopen(fileno(*f), "rb" COMPRESSION);'
+        code = replace(code, open_file, open_file+"\n        if (gz_fmtfile) nv_open_format(fileno(*f), callbackid);")
+        read = "    if (gzread(gz_fmtfile,"
+        code = replace(code, read, """    if (nv_fmt.data) {
+        nv_read_format(p, item_size, nitems);
+        return;
+    }
+"""+read)
+        return replace(code, "    gzclose(gz_fmtfile);", "    gzclose(gz_fmtfile);\n    nv_close_format();")
     header = '#include "ptexlib.h"\n#include "arena.h"'
     if unit in ("tex/expand.c", "tex/maincontrol.c"):
         header += '\n#include "arena_scan.h"'

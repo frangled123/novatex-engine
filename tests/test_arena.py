@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 import unittest
 
-from tools import build_arena as build, verify_arena as audit
+from tools import build_arena as build, verify_arena as audit, verify_inflate
 
 
 class ArenaTests(unittest.TestCase):
@@ -35,3 +35,12 @@ class ArenaTests(unittest.TestCase):
             self.assertNotIn(item, text)
         with self.assertRaises(ValueError):
             build.hooks("tex/textoken.c", words+words, True)
+
+    def test_format_rejects_missing_or_impossible_consumption(self):
+        good = b"NVINFLATE 41 103 8 80"
+        self.assertEqual(verify_inflate.decode(good), [41, 103, 8, 80])
+        for invalid in (b"", b"NVINFLATE 41 103 0 80", b"NVINFLATE 41 103 8 104",
+                        b"NVINFLATE 41 103 104 90", good+b"\n"+good,
+                        good+b"\nNovaTeX format fallback unsupported-mode"):
+            with self.assertRaises(ValueError):
+                verify_inflate.decode(invalid)
