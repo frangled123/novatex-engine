@@ -200,6 +200,9 @@ class Executor:
                                          stdout=self.stream, stderr=subprocess.STDOUT,
                                          pass_fds=(other.fileno(),), start_new_session=True)
 
+    def full_engine(self, command, why):
+        return command[0] if self.bodies and why == "no-aux" else self.stock
+
     def __call__(self, command, folder, env, stem, files):
         start = clock()
         self.serial += 1
@@ -218,7 +221,7 @@ class Executor:
             if why:
                 self.close()
                 token_only = self.bodies and why == "no-aux"
-                engine = command[0] if token_only else self.stock
+                engine = self.full_engine(command, why)
                 cfg = dict(env, NOVATEX_TOKEN_BODIES="1") if token_only else env
                 sample, raw, end = study.execute([engine, *command[1:]], folder, cfg, stem,
                                                  timeout=self.timeout)

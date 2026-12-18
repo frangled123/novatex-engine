@@ -32,7 +32,7 @@ def private(name):
             not any(c in name for c in "\\:\r\n\0"))
 
 
-def preflight(folder, env, entry, files):
+def preflight(folder, env, entry, files, *, effects=EFFECTS.search):
     if env.get("FORCE_SOURCE_DATE") != "1" or not env.get("SOURCE_DATE_EPOCH"):
         return "clock"
     if not private(entry) or Path(entry).name != entry or not entry.endswith(".tex"):
@@ -46,7 +46,7 @@ def preflight(folder, env, entry, files):
         if path.suffix in TEXT:
             if b"\0" in data or b"\r" in data.replace(b"\r\n", b""):
                 return "input-layout"
-            if EFFECTS.search(data):
+            if effects(data):
                 return "dynamic"
         elif path.suffix not in MAGIC or not data.startswith(MAGIC[path.suffix]):
             return "open-input-set"
@@ -76,7 +76,7 @@ def preflight(folder, env, entry, files):
                 root, names = group
                 for name, _ in names:
                     path = Path(root)/name
-                    if path.suffix not in TEXT or EFFECTS.search(path.read_bytes()):
+                    if path.suffix not in TEXT or effects(path.read_bytes()):
                         return "open-search-set"
     except (OSError, ValueError):
         return "open-search-set"
@@ -198,9 +198,10 @@ class Recorded(guard.Observation):
 class Project(prior.Executor):
     watch = Watch
     observe = Recorded
+    effects = staticmethod(EFFECTS.search)
 
     def preflight(self, folder, env, entry, files):
-        why = preflight(folder, env, entry, files)
+        why = preflight(folder, env, entry, files, effects=self.effects)
         if not why and self.observed:
             # Check the finished recorder before the next pass replaces it.
             try:
