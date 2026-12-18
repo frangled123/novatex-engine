@@ -41,6 +41,19 @@ def qualification(stock, row):
     return "external-partial" if row["passes"] != 1 else "ok"
 
 
+def native_cost(arm, first, paths, ns, guard, repeat, publish):
+    # Guard time is inside execution, including on convergence passes.
+    require(type(ns) is int and all(type(t) is int and 0 <= t < ns for t in (guard, repeat, publish))
+            and guard + publish <= ns and repeat + publish < ns and
+            (repeat == 0 if len(paths) == 1 else repeat >= len(paths)-1), "Invalid execution cost")
+    for i, path in enumerate(paths):
+        if path == "B":
+            require("A" in arm and (not first or i > 0), "No previous body")
+        if path == "I":
+            require("B" in arm and first and i > 0 and paths[0] == "F" and
+                    all(p == "I" for p in paths[1:i]), "No initialization holder")
+
+
 def verified(rows, failed=False):
     by_arm = {r["arm"]: r for r in rows}
     require(len(rows) == len(by_arm) and "stock" in by_arm, "Missing or repeated arm")
@@ -67,8 +80,14 @@ def verified(rows, failed=False):
         if arm not in EXTERNAL:
             require(row["evidence"] == stock["evidence"] and len(row["passes_detail"]) == row["passes"],
                     "Changed native pass evidence")
-            for i, (ns, reuse, reason) in enumerate(row["passes_detail"]):
-                require(ns > 0 and reuse in ("initial", "body", "full") and
-                        (reuse != "initial" or i > 0 and row["phase"] == "first" and "B" in arm) and
-                        (reuse != "body" or "A" in arm) and (not reason or reuse == "full"),
+            times, paths = [], []
+            for ns, reuse, reason in row["passes_detail"]:
+                require(type(ns) is int and ns > 0 and reuse in ("initial", "body", "full") and
+                        (not reason or reuse == "full" and reason not in ("B", "I", "F")),
                         "False execution hit")
+                times.append(ns)
+                paths.append(reason or reuse[0].upper())
+            native_cost(arm, row["phase"] == "first", paths, row["ns"], row["guard_ns"],
+                        row["repeat_ns"], row.get("publish_ns"))
+            require(row["repeat_ns"] == sum(times[1:]) and
+                    row["guard_ns"] <= sum(times) <= row["ns"]-row["publish_ns"], "Invalid pass budget")

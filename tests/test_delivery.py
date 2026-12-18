@@ -20,18 +20,74 @@ def book():
     refs, proof = [], []
     rows, costs = [], {}
     for i, phase in enumerate(plan.PHASES):
-        refs.append([str(i), 1, 1, str(i)])
+        refs.append([str(i), 1, 1, "figure"+str(i), "out"])
         proof.append([phase, str(i), 1])
     for b in (0, 1):
         costs[str(b)] = {a: dict(open=5_000_000, close=9_000_000) for a in plan.ARMS}
         for i, order in enumerate(plan.schedule(2, b)):
-            rows.extend(attempt(a, b, plan.PHASES[i], i) for a in order)
+            rows.extend(dict(attempt(a, b, plan.PHASES[i], i), visual=refs[i][3]) for a in order)
     record = dict(id="book", group="study", index=2, edits=plan.PHASES, references=refs, rows=rows,
                   overhead=costs, completed=True)
     return record, proof
 
 
 class Delivery(unittest.TestCase):
+    def test_reject_unmatched_stored_builds_and_revisions(self):
+        original = results.load(Path(__file__).resolve().parents[1]/"benchmarks/general/delivery.json")
+        for path, bad in (
+                (("builds", "isolated"), False), (("builds", "audit", "audit"), False),
+                (("builds", "engine", "audit"), True), (("builds", "legacy", "audit"), True),
+                (("builds", "audit", "inputs", "reference"), "f"*64),
+                (("builds", "legacy", "inputs", "reference"), "f"*64),
+                (("builds", "engine", "ledger"), "f"*64),
+                (("cold", 0, "references"), []), (("cold", 0, "references", 0, 0), "f"*64),
+                (("cold", 0, "references", 0, 1), 9), (("cold", 0, "group"), "other"),
+                (("cold", 0, "index"), 41), (("cold", 1), original["cold"][0]),
+                (("warm", 0, "edits", 1), "changed"), (("warm", 0, "references", 1, 1), 9),
+                (("warm", 0, "references", 1, 3), original["warm"][0]["references"][0][3]),
+                (("warm", 0, "references", slice(1, 3)), original["warm"][0]["references"][2:0:-1])):
+            data = deepcopy(original)
+            target = data
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = bad
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                results.summarize(data)
+        data = deepcopy(original)
+        data["excluded"][0].update(id=data["cold"][0]["id"], revision=data["cold"][0]["references"][0][0])
+        with self.assertRaises(ValueError):
+            results.summarize(data)
+
+    def test_raw_and_portable_reject_impossible_passes(self):
+        raw, proof = book()
+        abc = next(r for r in raw["rows"] if r["arm"] == "ABC")
+        for detail in ([abc["ns"]*2, "full", None], [76, "body", None]):
+            abc["passes_detail"] = [detail]
+            with self.assertRaises(ValueError):
+                results.compact(raw, proof, False)
+        abc["passes_detail"] = [[76, "full", None]]
+        raw["references"][1:3] = raw["references"][2:0:-1]
+        with self.assertRaises(ValueError):
+            results.compact(raw, proof, False)
+        for path in ("I", "B"):
+            record, checks = book()
+            group = results.compact(record, checks, False)
+            next(results.visits(group, "ABC", [0]))[9][0] = path
+            with self.assertRaises(ValueError):
+                results.check_group(group, plan.ARMS, False)
+
+    def test_overlapping_guard_and_repeat_are_not_charged_twice(self):
+        stock, abc = [attempt(a, 0, "first", 0) for a in ("stock", "ABC")]
+        for row in (stock, abc):
+            row.update(ns=74, repeat_ns=31, guard_ns=60, passes=2,
+                       passes_detail=[[40, "full", None], [31, "full", None]])
+        abc["passes_detail"][1][1] = "initial"
+        plan.verified([stock, abc])
+        for field, value in (("ns", 73), ("publish_ns", 4), ("repeat_ns", 30), ("guard_ns", 72),
+                             ("phase", "edit")):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                plan.verified([stock, dict(abc, **{field: value})])
+
     def test_unfinished_cold_run_only_records_the_rejected_prefix(self):
         arm = plan.schedule(0, 0, plan.COLD)[0][0]
         row = attempt(arm, 0, "first", 0)
@@ -129,7 +185,7 @@ class Delivery(unittest.TestCase):
     def test_changed_external_trace_cannot_improve_performance(self):
         record, proof = book()
         row = next(r for r in record["rows"] if r["arm"] == "snap")
-        row.update(ns=1, guard_ns=0, final_read=["other"], outcome="external-trace")
+        row.update(ns=80, guard_ns=0, final_read=["other"], outcome="external-trace")
         group = results.compact(record, proof, False)
         self.assertIsNone(results.comparison([group], plan.ARMS, [0])["snap"])
         self.assertIsNotNone(results.comparison([group], plan.ARMS, [1])["snap"])
@@ -152,7 +208,7 @@ class Delivery(unittest.TestCase):
     def test_final_recorder_cannot_certify_earlier_external_passes(self):
         stock, snap = [attempt(a, 0, "first", 0) for a in ("stock", "snap")]
         for r in (stock, snap):
-            r.update(passes=2, passes_detail=[[40, "full", None], [31, "full", None]])
+            r.update(passes=2, repeat_ns=31, passes_detail=[[40, "full", None], [31, "full", None]])
         with self.assertRaises(ValueError):
             plan.verified([stock, snap])
         snap["outcome"] = "external-partial"

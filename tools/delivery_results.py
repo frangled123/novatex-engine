@@ -56,22 +56,34 @@ def audit(item):
     return rows
 
 
+def revisions(group, checks, cold):
+    refs, edits = group["references"], group["edits"]
+    if group["failed"]:
+        require(not cold and not refs and len(checks) == len(edits) == 1 and
+                checks[0][0] == edits[0] and checks[0][2:] == [group["failed"]], "Lost rejection")
+        return
+    count = 1 if cold else 4
+    # Same selection as delivery_corpus.versions, including the initial seed.
+    selected = [r for r in checks if r[0] not in ("unchanged", "undo", "redo")][:count]
+    require(len(selected) == len(refs) == len(edits) == count and
+            len({r[0] for r in refs}) == count, "Missing or duplicate revision")
+    for edit, ref, audited in zip(edits, refs, selected):
+        require(len(ref) == (2 if cold else 5) and ref[1] > 0 and
+                [edit, *ref[:2]] == audited[:3], "Unmatched edit, input or page count")
+    if not cold:
+        require(all(r[2] > 0 and r[3] for r in refs) and len({r[3] for r in refs}) == count,
+                "Missing or invisible edit")
+
+
 def compact(group, checks, cold):
     require(group["completed"] and group["rows"] and bool(group.get("cold")) == cold, "Incomplete group")
     failed = group.get("reference_failure")
     arms = plan.COLD if cold else plan.ARMS
     stages = 1 if cold or failed else 4
-    ids = {r[1] for r in checks}
     refs = group.get("references", [])
-    if failed:
-        require(len(checks) == 1 and checks[0][2] == failed, "Missing matched diagnosis")
-    else:
-        require(len(refs) == stages and len({r[0] for r in refs}) == stages and
-                all(r[0] in ids for r in refs), "Timing and audit revisions differ")
-        if not cold:
-            require(len({r[3] for r in refs}) == 4, "Invisible edit")
     result = dict(id=group["id"], group=group["group"], index=group["index"], edits=list(group["edits"][:stages]),
                   references=refs, failed=failed, blocks=[])
+    revisions(result, checks, cold)
     if not cold:
         result["audit"] = checks
     offset = 0
@@ -94,6 +106,10 @@ def compact(group, checks, cold):
                 for r in actual), "Changed order")
             require(actual[0]["revision"] == (checks[0][1] if failed else refs[i][0]), "Different revision")
             plan.verified(actual, bool(failed))
+            if not failed:
+                stock = next(r for r in actual if r["arm"] == "stock")
+                require(stock["pages"] == refs[i][1] and (cold or stock["visual"] == refs[i][3]),
+                        "Different reference output")
             step = []
             for r in actual:
                 outcome = r["outcome"]
@@ -145,33 +161,25 @@ def export(reports, proofs, rejected=()):
         actual = {k: report[k] for k in ("arch", "external", "isolated", "format", "trees", "engine", "legacy")}
         if identity is None:
             identity = actual
-        require(identity == actual and actual["engine"]["inputs"] == builds["audit"]["inputs"] and
-                actual["legacy"]["inputs"]["reference"] == actual["engine"]["inputs"]["reference"] and
-                actual["engine"]["ledger"] == actual["legacy"]["ledger"] == builds["audit"]["ledger"],
-                "Unmatched builds")
+        require(identity == actual, "Unmatched timing builds")
         dest = result["cold" if report["cold"] else "warm"]
         for group in report["groups"]:
             dest.append(compact(group, checked[group["id"]], report["cold"]))
     require(checked.keys() == {g["id"] for g in result["warm"]}, "Missing timed project")
     result["excluded"] = [rejected_cold(report, identity, checked) for report in rejected]
-    require(not {g["id"] for g in result["excluded"]} & {g["id"] for g in result["cold"]},
-            "Unstable empty cache cannot supply a speedup")
     result.update(builds=dict(identity, **builds))
     for key in ("warm", "cold"):
         groups = result[key]
-        require(len(groups) == len({g["id"] for g in groups}) == len({g["index"] for g in groups}),
-                "Duplicate timing")
         groups.sort(key=lambda g: g["index"])
+    validate(result)
     return result
 
 
 def check_group(group, arms, cold):
     failed = bool(group["failed"])
     require(len(group["blocks"]) == (1 if failed else 2), "Missing reversal")
-    if not cold and not failed:
-        require(len({r[0] for r in group["references"]}) == 4 and
-                all(r[0] in {a[1] for a in group["audit"]} for r in group["references"]),
-                "Lost revision")
+    if not cold:
+        revisions(group, group["audit"], False)
     for n, block in enumerate(group["blocks"]):
         require(len(block["steps"]) == (1 if cold or failed else 4) and
                 len(block["costs"]) == len(arms), "Incomplete report")
@@ -200,8 +208,7 @@ def check_group(group, arms, cold):
                         stock[3] == passes == len(paths) > 0 and rss > 0 and state >= 0 and
                         0 <= guard <= ns and 0 <= repeat <= ns and 0 <= publish <= ns,
                         "Invalid native sample")
-                require(("I" not in paths or ("B" in arm and i == 0 and paths[0] != "I")) and
-                        ("B" not in paths or "A" in arm), "False hit")
+                plan.native_cost(arm, i == 0, paths, ns, guard, repeat, publish)
 
 
 def visits(group, arm, phases):
@@ -231,15 +238,45 @@ def comparison(groups, arms, phases, cold=False, baseline="stock"):
     return {a: stats.compare(rows, a, baseline) for a in arms if a != baseline}
 
 
-def summarize(data):
+def validate(data):
     require(list(FIELDS) == data["fields"] and list(plan.ARMS) == data["arms"] and
             list(plan.COLD) == data["cold_arms"], "Unknown schema")
+    b = data["builds"]
+    engine, legacy, proof = b["engine"], b["legacy"], b["audit"]
+    prior = legacy["inputs"]["files"]
+    digests = [engine["inputs"]["reference"], b["format"], engine["ledger"],
+               engine["binary"], legacy["binary"], proof["binary"], *engine["inputs"]["files"].values()]
+    require(b["isolated"] is True and engine["audit"] is legacy["audit"] is False and
+            all(isinstance(h, str) and len(h) == 64 and not set(h)-set("0123456789abcdef") for h in digests) and
+            prior and prior.items() <= engine["inputs"]["files"].items() and
+            proof["audit"] is True and engine["inputs"] == proof["inputs"] and
+            engine["inputs"]["reference"] == legacy["inputs"]["reference"] and
+            engine["inputs"]["format"] == legacy["inputs"]["format"] == b["format"] and
+            engine["ledger"] == legacy["ledger"] == proof["ledger"] and
+            len({engine["binary"], proof["binary"], legacy["binary"], engine["inputs"]["reference"]}) == 4,
+            "Unmatched or instrumented builds")
+    warm = {g["id"]: g for g in data["warm"] if not g["failed"]}
+    seen = set()
+    for group in data["excluded"]:
+        key = group["id"]
+        require(key in warm and key not in seen and group["revision"] == warm[key]["references"][0][0]
+                and group["differences"], "Invalid exclusion")
+        seen.add(key)
     for key, arms in (("cold", plan.COLD), ("warm", plan.ARMS)):
         groups = data[key]
         require(len(groups) == len({g["id"] for g in groups}) == len({g["index"] for g in groups}),
                 "Duplicate project")
         for group in groups:
+            if key == "cold":
+                src = warm.get(group["id"])
+                require(src and group["id"] not in seen and src["index"] == group["index"] and
+                        src["group"] == group["group"], "Unmatched or excluded cold project")
+                revisions(group, src["audit"], True)
             check_group(group, arms, key == "cold")
+
+
+def summarize(data):
+    validate(data)
     accepted = [g for g in data["warm"] if not g["failed"]]
     prior = [g for g in accepted if g["group"] not in ("nested", "new")]
     common = [g for g in accepted if all(len(list(visits(g, arm, range(4)))) == 8 for arm in plan.ARMS)]
@@ -251,7 +288,6 @@ def summarize(data):
                             sustained=comparison(groups, plan.ARMS, PHASES["sustained"]))
     result["cold"] = comparison(data["cold"], plan.COLD, [0], True)
     excluded = {g["id"]: g["differences"] for g in data["excluded"]}
-    require(not excluded.keys() & {g["id"] for g in data["cold"]}, "Reintroduced failed run")
     result["excluded_cold"] = excluded
     result["failed"] = {g["id"]: g["failed"] for g in data["warm"] if g["failed"]}
     result["coverage"] = {}
