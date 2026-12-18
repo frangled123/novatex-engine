@@ -177,3 +177,7 @@ against both fresh and retained originals before collecting paired timings.
 To recompute the published comparisons without TeX, run
 `python3 tools/delivery_results.py --read benchmarks/general/delivery.json`.
 Record full-engine runs separately from native toolchain tests and fallbacks.
+
+The [macro frame experiment](frames.zh-CN.md) uses the pinned O2 pair and
+the same disposable Linux lab. Keep diagnostics separate from timing.
+The default executable and the previous build identities stay unchanged.
