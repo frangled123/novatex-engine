@@ -1,5 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 struct ft_state ft;
+static int ft_configure(void)
+{
+    const char *mode = getenv("NOVATEX_FRAME_MODE");
+    ft.scan = !mode || !strcmp(mode, "FS");
+    return ft.scan || !strcmp(mode, "F");
+}
 #ifdef NVCP_AUDIT
 extern uint64_t ft_reads(const void *);
 static void ft_report(void)

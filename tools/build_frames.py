@@ -16,7 +16,7 @@ else:
 prior, recipe, PIN = previous.prior, previous.recipe, previous.PIN
 native, need, ROOT, replace = prior.native, prior.need, prior.ROOT, prior.replace
 FILES = ("tools/build_frames.py", "engine/frame_tokens.rs", "engine/frame_tokens.h",
-         "engine/frame_tokens.inc")
+         "engine/frame_tokens.inc", "engine/frame_scan.h")
 
 
 def identity(twins):
@@ -57,7 +57,17 @@ def macro(code):
     body = replace(body, "t = s;", "FT_COUNT(rescans);\n                    t = s;")
     body = re.sub(r"^(\s*)((?:fast_)?store_new_token\()", r"\1FT_COUNT(copies);\1\2", body, flags=re.M)
     body = body.replace("get_token();", "FT_COUNT(scanned); get_token();")
-    body = re.sub(r"\btoken_(info|link)\(([rtuv])\)", lambda m:
+    body = replace(body, "                    unbalance = 1;", """                    if (cp_reverse && ft.scan && s == r && m == 0 &&
+                        token_info(r) >= match_token && token_info(r) <= end_match_token &&
+                        ft_group(&pstack[n], &p)) {
+                        unbalance = 0;
+                        goto FT_BOUND;
+                    }
+                    unbalance = 1;""")
+    body = replace(body, "                incr(n);", "              FT_BOUND:\n                incr(n);")
+    body = re.sub(r"\btoken_(info|link)\(r\)", lambda m:
+                  "ft_match(&ticket, ref_count, r, "+str(int(m[1] == "link"))+")", body)
+    body = re.sub(r"\btoken_(info|link)\(([tuv])\)", lambda m:
                   "(FT_COUNT(template_"+("values" if m[1] == "info" else "links")+"), "+m[0]+")", body)
     return code[:start]+body+code[end:]
 
@@ -74,6 +84,7 @@ def hooks(unit, code, audit):
     const char *observe = getenv("NOVATEX_FRAME_OBSERVE");
     ft.observe = observe && !strcmp(observe, "1");
 #endif
+    if (!ft_configure()) goto decline;
     cp_reverse = cp_span_new();""")
     if unit == "tex/expand.c":
         code = macro(code)
@@ -81,6 +92,13 @@ def hooks(unit, code, audit):
                        "  RESTART:\n    FT_COUNT(expansion);\n    get_next();\n    if (cur_cmd <= max_command_cmd)")
     if unit == "tex/textoken.c":
         code = replace(code, "cp_next(istart, iloc, &word)", "ft_next(&word)")
+        code = replace(code, "cp_reverse && token_type == macro &&",
+                       "cp_reverse && (token_type == macro || token_type == parameter) &&")
+        call = "begin_token_list(param_stack[param_start + cur_chr - 1], parameter);"
+        code = replace(code, call, """if (cp_reverse)
+                    ft_parameter(param_stack[param_start + cur_chr - 1]);
+                else
+                    """+call)
         code = replace(code, "        cp_hits++;", "")
         code = replace(code, "        t = token_info(iloc);", "        FT_COUNT(list_reads);\n        t = token_info(iloc);")
         code = replace(code, "incr(dyn_used);", "incr(dyn_used); FT_COUNT(allocations);")
@@ -92,10 +110,13 @@ def hooks(unit, code, audit):
         command = "(jump_table[(abs(mode) + cur_cmd)])();"
         need(code.count(command) == 2, "Unexpected main and local control")
         code = code.replace(command, "FT_COUNT(execution); "+command)
+    header = barrier()
+    if unit in ("tex/textoken.c", "tex/expand.c"):
+        header += '\n#include "frame_scan.h"\n'
     return replace(code, '''#define cp_span_write cp_run_write
 #include "checkpoint_tokens.h"
 #undef cp_span_write
-#include "continuation_tokens.h"''', barrier())
+#include "continuation_tokens.h"''', header)
 
 
 def rust_object(work, audit):

@@ -26,7 +26,8 @@ struct Token {
 struct Segment {
     generation: u32,
     owner: i32,
-    body: u32,
+    body: u16,
+    repeated: u16,
     len: u32,
     words: [Token; WIDTH],
 }
@@ -46,6 +47,7 @@ const _: () = {
     assert!(size_of::<Token>() == 8 && offset_of!(Token, number) == 4);
     assert!(size_of::<Segment>() == 784 && align_of::<Segment>() == 4);
     assert!(offset_of!(Segment, words) == 16 && offset_of!(Segment, body) == 8);
+    assert!(offset_of!(Segment, repeated) == 10);
     assert!(offset_of!(Store, segments) == 2 * LIMIT && SLOTS <= u16::MAX as usize);
 };
 
@@ -98,13 +100,14 @@ pub extern "C" fn cp_span_write(store: &mut Store, number: usize) {
 
 // SAFETY: live, exclusive Store and disjoint, initialized reachable arena
 // cells below bound. The C owner cannot call TeX or Lua during this walk.
-// Includes the template through end_match, excluding the refcount header.
+// Positive owners include the template through end_match, excluding the
+// refcount header. Negative owners are unheaded parameters keyed by -first.
 #[no_mangle]
 pub unsafe extern "C" fn ft_install(
     store: *mut Store, arena: *const Word, bound: usize, owner: i32, first: i32, end_match: i32,
 ) -> u32 {
     if store.is_null() || !store.is_aligned() || arena.is_null() || !arena.is_aligned()
-        || owner <= 0 || owner as usize >= bound || first <= 0 {
+        || first <= 0 || (owner != -first && (owner <= 0 || owner as usize >= bound)) {
         return 0;
     }
     let s = &mut *store;
@@ -114,6 +117,7 @@ pub unsafe extern "C" fn ft_install(
     let slot = owner as usize & (SLOTS - 1);
     s.retire(slot);
     let (mut pos, mut body, mut len) = (first, 0, 0);
+    let (mut used, mut repeated) = (0u16, 0u16);
     while pos != 0 {
         if pos as usize >= bound.min(LIMIT) || pos == owner || len >= WIDTH {
             return 0;
@@ -123,12 +127,19 @@ pub unsafe extern "C" fn ft_install(
         { s.reads += 1; }
         s.segments[slot].words[len] = Token { value: word.value, number: pos };
         len += 1;
-        if body == 0 && word.value == end_match {
+        if owner > 0 && body == 0 && word.value == end_match {
             body = len;
+        } else if body != 0 {
+            let index = word.value.wrapping_sub(0x0a00000) as u32;
+            if (1..=9).contains(&index) {
+                let bit = 1u16 << index;
+                repeated |= used & bit;
+                used |= bit;
+            }
         }
         pos = word.next;
     }
-    if body == 0 || body == len {
+    if (owner > 0 && body == 0) || body == len {
         return 0;
     }
     for i in 0..len.min(WIDTH) {
@@ -139,7 +150,8 @@ pub unsafe extern "C" fn ft_install(
     s.clock += 1;
     let segment = &mut s.segments[slot];
     segment.owner = owner;
-    segment.body = body as u32;
+    segment.body = body as u16;
+    segment.repeated = repeated;
     segment.len = len as u32;
     segment.generation = s.clock;
     s.clock
@@ -185,6 +197,30 @@ mod tests {
             assert_eq!((*store).segments[6].generation, fourth);
             cp_span_write(&mut *store, 3);
             assert_eq!((*store).segments[6].generation, 0);
+            cp_span_free(store);
+        }
+    }
+
+    #[test]
+    fn argument_segments_share_until_the_last_edge_is_relinked() {
+        unsafe {
+            let store = cp_span_new();
+            assert!(!store.is_null());
+            let mut a = [Word { value: 0x0a00001, next: 0 }; 7];
+            a[1] = Word { value: 99, next: 2 };
+            a[2].next = 3;
+            a[4].next = 5;
+            assert_ne!(ft_install(store, a.as_ptr(), a.len(), 6, 1, 99), 0);
+            assert_eq!((*store).segments[6].repeated, 2);
+            assert_eq!(ft_install(store, a.as_ptr(), a.len(), -3, 4, 99), 0);
+            let epoch = ft_install(store, a.as_ptr(), a.len(), -4, 4, 99);
+            assert_ne!(epoch, 0);
+            let seg = &(*store).segments[SLOTS - 4];
+            assert_eq!((seg.body, seg.repeated, seg.owner, seg.len), (0, 0, -4, 2));
+            cp_span_write(&mut *store, 5);
+            assert_eq!((*store).reverse[4], 0);
+            assert_eq!((*store).segments[SLOTS - 4].generation, 0);
+            assert_ne!((*store).segments[6].generation, 0);
             cp_span_free(store);
         }
     }

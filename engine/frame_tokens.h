@@ -8,10 +8,12 @@ struct ft_word { int32_t value, number; };
 struct ft_segment {
     uint32_t generation;
     int32_t owner;
-    uint32_t body, len;
+    uint16_t body, repeated;
+    uint32_t len;
     struct ft_word words[FT_WIDTH];
 };
-_Static_assert(sizeof(struct ft_word) == 8 && offsetof(struct ft_word, number) == 4 &&
+_Static_assert(out_param_token == 0x0a00000 && offsetof(struct ft_segment, repeated) == 10 &&
+               sizeof(struct ft_word) == 8 && offsetof(struct ft_word, number) == 4 &&
                _Alignof(smemory_word) == 4 && _Alignof(struct ft_segment) == 4 &&
                offsetof(struct ft_segment, body) == 8 && offsetof(struct ft_segment, words) == 16 &&
                sizeof(struct ft_segment) == 784 && sizeof(*cp_reverse) == 2, "frame ABI");
@@ -22,8 +24,11 @@ struct ft_hint { int32_t owner, first; int declined; };
     X(calls) X(arguments) X(cold) X(reuse) X(install) X(rejected) X(suppressed) \
     X(guarded) X(lost) X(barriers) X(retire) X(template_values) X(template_links) \
     X(rescans) X(scanned) X(copies) X(allocations) X(released) X(parameter_frames) \
-    X(list_reads) X(requests) X(hits) X(expansion) X(execution)
+    X(list_reads) X(requests) X(hits) X(expansion) X(execution) \
+    X(template_hits) X(arg_install) X(arg_reject) X(shared) X(groups) X(interiors) X(group_reads)
 struct ft_state {
+    int scan;
+    halfword ids[FT_WIDTH], values[FT_WIDTH];
     struct ft_cursor inputs[FT_DEPTH];
     struct ft_hint hints[FT_SLOTS];
 #ifdef NVCP_AUDIT
@@ -111,8 +116,9 @@ static inline const struct ft_segment *ft_current(void)
     cursor = &ft.inputs[input_ptr];
     if (!cursor->generation)
         return NULL;
-    seg = ft_view((unsigned)istart & (FT_SLOTS - 1));
-    if (seg->generation == cursor->generation && !lua_active && seg->owner == istart &&
+    int32_t owner = token_type == macro ? istart : -istart;
+    seg = ft_view((unsigned)owner & (FT_SLOTS - 1));
+    if (seg->generation == cursor->generation && !lua_active && seg->owner == owner &&
         cursor->at < seg->len && seg->words[cursor->at].number == iloc)
         return seg;
     cursor->generation = 0;
