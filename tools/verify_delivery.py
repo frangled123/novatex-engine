@@ -105,12 +105,12 @@ def font_control(work, setup, trees, directory, args, report, *, executor=Integr
             v.lab.reset(live)
 
 
-def safeguards(work, setup, trees, directory, args, report):
-    controls.risks(work, setup, trees, directory, report, Integrated)
-    report["package"] = controls.package_order(work, setup, trees, directory, Integrated)
-    report["recorder"] = controls.recorder(work, setup, trees, directory, Integrated)
-    report["cache"] = controls.cache_change(work, setup, trees, directory, Integrated)
-    controls.lifetime(work, setup, trees, directory, report, Integrated)
+def safeguards(work, setup, trees, directory, args, report, *, executor=Integrated):
+    controls.risks(work, setup, trees, directory, report, executor)
+    report["package"] = controls.package_order(work, setup, trees, directory, executor)
+    report["recorder"] = controls.recorder(work, setup, trees, directory, executor)
+    report["cache"] = controls.cache_change(work, setup, trees, directory, executor)
+    controls.lifetime(work, setup, trees, directory, report, executor)
     tool = controls.dep.existing(work, trees.arms["B"], setup["stock"], args.tenkana)
     report["negative"] = controls.dep.negatives(work, trees.arms["B"], tool)
     need(g.sha(Path(tool[0])) == g.base.PACKAGE, "External executable drift")

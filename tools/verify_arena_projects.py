@@ -6,10 +6,12 @@ from pathlib import Path
 
 if __package__:
     from . import arena_corpus as corpus, verify_delivery as delivery, verify_arena as arena
+    from . import verify_inflate as inflate
 else:
     import arena_corpus as corpus
     import verify_delivery as delivery
     import verify_arena as arena
+    import verify_inflate as inflate
 
 v, need, build = arena.v, arena.need, arena.build
 
@@ -21,6 +23,22 @@ class Integrated(delivery.Integrated):
             sample["arena"] = arena.decode(raw)
         else:
             need(b"NVARENA " not in raw, "Detached dispatch trace")
+        return sample, raw, end
+
+
+class Joint(Integrated):
+    def __call__(self, command, folder, env, stem, files):
+        sample, raw, end = super().__call__(command, folder, dict(env, NOVATEX_INFLATE="1"), stem, files)
+        # cp_reopen keeps the console prefix. A restored child's stream
+        # contains its parent's loader line, without another decompression.
+        active = "spans" in sample
+        need((b"NVINFLATE " in raw) == active and b"NovaTeX format" not in raw, "Unexpected loader path")
+        if active:
+            observed = inflate.decode(raw)
+            if sample["resume"]:
+                need(observed == getattr(self, "loaded", None), "Different inherited format")
+            else:
+                self.loaded = sample["inflate"] = observed
         return sample, raw, end
 
 
@@ -38,12 +56,13 @@ def run(args):
     version = build.verify(args.twins.resolve(), directory)
     need(version["audit"], "Use the audit binary")
     out = build.native.destination(args.output)
-    report = dict(build=version, results={}, complete=False)
-    options = dict(executor=Integrated, counters=counters)
+    report = dict(build=version, inflate=args.inflate, results={}, complete=False)
+    options = dict(executor=Joint if args.inflate else Integrated, counters=counters)
     try:
         with v.lab.lab(args, out) as (work, setup, trees):
             if args.controls:
-                delivery.safeguards(work, setup, trees, directory, args, report.setdefault("controls", {}))
+                delivery.safeguards(work, setup, trees, directory, args, report.setdefault("controls", {}),
+                                    executor=options["executor"])
                 # Recorder damage intentionally leaves a populated project.
                 # The first clean font run must start like the other histories.
                 current = work/"current"
@@ -70,6 +89,7 @@ if __name__ == "__main__":
     parser = v.lab.arguments()
     for name in ("checkpoint", "tenkana", "ams", "manuals", "guides"):
         parser.add_argument("--"+name, type=Path, required=True)
+    parser.add_argument("--inflate", action="store_true")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--only", action="append")
     mode.add_argument("--controls", action="store_true")

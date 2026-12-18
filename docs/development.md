@@ -190,3 +190,8 @@ The [single-store engine](arena.zh-CN.md) is opt-in. Rebuild the pristine
 control, check ordinary and audit identities separately, then compare the
 numbered input, Lua witnesses, errors and parameter recycling with the same
 reference. Do not use instrumented executions as timing samples.
+
+The [bounded loader](arena-startup.zh-CN.md) uses the same descriptor and
+an optional local libdeflate on Linux x86-64. Check the disabled paths,
+corruptions, multi-member fallback, same-time replacement and joint
+recovery with the audit build. Record the decoder identity separately.
