@@ -1,0 +1,32 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[aspectratio=169]{beamer}
+\usepackage{tikz}
+\title{How quickly does a room cool?}
+\author{Workshop on thermal measurements}
+\date{}
+\begin{document}
+\frame{\titlepage}
+\begin{frame}{After the heating stops}
+  \begin{columns}
+    \column{.48\textwidth}
+    \begin{tikzpicture}[x=0.65cm,y=0.2cm]
+      \draw[->] (0,0) -- (6,0) node[right]{h};
+      \draw[->] (0,0) -- (0,17) node[above]{$T-T_a$};
+      \draw[blue,thick] plot coordinates {(0,16) (1,10) (2,7) (3,4) (4,3) (5,2)};
+    \end{tikzpicture}
+    \column{.48\textwidth}
+    \begin{itemize}
+      \item The outside temperature stays fixed.
+      \item<2-> The gap halves about every 100 minutes.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+\begin{frame}{Estimate the cooling rate}
+For an exponential decay, the time between successive halvings is constant.
+\[
+ T(t)-T_a = (T(0)-T_a) \exp(-k t)
+\]
+\pause
+Compare your estimate with a second room on the same floor.
+\end{frame}
+\end{document}

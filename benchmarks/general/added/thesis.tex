@@ -1,0 +1,43 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[oneside]{report}
+\usepackage{amsmath,amsthm}
+\newtheorem{lemma}{Lemma}[chapter]
+\title{Bounds on waiting times in a cyclic schedule}
+\author{Operations research dissertation exercise}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+A single machine visits a finite set of queues in order. We prove a bound
+when every visit is limited in duration and test the bound on a repair line.
+\end{abstract}
+\tableofcontents
+\chapter{A deterministic model}
+The route contains $n$ queues. A visit to queue $i$ takes no more than $b_i$
+minutes, with setup included. The bounds are known before service begins.
+We first consider a single job in an otherwise empty queue.
+\begin{lemma}\label{lem:bound}
+If the job is served at the first visit after its arrival, its waiting time
+does not exceed $\sum_{i=1}^n b_i$.
+\end{lemma}
+\begin{proof}
+Cut the cycle at the instant of arrival. Until the next visit the machine
+completes at most one visit to each queue, including any unfinished visit.
+Adding the time bounds proves the claim.
+\end{proof}
+\chapter{Repair line measurements}
+The repair line contains three benches. The limits in Table~\ref{tab:limits}
+give a thirteen minute bound by Lemma~\ref{lem:bound}.
+\begin{table}[ht]
+\centering
+\begin{tabular}{lr}
+Bench & Limit in minutes\\ \hline
+Cleaning&4\\Inspection&6\\Packing&3
+\end{tabular}
+\caption{Service limits for one circuit}\label{tab:limits}
+\end{table}
+\chapter{Limitations}
+The proof bounds the time until a visit, not the time spent behind earlier
+jobs. It also assumes the route stays open. A blocked station would require
+a separate estimate of the outage duration.
+\end{document}

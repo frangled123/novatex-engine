@@ -63,6 +63,9 @@ def compare(root, setup, trees, directory, project, report, bodies=False, execut
                         need(clean[i][0]["generated"] == proof[0]["generated"], "Different generated files")
                         retained.append((proof, row["evidence"]))
                 item.update(v.summary(row), samples=row["samples"], pdf=row["pdf_sha256"])
+                if setup.get("receipts"):
+                    item.update(inventory=row["raw_resources"],
+                                **{k: row[k] for k in ("visual", "write_order", "generated", "warnings", "outputs")})
                 print(key, arm, label, item["passes"], item["pages"], item["bytes"],
                       [s.get("execution", s.get("reason")) for s in row["samples"]], flush=True)
         if live.exists():

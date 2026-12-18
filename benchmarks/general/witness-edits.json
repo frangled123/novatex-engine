@@ -1,0 +1,1032 @@
+{
+ "modguide": {
+  "tree": "guides",
+  "source": "base/modguide.tex.gz",
+  "group": "papers",
+  "digest": "dc1534bc884c36df0210a7dea9cb24f40c2ad240f372b2f718a4bc3e1233be25",
+  "entry": "review-modguide.tex",
+  "edits": [
+   [
+    "review-modguide.tex",
+    "one line message",
+    "short message"
+   ],
+   [
+    "review-modguide.tex",
+    "high quality typesetting system",
+    "robust typesetting system"
+   ],
+   [
+    "review-modguide.tex",
+    "We have modelled",
+    "We modelled"
+   ]
+  ]
+ },
+ "ltx3info": {
+  "tree": "guides",
+  "source": "base/ltx3info.tex.gz",
+  "group": "papers",
+  "digest": "a61caaab49a5fb0a3b7b303ae4ff2392bd26ead2fdcd2a68f6936a7232dd1e94",
+  "entry": "review-ltx3info.tex",
+  "edits": [
+   [
+    "review-ltx3info.tex",
+    "corresponding  \\SGML{} features",
+    "matching \\SGML{} features"
+   ],
+   [
+    "review-ltx3info.tex",
+    "directly linked to the",
+    "directly tied to the"
+   ],
+   [
+    "review-ltx3info.tex",
+    "The syntax of the new",
+    "The syntax of the proposed"
+   ]
+  ]
+ },
+ "section-doc": {
+  "tree": "guides",
+  "source": "section/section-doc.tex.gz",
+  "group": "papers",
+  "digest": "9fef50ecf9adf71ddcab2af183c2768d26927fc42a6e827b132c8f16a4d36b1e",
+  "entry": "review-section-doc.tex",
+  "edits": [
+   [
+    "review-section-doc.tex",
+    "rewritten so that all spacing",
+    "updated so that all spacing"
+   ],
+   [
+    "review-section-doc.tex",
+    "New internal macros",
+    "New internal commands"
+   ],
+   [
+    "review-section-doc.tex",
+    "Place any modifications",
+    "Put any changes"
+   ]
+  ]
+ },
+ "l3styleguide": {
+  "tree": "guides",
+  "source": "l3kernel/l3styleguide.tex.gz",
+  "group": "papers",
+  "digest": "aed22a6e63ab94a43b6007327084c31c2112e302ac51296dfeac9d94a779df27",
+  "entry": "review-l3styleguide.tex",
+  "edits": [
+   [
+    "review-l3styleguide.tex",
+    "Examining the examples above",
+    "Reviewing the examples above"
+   ],
+   [
+    "review-l3styleguide.tex",
+    "A common example",
+    "A typical example"
+   ],
+   [
+    "review-l3styleguide.tex",
+    "group related variants",
+    "list related variants"
+   ]
+  ]
+ },
+ "setspace-doc": {
+  "tree": "guides",
+  "source": "setspace/setspace-doc.tex",
+  "group": "papers",
+  "digest": "b01be955478c4ec46ed406617915343a723ec7d1931c10f33b6071bc2d69d771",
+  "entry": "review-setspace-doc.tex",
+  "edits": [
+   [
+    "review-setspace-doc.tex",
+    "{10pt}",
+    "{12pt}"
+   ],
+   [
+    "review-setspace-doc.tex",
+    "allow the spacing to be changed",
+    "allow changes to the spacing"
+   ],
+   [
+    "review-setspace-doc.tex",
+    "are intended to increase",
+    "are designed to increase"
+   ]
+  ]
+ },
+ "extsizes": {
+  "tree": "guides",
+  "source": "extsizes/extsizes.tex.gz",
+  "group": "papers",
+  "digest": "392948578ad3bcf1e9790fcbb1bbfddd687cef810c57afb0aa6734ed395a3448",
+  "entry": "review-extsizes.tex",
+  "edits": [
+   [
+    "review-extsizes.tex",
+    "look us up in the Web",
+    "look us up on the Web"
+   ],
+   [
+    "review-extsizes.tex",
+    "become invalid in the future",
+    "stop working in the future"
+   ],
+   [
+    "review-extsizes.tex",
+    "[9pt]{extarticle}",
+    "[8pt]{extarticle}"
+   ]
+  ]
+ },
+ "sepnum-doc": {
+  "tree": "guides",
+  "source": "sepnum/sepnum-doc.tex",
+  "group": "papers",
+  "digest": "cc94aabeafe1ac0ecb0eb1e5d33049ffd7a555e9496ecc799a90eb0dd4305d9f",
+  "entry": "review-sepnum-doc.tex",
+  "edits": [
+   [
+    "review-sepnum-doc.tex",
+    "inserting small spaces",
+    "adding thin spaces"
+   ],
+   [
+    "review-sepnum-doc.tex",
+    "a non realistic example",
+    "a hypothetical example"
+   ],
+   [
+    "review-sepnum-doc.tex",
+    "to show the capabilities",
+    "to show the features"
+   ]
+  ]
+ },
+ "tools-overview": {
+  "tree": "guides",
+  "source": "tools/tools-overview.tex.gz",
+  "group": "papers",
+  "digest": "e22f666ca5d1e48170ca9e482cacf4af97f52bb5e1fc852b8aa2c8a37abefa10",
+  "entry": "review-tools-overview.tex",
+  "edits": [
+   [
+    "review-tools-overview.tex",
+    "Smart space command",
+    "Automatic space command"
+   ],
+   [
+    "review-tools-overview.tex",
+    "Typeset text in columns",
+    "Set text in columns"
+   ],
+   [
+    "review-tools-overview.tex",
+    "Place text after the current page",
+    "Place text after this page"
+   ]
+  ]
+ },
+ "cyrguide": {
+  "tree": "guides",
+  "source": "base/cyrguide.tex.gz",
+  "group": "multilingual",
+  "digest": "ad24d99f771f4958b2632a848f25a1c165aafae0b4cd2c05ad307b0715110367",
+  "entry": "review-cyrguide.tex",
+  "edits": [
+   [
+    "review-cyrguide.tex",
+    "which can therefore only be used",
+    "which can thus only be used"
+   ],
+   [
+    "review-cyrguide.tex",
+    "combine articles prepared",
+    "combine papers prepared"
+   ],
+   [
+    "review-cyrguide.tex",
+    "within a document; this could",
+    "within a document; this may"
+   ]
+  ]
+ },
+ "chemarr-example": {
+  "tree": "guides",
+  "source": "oberdiek/chemarr-example.tex",
+  "group": "math",
+  "digest": "aecb89e320dfbcd208e49d0838b2635e176afc3f594558e2df68ff4888619457",
+  "entry": "review-chemarr-example.tex",
+  "edits": [
+   [
+    "review-chemarr-example.tex",
+    "10\\,\\mathrm{hPa}",
+    "12\\,\\mathrm{hPa}"
+   ],
+   [
+    "review-chemarr-example.tex",
+    "400\\,\\mathrm{K}",
+    "425\\,\\mathrm{K}"
+   ],
+   [
+    "review-chemarr-example.tex",
+    "{above}",
+    "{heat}"
+   ]
+  ]
+ },
+ "bookmark-example": {
+  "tree": "guides",
+  "source": "bookmark/bookmark-example.tex",
+  "group": "layout",
+  "digest": "26a8189dc4b4cfb0b79728ee82be1cfa4273803b256dcf1051cf942fdd8d594b",
+  "entry": "review-bookmark-example.tex",
+  "edits": [
+   [
+    "review-bookmark-example.tex",
+    "Last section outside part",
+    "Final section outside part"
+   ],
+   [
+    "review-bookmark-example.tex",
+    "Very important section",
+    "Key findings"
+   ],
+   [
+    "review-bookmark-example.tex",
+    "First section",
+    "Opening section"
+   ]
+  ]
+ },
+ "freftest": {
+  "tree": "guides",
+  "source": "fancyref/freftest.tex.gz",
+  "group": "layout",
+  "digest": "099f0feee3409512745ca231169d29525b694a5d2e88373e3166a412133db86b",
+  "entry": "review-freftest.tex",
+  "edits": [
+   [
+    "review-freftest.tex",
+    "Gotcha!",
+    "There it is!"
+   ],
+   [
+    "review-freftest.tex",
+    "is too generous",
+    "is too wide"
+   ],
+   [
+    "review-freftest.tex",
+    "with a famous equation",
+    "with a known equation"
+   ]
+  ]
+ },
+ "geometry-samples": {
+  "tree": "guides",
+  "source": "geometry/geometry-samples.tex",
+  "group": "layout",
+  "digest": "8bc7937bec7f36a075abf0ee9471fa564c6467f09ebbfa6320fdeedd0c9f25e4",
+  "entry": "review-geometry-samples.tex",
+  "edits": [
+   [
+    "review-geometry-samples.tex",
+    "[23-32]",
+    "[23-31]"
+   ],
+   [
+    "review-geometry-samples.tex",
+    "[13-22]",
+    "[14-22]"
+   ],
+   [
+    "review-geometry-samples.tex",
+    "[1-2]",
+    "[2-3]"
+   ]
+  ]
+ },
+ "test-microtype": {
+  "tree": "guides",
+  "source": "microtype/test-microtype.tex",
+  "group": "layout",
+  "digest": "f57c7dd5096dc8559f198239b7a7481e8bc5b36c2fb3305755ae262de59657ce",
+  "entry": "review-test-microtype.tex",
+  "edits": [
+   [
+    "review-test-microtype.tex",
+    "0.95\\MTln",
+    "0.96\\MTln"
+   ],
+   [
+    "review-test-microtype.tex",
+    "1.05\\MTln",
+    "1.04\\MTln"
+   ],
+   [
+    "review-test-microtype.tex",
+    "abcdefghijklmnopqrstuvwxyz}",
+    "abcdefghijklmnopqrstuvwxyZ}"
+   ]
+  ]
+ },
+ "tabularht-example1": {
+  "tree": "guides",
+  "source": "oberdiek/tabularht-example1.tex",
+  "group": "layout",
+  "digest": "8ea55a4a4dfdcc9bffe489cccc20d0252622f86fa1248f9be6ad8d403e08ec3a",
+  "entry": "review-tabularht-example1.tex",
+  "edits": [
+   [
+    "review-tabularht-example1.tex",
+    "lower right corner",
+    "south east"
+   ],
+   [
+    "review-tabularht-example1.tex",
+    "bounding box",
+    "measured area"
+   ],
+   [
+    "review-tabularht-example1.tex",
+    "upper left corner",
+    "north west"
+   ]
+  ]
+ },
+ "uniquecounter-example": {
+  "tree": "guides",
+  "source": "uniquecounter/uniquecounter-example.tex",
+  "group": "layout",
+  "digest": "d8313bb84b0c096f31ba0d142aca8ae1ad4b9f693e78779fab710c0595863354",
+  "entry": "review-uniquecounter-example.tex",
+  "edits": [
+   [
+    "review-uniquecounter-example.tex",
+    "Left: \\Print",
+    "West: \\Print"
+   ],
+   [
+    "review-uniquecounter-example.tex",
+    "Top: \\Print",
+    "North: \\Print"
+   ],
+   [
+    "review-uniquecounter-example.tex",
+    "\\noindent",
+    "\\noindent Labels. \\quad"
+   ]
+  ]
+ },
+ "lua-tinyyaml": {
+  "tree": "docs",
+  "source": "luatex/lua-tinyyaml/lua-tinyyaml.tex",
+  "group": "lua",
+  "digest": "3b58f26b541331e320e8ff2fb651945faaca236bcd065407ed9b94727f9f4905",
+  "entry": "review-lua-tinyyaml.tex",
+  "edits": [
+   [
+    "review-lua-tinyyaml.tex",
+    "{Usage}",
+    "{Basic usage}"
+   ],
+   [
+    "review-lua-tinyyaml.tex",
+    "a subset of the YAML",
+    "parts of the YAML"
+   ],
+   [
+    "review-lua-tinyyaml.tex",
+    "a lightweight YAML parser",
+    "a compact YAML parser"
+   ]
+  ]
+ },
+ "linebreaker-doc": {
+  "tree": "docs",
+  "source": "lualatex/linebreaker/linebreaker-doc.tex.gz",
+  "group": "lua",
+  "digest": "9885702d1a109d33bd1308ddcdc46bd79fcc99d94c9bc08fb4cd1ea4ee2cc575",
+  "entry": "review-linebreaker-doc.tex",
+  "edits": [
+   [
+    "review-linebreaker-doc.tex",
+    "Initial version",
+    "First version"
+   ],
+   [
+    "review-linebreaker-doc.tex",
+    "using a linear method",
+    "using a linear rule"
+   ],
+   [
+    "review-linebreaker-doc.tex",
+    "Use cubic method",
+    "Use the cubic method"
+   ]
+  ]
+ },
+ "pgfplotsexample": {
+  "tree": "pictures",
+  "source": "latex/pgfplots/pgfplotsexample.tex",
+  "group": "plots",
+  "digest": "ac87129384da28c4c23cb806f95bfbb07b3d0024c6f289c1a18fa9aa968cdf2e",
+  "entry": "review-pgfplotsexample.tex",
+  "edits": [
+   [
+    "review-pgfplotsexample.tex",
+    "A larger example",
+    "Refined samples"
+   ],
+   [
+    "review-pgfplotsexample.tex",
+    "ylabel=Error",
+    "ylabel=Residual"
+   ],
+   [
+    "review-pgfplotsexample.tex",
+    "A small example",
+    "First three samples"
+   ]
+  ]
+ },
+ "bondgraph_example": {
+  "tree": "pictures",
+  "source": "latex/bondgraph/bondgraph_example.tex",
+  "group": "diagrams",
+  "digest": "041c613530044ece1d52a1a81257ed20225e199aaa2dbfc5475d2789ff49c939",
+  "entry": "review-bondgraph_example.tex",
+  "edits": [
+   [
+    "review-bondgraph_example.tex",
+    "Bond graph example.",
+    "Bond graph with a switch."
+   ],
+   [
+    "review-bondgraph_example.tex",
+    "$I_1$",
+    "$I_4$"
+   ],
+   [
+    "review-bondgraph_example.tex",
+    "$S_f$",
+    "$S_q$"
+   ]
+  ]
+ },
+ "binarytree-ex4": {
+  "tree": "pictures",
+  "source": "latex/binarytree/examples/binarytree-ex4.tex",
+  "group": "diagrams",
+  "digest": "6c458535e380308db5c53c7d5808d5636c60ff808fac8c4fc2285dcac5250093",
+  "entry": "review-binarytree-ex4.tex",
+  "edits": [
+   [
+    "review-binarytree-ex4.tex",
+    "scale=0.7",
+    "scale=0.65"
+   ],
+   [
+    "review-binarytree-ex4.tex",
+    "left label anchor=center",
+    "left label anchor=east"
+   ],
+   [
+    "review-binarytree-ex4.tex",
+    "right label anchor=center",
+    "right label anchor=west"
+   ]
+  ]
+ },
+ "active": {
+  "tree": "project",
+  "source": "cases/core.tex",
+  "group": "macros",
+  "digest": "26f6e2815e9d4dd25cb0652a3be5c095a08198435eb6974ea92e9234e196bd32",
+  "edits": [
+   [
+    "core.tex",
+    "the lazy dog",
+    "a tired dog"
+   ],
+   [
+    "core.tex",
+    "Local punctuation",
+    "Local mark"
+   ],
+   [
+    "core.tex",
+    "Compatibility specimen",
+    "Group behaviour"
+   ]
+  ],
+  "entry": "core.tex"
+ },
+ "triangle": {
+  "tree": "project",
+  "source": "cases/drawing.tex",
+  "group": "diagrams",
+  "digest": "921eb6f3a3c76e8f118a90b2192237875a84247eb92b98b1270f2ff7f1439dae",
+  "edits": [
+   [
+    "drawing.tex",
+    "{$O$}",
+    "{$P$}"
+   ],
+   [
+    "drawing.tex",
+    "(1.5pt)",
+    "(2.1pt)"
+   ],
+   [
+    "drawing.tex",
+    "{$x$}",
+    "{$t$}"
+   ]
+  ],
+  "entry": "drawing.tex"
+ },
+ "node-callback": {
+  "tree": "project",
+  "source": "cases/lua.tex",
+  "group": "lua",
+  "digest": "78d39a49df32d09162d8c715c2a499b471c2c1dba053ae5fe1d0253f916b5f30",
+  "edits": [
+   [
+    "lua.tex",
+    "Callback observed.",
+    "Identity checked."
+   ],
+   [
+    "lua.tex",
+    "the node and direct node",
+    "both node"
+   ],
+   [
+    "lua.tex",
+    "This paragraph exercises",
+    "This line tests"
+   ]
+  ],
+  "entry": "lua.tex"
+ },
+ "formula": {
+  "tree": "project",
+  "source": "cases/math.tex",
+  "group": "math",
+  "digest": "daae18621f72a8604fab79d42b82ff201f098fcb45f2b8cdb49df403516c79d1",
+  "edits": [
+   [
+    "math.tex",
+    "a+b",
+    "2a+b"
+   ],
+   [
+    "math.tex",
+    "\\oint_C",
+    "\\oint_D"
+   ],
+   [
+    "math.tex",
+    "OpenType MATH",
+    "Matrix and boundary"
+   ]
+  ],
+  "entry": "math.tex"
+ },
+ "forward": {
+  "tree": "project",
+  "source": "cases/refs.tex",
+  "group": "references",
+  "digest": "56f0bfeaa6866d91f9076bb49a6c036eb6605acfab9d7154121dd1a6ab7543d6",
+  "edits": [
+   [
+    "refs.tex",
+    "now resolved",
+    "now verified"
+   ],
+   [
+    "refs.tex",
+    "The destination",
+    "The endpoint"
+   ],
+   [
+    "refs.tex",
+    "A forward link",
+    "Forward reference"
+   ]
+  ],
+  "entry": "refs.tex"
+ },
+ "parabola": {
+  "tree": "project",
+  "source": "cases/cjk.tex",
+  "group": "multilingual",
+  "digest": "36fca1ff8bb4e5d92f2583b6f2ecae76c20af2a8242c0b0cb3ed8fed8efd1203",
+  "edits": [
+   [
+    "cjk.tex",
+    "延伸思考",
+    "拓展问题"
+   ],
+   [
+    "cjk.tex",
+    "观察图像",
+    "读图求解"
+   ],
+   [
+    "cjk.tex",
+    "两种写法",
+    "两种形式"
+   ]
+  ],
+  "entry": "cjk.tex"
+ },
+ "boundary": {
+  "tree": "project",
+  "source": "semantics/math.tex",
+  "group": "math",
+  "digest": "b3f9185c96a2b564debba7d080648b6a51abc92a8a51c6e10069a0cb6ec9e1ff",
+  "edits": [
+   [
+    "math.tex",
+    "F \\cdot dr",
+    "G \\cdot dr"
+   ],
+   [
+    "math.tex",
+    "\\partial} x",
+    "\\partial} y"
+   ],
+   [
+    "math.tex",
+    "Survey of a region",
+    "Planar survey"
+   ]
+  ],
+  "entry": "math.tex"
+ },
+ "tally": {
+  "tree": "project",
+  "source": "semantics/table.tex",
+  "group": "layout",
+  "digest": "42efff94211230cb01429c68f48e407d737958fd17eb1621b3f807a97bf4dac7",
+  "edits": [
+   [
+    "table.tex",
+    "East & 11",
+    "East & 13"
+   ],
+   [
+    "table.tex",
+    "Marsh & 9",
+    "Fen & 9"
+   ],
+   [
+    "table.tex",
+    "West & 17",
+    "West & 15"
+   ]
+  ],
+  "entry": "table.tex"
+ },
+ "braid": {
+  "tree": "project",
+  "source": "loom/main.tex",
+  "group": "multilingual",
+  "digest": "d171a675f6340b520e622f51a50bf2d091208622c57456d8c7205d04ec7e84d5",
+  "edits": [
+   [
+    "main.tex",
+    "核对答案",
+    "复核结果"
+   ],
+   [
+    "lab/raw/check.tex",
+    "复测时",
+    "再测时"
+   ],
+   [
+    "main.tex",
+    "织带样卡",
+    "织带试样"
+   ]
+  ],
+  "includes": {
+   "lab/raw/check.tex": {
+    "tree": "project",
+    "source": "loom/lab/raw/check.tex",
+    "digest": "5c73bc5f578ed085217408c0a6e6811f1c199a29c427897d19f4a0a12041a63b"
+   },
+   "lab/ruler.tex": {
+    "tree": "project",
+    "source": "loom/lab/ruler.tex",
+    "digest": "8fc8d2cc1f15c9168fd64a152336de01064b7d5f830abdaf96b9ffe1f5cc3d23"
+   }
+  },
+  "entry": "main.tex"
+ },
+ "pond": {
+  "tree": "project",
+  "source": "grid/main.tex",
+  "group": "multilingual",
+  "digest": "c17a6db3592b0a480ffa15635554a9033b241b9ca06c2957193192a4415b4f7f",
+  "edits": [
+   [
+    "work/check.tex",
+    "在本次计数下",
+    "按本次计数"
+   ],
+   [
+    "work/count.tex",
+    "把边界格分开",
+    "单列边界格"
+   ],
+   [
+    "main.tex",
+    "透明方格纸",
+    "透明网格纸"
+   ]
+  ],
+  "includes": {
+   "work/check.tex": {
+    "tree": "project",
+    "source": "grid/work/check.tex",
+    "digest": "74701d965b1dc918001b490eea03d72c2a80aa7c5bb8991919c3453a9f6bf063"
+   },
+   "work/count.tex": {
+    "tree": "project",
+    "source": "grid/work/count.tex",
+    "digest": "5fd432ae3cc56ad6c449a51f7dfa2d571841a7c7b0d1f81300594b21c07feb76"
+   }
+  },
+  "entry": "main.tex"
+ },
+ "ferry": {
+  "tree": "project",
+  "source": "shuttle/main.tex",
+  "group": "multilingual",
+  "digest": "8aedf59ed787bb76bd68c2ccb9cfb3325caa03b9819b21f06903f30ee4a5e462",
+  "edits": [
+   [
+    "records/return.tex",
+    "用次日数据检验",
+    "核验次日数据"
+   ],
+   [
+    "units/time.tex",
+    "从航行到周转",
+    "估计周转时间"
+   ],
+   [
+    "main.tex",
+    "怎样给渡船排班",
+    "渡船班次的设计"
+   ]
+  ],
+  "includes": {
+   "records/gate.tex": {
+    "tree": "project",
+    "source": "shuttle/records/gate.tex",
+    "digest": "82b11bb95b8e5d8a72533846b4dd01f754d7915769c145765089f695d3e5f082"
+   },
+   "records/notes.tex": {
+    "tree": "project",
+    "source": "shuttle/records/notes.tex",
+    "digest": "da310f44e7f1fb4c214c44b825602b9867a09178483353289753483ade75ed40"
+   },
+   "records/return.tex": {
+    "tree": "project",
+    "source": "shuttle/records/return.tex",
+    "digest": "f20fbdbf68218cbecc4788f4e261d294b0553c5370c7318d91977ec99155926f"
+   },
+   "units/capacity.tex": {
+    "tree": "project",
+    "source": "shuttle/units/capacity.tex",
+    "digest": "cf3056e7644afb1d785acc607c0d304408670836d1f23828aa227a98335702c4"
+   },
+   "units/review.tex": {
+    "tree": "project",
+    "source": "shuttle/units/review.tex",
+    "digest": "0b45189b3eca611c25cabcee0037ef60e3bf787601d02d6b6c1eed3cfcfe30c0"
+   },
+   "units/time.tex": {
+    "tree": "project",
+    "source": "shuttle/units/time.tex",
+    "digest": "c617287d2d85512c33694dd5e130bf3ac7a2e7b765707898e8e39f66cbee1ea5"
+   }
+  },
+  "entry": "main.tex"
+ },
+ "mooring": {
+  "tree": "project",
+  "source": "history/main.tex",
+  "group": "long",
+  "digest": "88563ae638dce7a665ec779465451ea43c5173482e729e7b58cd5aea37d4d487",
+  "edits": [
+   [
+    "body.tex",
+    "seven charts",
+    "eight charts"
+   ],
+   [
+    "main.tex",
+    "on the fourth stair",
+    "on the third stair"
+   ],
+   [
+    "main.tex",
+    "Copper Reach",
+    "Copper Point"
+   ]
+  ],
+  "includes": {
+   "body.tex": {
+    "tree": "project",
+    "source": "history/body.tex",
+    "digest": "5c2f2be5e0a5fd03a020af5474c63ce373ce50722aec337ef0481f1367cd0a36"
+   }
+  },
+  "entry": "main.tex"
+ },
+ "transects": {
+  "tree": "project",
+  "source": "large/lecture/main.tex",
+  "group": "teaching",
+  "digest": "b15a444f3e431dd509901381f1a33220b8bb2498c55eb2c61f22333570464cfb",
+  "edits": [
+   [
+    "notes.tex",
+    "采样间隔的选择",
+    "怎样选择采样间隔"
+   ],
+   [
+    "notes.tex",
+    "平滑与偏移",
+    "平滑及偏移"
+   ],
+   [
+    "notes.tex",
+    "零点与水位",
+    "零点和水位"
+   ]
+  ],
+  "includes": {
+   "notes.tex": {
+    "tree": "project",
+    "source": "large/lecture/notes.tex",
+    "digest": "763aa5460ecce7047470d47b81c3b5aa669304c42819758487529a629a46ce0e"
+   }
+  },
+  "entry": "main.tex"
+ },
+ "gauge": {
+  "tree": "project",
+  "source": "tokens/survey.tex",
+  "group": "papers",
+  "digest": "b7718e500856f5716a855d1a2308c0c798385a9f885d7cb5a5fe1b82fc6b9167",
+  "edits": [
+   [
+    "survey.tex",
+    "every quarter hour",
+    "every ten minutes"
+   ],
+   [
+    "survey.tex",
+    "Working interpretation",
+    "Interpretation"
+   ],
+   [
+    "survey.tex",
+    "Cedar Landing",
+    "Cedar Wharf"
+   ]
+  ],
+  "entry": "survey.tex"
+ },
+ "swirl": {
+  "tree": "project",
+  "source": "startup/mixed.tex",
+  "group": "math",
+  "digest": "079d5f83117c762ada3a77eeec3b47814481e603746a00db60b6d7cff06dadf2",
+  "edits": [
+   [
+    "mixed.tex",
+    "采样区间",
+    "观测区间"
+   ],
+   [
+    "mixed.tex",
+    "请区分",
+    "请比较"
+   ],
+   [
+    "mixed.tex",
+    "河面梯度",
+    "水面梯度"
+   ]
+  ],
+  "entry": "mixed.tex"
+ },
+ "tallies": {
+  "tree": "project",
+  "source": "tokens/micro.tex",
+  "group": "macros",
+  "digest": "bd39e077c836efb6b2ddbfcb88f78d9192721a8fe36a07036854e66c41b70615",
+  "edits": [
+   [
+    "micro.tex",
+    "{} marks.",
+    "{} ticks."
+   ],
+   [
+    "micro.tex",
+    "finished sheet",
+    "final sheet"
+   ],
+   [
+    "micro.tex",
+    "contains",
+    "records"
+   ]
+  ],
+  "entry": "micro.tex"
+ },
+ "slides": {
+  "tree": "original",
+  "source": "deck.tex",
+  "group": "slides",
+  "digest": "fc3aef524ac1e36dedcee88ca9713669f0b3158a6cdb1bf5b0c635f32fd22319",
+  "entry": "deck.tex",
+  "edits": [
+   [
+    "deck.tex",
+    "a second room",
+    "a nearby room"
+   ],
+   [
+    "deck.tex",
+    "After the heating stops",
+    "The first five hours"
+   ],
+   [
+    "deck.tex",
+    "a room cool",
+    "a classroom cool"
+   ]
+  ]
+ },
+ "dissertation": {
+  "tree": "original",
+  "source": "thesis.tex",
+  "group": "thesis",
+  "digest": "2619424d832d52cf99a32236d83662d81193eb3f0d7750303503459660ae1305",
+  "entry": "thesis.tex",
+  "edits": [
+   [
+    "thesis.tex",
+    "outage duration",
+    "outage length"
+   ],
+   [
+    "thesis.tex",
+    "Repair line measurements",
+    "Service measurements"
+   ],
+   [
+    "thesis.tex",
+    "in an otherwise empty queue",
+    "at an idle station"
+   ]
+  ]
+ },
+ "literature": {
+  "tree": "original",
+  "source": "paper.tex",
+  "group": "papers",
+  "digest": "b431cf923afb698694325249487c1178ca0bfe2d14f77654e822e3fa3be82222",
+  "entry": "paper.tex",
+  "edits": [
+   [
+    "paper.tex",
+    "independent source",
+    "additional source"
+   ],
+   [
+    "paper.tex",
+    "An error bound",
+    "Bounding the error"
+   ],
+   [
+    "paper.tex",
+    "the ends of a transect",
+    "both ends of a segment"
+   ]
+  ]
+ }
+}

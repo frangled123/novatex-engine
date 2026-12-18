@@ -69,7 +69,8 @@ def empty_reference(work, setup, trees, entry, files, group):
     return [ref], (fresh, order[-1], proof["proof"])
 
 
-def block(work, setup, trees, engines, group, entry, versions, refs, number, empty):
+def block(work, setup, trees, engines, group, entry, versions, refs, number, empty,
+          *, arms=ARMS, start_arm=start, capture=None):
     sessions = {}
     times = group.setdefault("overhead", {})[str(number)] = {}
     phases = 1 if empty or not refs else 4
@@ -81,7 +82,7 @@ def block(work, setup, trees, engines, group, entry, versions, refs, number, emp
                 times[arm]["close"] = clock()-before
 
         try:
-            for i, order in enumerate(plan.schedule(group["index"], number, ARMS)[:phases]):
+            for i, order in enumerate(plan.schedule(group["index"], number, arms)[:phases]):
                 rows = []
                 for arm in order:
                     view = trees
@@ -90,7 +91,7 @@ def block(work, setup, trees, engines, group, entry, versions, refs, number, emp
                         view = delivery.cache.EmptyCache(trees, empty[0])
                     if arm not in sessions:
                         before = clock()
-                        sessions[arm] = start(arm, stack, setup, engines)
+                        sessions[arm] = start_arm(arm, stack, setup, engines)
                         times[arm] = dict(open=clock()-before, close=0)
                     engine, runner = sessions[arm]
                     row = delivery.request(group, number, plan.PHASES[i], arm, Path(tmp), setup,
@@ -98,6 +99,8 @@ def block(work, setup, trees, engines, group, entry, versions, refs, number, emp
                                            runner, (engine, engine))
                     rows.append(row)
                     group["rows"].append(row)
+                    if capture:
+                        capture(row, runner)
                     if empty:
                         close(arm, runner)
                         need(row["outcome"] == "ok" and row["final_read"] == empty[1] and
