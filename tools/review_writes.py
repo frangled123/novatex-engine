@@ -22,7 +22,11 @@ def writes(folder, row):
     fd = lib.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
     require(fd >= 0, "No inotify")
     try:
-        require(lib.inotify_add_watch(fd, os.fsencode(folder), 0x20 | 0x08) >= 0, "Cannot watch output")
+        watches = {}
+        for path in [folder, *(p for p in folder.rglob("*") if p.is_dir() and not p.is_symlink())]:
+            wd = lib.inotify_add_watch(fd, os.fsencode(path), 0x20 | 0x08)
+            require(wd >= 0 and wd not in watches, "Cannot watch output")
+            watches[wd] = path.relative_to(folder)
         yield
     finally:
         counts = Counter()
@@ -31,11 +35,11 @@ def writes(folder, row):
                 data = os.read(fd, 65536)
                 pos = 0
                 while pos < len(data):
-                    _, mask, _, size = struct.unpack_from("iIII", data, pos)
+                    wd, mask, _, size = struct.unpack_from("iIII", data, pos)
                     pos += 16
                     require(not mask & 0x4000, "inotify queue overflow")
                     if mask & 0x08:
-                        name = os.fsdecode(data[pos:pos+size].rstrip(b"\0"))
+                        name = (watches[wd]/os.fsdecode(data[pos:pos+size].rstrip(b"\0"))).as_posix()
                         counts[name] += 1
                         if "write_order" in row:
                             row["write_order"].append(name)
