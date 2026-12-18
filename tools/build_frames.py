@@ -16,7 +16,7 @@ else:
 prior, recipe, PIN = previous.prior, previous.recipe, previous.PIN
 native, need, ROOT, replace = prior.native, prior.need, prior.ROOT, prior.replace
 FILES = ("tools/build_frames.py", "engine/frame_tokens.rs", "engine/frame_tokens.h",
-         "engine/frame_tokens.inc", "engine/frame_scan.h")
+         "engine/frame_tokens.inc", "engine/frame_scan.h", "engine/frame_dispatch.h")
 
 
 def identity(twins):
@@ -56,7 +56,8 @@ def macro(code):
     body = replace(body, "scanner_status = matching;", "FT_COUNT(arguments);\n        scanner_status = matching;")
     body = replace(body, "t = s;", "FT_COUNT(rescans);\n                    t = s;")
     body = re.sub(r"^(\s*)((?:fast_)?store_new_token\()", r"\1FT_COUNT(copies);\1\2", body, flags=re.M)
-    body = body.replace("get_token();", "FT_COUNT(scanned); get_token();")
+    need(body.count("get_token();") == 2, "Expected outer and nested scanners")
+    body = body.replace("get_token();", "FT_COUNT(scanned); ft_scan_token();")
     body = replace(body, "                    unbalance = 1;", """                    if (cp_reverse && ft.scan && s == r && m == 0 &&
                         token_info(r) >= match_token && token_info(r) <= end_match_token &&
                         ft_group(&pstack[n], &p)) {
@@ -89,7 +90,11 @@ def hooks(unit, code, audit):
     if unit == "tex/expand.c":
         code = macro(code)
         code = replace(code, "  RESTART:\n    get_next();\n    if (cur_cmd <= max_command_cmd)",
-                       "  RESTART:\n    FT_COUNT(expansion);\n    get_next();\n    if (cur_cmd <= max_command_cmd)")
+                       """  RESTART:
+    if (ft.dispatch && cp_reverse && ft_pipeline()) return;
+    FT_COUNT(expansion);
+    get_next();
+    if (cur_cmd <= max_command_cmd)""")
     if unit == "tex/textoken.c":
         code = replace(code, "cp_next(istart, iloc, &word)", "ft_next(&word)")
         code = replace(code, "cp_reverse && token_type == macro &&",
@@ -107,12 +112,18 @@ def hooks(unit, code, audit):
         code = replace(code, "    token_type = (unsigned char) t;",
                        "    token_type = (unsigned char) t;\n    if (t == parameter) FT_COUNT(parameter_frames);")
     if unit == "tex/maincontrol.c":
+        next_token = "        } else {\n            get_x_token();\n        }\n        /*tex\n            Give diagnostic"
+        code = replace(code, next_token, next_token.replace("} else {", """} else if (ft.dispatch && cp_reverse && ft_pipeline()) {
+            FT_COUNT(main_direct);
+        } else {"""))
         command = "(jump_table[(abs(mode) + cur_cmd)])();"
         need(code.count(command) == 2, "Unexpected main and local control")
         code = code.replace(command, "FT_COUNT(execution); "+command)
     header = barrier()
-    if unit in ("tex/textoken.c", "tex/expand.c"):
+    if unit in ("tex/textoken.c", "tex/expand.c", "tex/maincontrol.c"):
         header += '\n#include "frame_scan.h"\n'
+    if unit in ("tex/expand.c", "tex/maincontrol.c"):
+        header += '#include "frame_dispatch.h"\n'
     return replace(code, '''#define cp_span_write cp_run_write
 #include "checkpoint_tokens.h"
 #undef cp_span_write

@@ -24,17 +24,17 @@ class Integrated(review.continuation.Startup):
         super().__init__(directory, stock, bodies=bodies)
 
 
-def check(work, setup, trees, directory, project, item):
+def check(work, setup, trees, directory, project, item, *, executor=Integrated, counters=review.verify_runs.combined):
     try:
-        audit.compare(work, setup, trees, directory, project, item, True, Integrated)
+        audit.compare(work, setup, trees, directory, project, item, True, executor)
     except RuntimeError as exc:
         why = audit.diagnosis(exc, work/"current", Path(project[2]).stem)
         if why == "unclassified" or len(item["rows"]) != 1:
             raise
-        audit.failed_reference(work, setup, trees, directory, project, item, True, why, Integrated)
+        audit.failed_reference(work, setup, trees, directory, project, item, True, why, executor)
     for row in item["rows"]:
         for sample in row.get("samples", []):
-            review.verify_runs.combined(sample)
+            counters(sample)
 
 
 def font():
@@ -57,7 +57,8 @@ def font():
     return "fonts", "replacement", "main.tex", versions
 
 
-def font_control(work, setup, trees, directory, args, report):
+def font_control(work, setup, trees, directory, args, report, *, executor=Integrated,
+                 counters=review.verify_runs.combined):
     """Stage identical filesystem times for each revision in all arms.
     Reset only the lab copy of the writable cache between histories."""
     _, _, entry, versions = font()
@@ -68,7 +69,7 @@ def font_control(work, setup, trees, directory, args, report):
         v.lab.reset(cache)
         shutil.copytree(args.twins/"cache", cache)
         rows = report[arm] = []
-        with Integrated(directory, setup["stock"]) as runner:
+        with executor(directory, setup["stock"]) as runner:
             for index, (label, files) in enumerate(versions):
                 g.stage(live, files, False)
                 stamp = 1612245600 + index*10
@@ -92,7 +93,7 @@ def font_control(work, setup, trees, directory, args, report):
                     need(record["proof"] == same[index][1], "Font pass drift")
                     for s in row["samples"]:
                         audit.check_execution(s)
-                        review.verify_runs.combined(s)
+                        counters(s)
                     if index:
                         sample = row["samples"][0]
                         need(not sample["resume"] and sample.get("reason") == "font-changed",

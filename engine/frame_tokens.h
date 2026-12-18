@@ -25,9 +25,10 @@ struct ft_hint { int32_t owner, first; int declined; };
     X(guarded) X(lost) X(barriers) X(retire) X(template_values) X(template_links) \
     X(rescans) X(scanned) X(copies) X(allocations) X(released) X(parameter_frames) \
     X(list_reads) X(requests) X(hits) X(expansion) X(execution) \
-    X(template_hits) X(arg_install) X(arg_reject) X(shared) X(groups) X(interiors) X(group_reads)
+    X(template_hits) X(arg_install) X(arg_reject) X(shared) X(groups) X(interiors) X(group_reads) \
+    X(direct) X(substitute) X(scan_direct) X(simple) X(delivered) X(main_direct)
 struct ft_state {
-    int scan;
+    int scan, dispatch;
     halfword ids[FT_WIDTH], values[FT_WIDTH];
     struct ft_cursor inputs[FT_DEPTH];
     struct ft_hint hints[FT_SLOTS];
