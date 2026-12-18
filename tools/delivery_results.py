@@ -18,6 +18,7 @@ FIELDS = ("arm", "outcome", "ns", "passes", "rss_kib", "state_bytes", "guard_ns"
           "publish_ns", "paths", "evidence")
 PATHS = {"body": "B", "initial": "I", "full": "F"}
 PHASES = {"first": [0], "edit": [1], "next": [2, 3], "sustained": [1, 2, 3], "session": [0, 1, 2, 3]}
+STATELESS = ("off", "stock", "C", "oldC")
 
 
 def audit(item):
@@ -75,10 +76,11 @@ def revisions(group, checks, cold):
                 "Missing or invisible edit")
 
 
-def compact(group, checks, cold):
+def compact(group, checks, cold, *, arms=None, stateless=STATELESS):
     require(group["completed"] and group["rows"] and bool(group.get("cold")) == cold, "Incomplete group")
     failed = group.get("reference_failure")
-    arms = plan.COLD if cold else plan.ARMS
+    if arms is None:
+        arms = plan.COLD if cold else plan.ARMS
     stages = 1 if cold or failed else 4
     refs = group.get("references", [])
     result = dict(id=group["id"], group=group["group"], index=group["index"], edits=list(group["edits"][:stages]),
@@ -92,7 +94,7 @@ def compact(group, checks, cold):
         require(times.keys() == set(arms), "Missing session")
         costs = [[times[a]["open"], times[a]["close"]] for a in arms]
         require(all(x >= 0 for pair in costs for x in pair), "Invalid overhead")
-        require(all(times[a]["close"] > 0 for a in arms if a not in ("off", "stock", "C", "oldC")),
+        require(all(times[a]["close"] > 0 for a in arms if a not in stateless),
                 "Unaccounted disposal")
         block = dict(costs=costs, steps=[])
         result["blocks"].append(block)
@@ -175,7 +177,7 @@ def export(reports, proofs, rejected=()):
     return result
 
 
-def check_group(group, arms, cold):
+def check_group(group, arms, cold, *, stateless=STATELESS):
     failed = bool(group["failed"])
     require(len(group["blocks"]) == (1 if failed else 2), "Missing reversal")
     if not cold:
@@ -184,7 +186,7 @@ def check_group(group, arms, cold):
         require(len(block["steps"]) == (1 if cold or failed else 4) and
                 len(block["costs"]) == len(arms), "Incomplete report")
         for arm, (start, stop) in zip(arms, block["costs"]):
-            require(start >= 0 and stop >= 0 and (stop or arm in ("off", "stock", "C", "oldC")),
+            require(start >= 0 and stop >= 0 and (stop or arm in stateless),
                     "Unaccounted setup or disposal")
         disabled = set()
         for i, step in enumerate(block["steps"]):
@@ -238,9 +240,9 @@ def comparison(groups, arms, phases, cold=False, baseline="stock"):
     return {a: stats.compare(rows, a, baseline) for a in arms if a != baseline}
 
 
-def validate(data):
-    require(list(FIELDS) == data["fields"] and list(plan.ARMS) == data["arms"] and
-            list(plan.COLD) == data["cold_arms"], "Unknown schema")
+def validate(data, *, arms=plan.ARMS, cold_arms=plan.COLD, stateless=STATELESS):
+    require(list(FIELDS) == data["fields"] and list(arms) == data["arms"] and
+            list(cold_arms) == data["cold_arms"], "Unknown schema")
     b = data["builds"]
     engine, legacy, proof = b["engine"], b["legacy"], b["audit"]
     prior = legacy["inputs"]["files"]
@@ -262,7 +264,7 @@ def validate(data):
         require(key in warm and key not in seen and group["revision"] == warm[key]["references"][0][0]
                 and group["differences"], "Invalid exclusion")
         seen.add(key)
-    for key, arms in (("cold", plan.COLD), ("warm", plan.ARMS)):
+    for key, sequence in (("cold", cold_arms), ("warm", arms)):
         groups = data[key]
         require(len(groups) == len({g["id"] for g in groups}) == len({g["index"] for g in groups}),
                 "Duplicate project")
@@ -272,7 +274,7 @@ def validate(data):
                 require(src and group["id"] not in seen and src["index"] == group["index"] and
                         src["group"] == group["group"], "Unmatched or excluded cold project")
                 revisions(group, src["audit"], True)
-            check_group(group, arms, key == "cold")
+            check_group(group, sequence, key == "cold", stateless=stateless)
 
 
 def summarize(data):

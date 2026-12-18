@@ -181,3 +181,7 @@ Record full-engine runs separately from native toolchain tests and fallbacks.
 The [macro frame experiment](frames.zh-CN.md) uses the pinned O2 pair and
 the same disposable Linux lab. Keep diagnostics separate from timing.
 The default executable and the previous build identities stay unchanged.
+Follow the [ten-way delivery comparison](frame-evaluation.zh-CN.md) to check
+the kernel with recovery disabled and alongside both recovery paths.
+Use `python3 tools/frame_results.py --read benchmarks/general/frames.json`
+to reproduce the paired statistics without a local engine build.

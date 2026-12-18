@@ -44,6 +44,12 @@ def run(args):
         with v.lab.lab(args, out) as (work, setup, trees):
             if args.controls:
                 delivery.safeguards(work, setup, trees, directory, args, report.setdefault("controls", {}))
+                # Recorder damage intentionally leaves a populated project.
+                # The first clean font run must start like the other histories.
+                current = work/"current"
+                if current.exists():
+                    print("Isolating recorder outputs", sorted(p.name for p in current.iterdir()), flush=True)
+                    v.lab.reset(current)
                 delivery.font_control(work, setup, trees, directory, args, report.setdefault("fonts", {}),
                                       **options)
             else:
