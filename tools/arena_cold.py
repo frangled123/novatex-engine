@@ -12,7 +12,7 @@ else:
 v, g, need = lab.v, lab.g, lab.need
 
 
-def run(args):
+def run(args, inspect=None):
     out = lab.build.native.destination(args.output)
     directory, twins = args.checkpoint.resolve(), args.twins.resolve()
     identity = lab.build.verify(twins, directory)
@@ -47,6 +47,8 @@ def run(args):
                                           min(len(left), len(right)))
                             changed[name] = [offset, left[offset:offset+1].hex(), right[offset:offset+1].hex()]
                     hashes = {name: g.sha(fresh/name) for name in generated}
+                    if inspect is not None:
+                        inspect(out, generated, hashes)
                     result["rows"].append(dict(arm=arm, order=order, generated=hashes, changed=changed,
                                                pdf=proof[0]["pdf_sha256"], **evidence))
                     print(n, arm, evidence["proof"][:12], list(changed), flush=True)

@@ -134,9 +134,7 @@ def verify(twins, out):
     return item
 
 
-def build(twins, destination, audit):
-    inputs = identity(twins)
-    out = native.destination(destination)
+def link(twins, out, audit, inputs, transform=hooks, extra=None):
     exe, ledger = out/"checkpoint", out/"ledger.so"
     subprocess.run(["rustc", "--edition=2021", "--crate-type=cdylib", "-C", "panic=abort",
                     "-C", "opt-level=2", "-C", "strip=debuginfo", ROOT/arena.prior.FILES[1], "-o", ledger],
@@ -162,14 +160,23 @@ def build(twins, destination, audit):
             cc = arena.recipe.flags(log, "luatexdir/"+str(Path(unit).parent/obj))
             if audit:
                 cc.append("-DNVCP_AUDIT")
-            code = f'#line 1 "../../../source/{arena.prior.DIRECTORY}/{unit}"\n'+hooks(unit, f.read_text(), audit)
+            code = f'#line 1 "../../../source/{arena.prior.DIRECTORY}/{unit}"\n'+transform(unit, f.read_text(), audit)
             subprocess.run([*cc, "-D_GNU_SOURCE", "-I", ROOT/"engine", "-I", f.parent,
                             "-x", "c", "-c", "-", "-o", work/obj], cwd=cwd, input=code.encode(), check=True)
             objects.append(work/obj)
         subprocess.run(["ar", "rcs", archive, *objects], check=True)
-        arena.recipe.link(cwd, log, exe, archive, lua_effects(work, library(twins)))
-    report = dict(inputs=inputs, rust=subprocess.check_output(["rustc", "-V"], text=True).strip(),
-                  audit=audit, erased=native.sha(out/"erased"), binary=native.sha(exe), ledger=native.sha(ledger))
+        effects = lua_effects(work, library(twins))
+        if extra:
+            effects = extra(work, effects)
+        arena.recipe.link(cwd, log, exe, archive, effects)
+    return dict(inputs=inputs, rust=subprocess.check_output(["rustc", "-V"], text=True).strip(),
+                audit=audit, erased=native.sha(out/"erased"), binary=native.sha(exe), ledger=native.sha(ledger))
+
+
+def build(twins, destination, audit):
+    inputs = identity(twins)
+    out = native.destination(destination)
+    report = link(twins, out, audit, inputs)
     (out/"build.json").write_text(json.dumps(report))
     verify(twins, out)
     print("Witness", "audit" if audit else "ordinary", report["binary"])
