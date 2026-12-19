@@ -1,0 +1,154 @@
+{
+ "originals": [
+  {
+   "key": "bulletin",
+   "revision": "3748e94e27e5122019371e2673c7b00a97b792ffa8e12653ec17be51ed31c657",
+   "order": [
+    [
+     "da7dd455b952975aa5d38fdf3d8e048333fb5c6b496cd75030991816aee0ae0d",
+     "139c1b0bb51b3fe4e590696b251070ed578ad1961e65aaf118bdf83cc814835a",
+     1284,
+     7,
+     0
+    ],
+    [
+     "0be7b54ace780a0b4add1124080ef3291e9bbc5f402d3dbb475e12dab77095e7",
+     "27ed839d6403b19f41de15425203dfc17c41bddbddfd258359afc0dd5228213f",
+     171,
+     7,
+     0
+    ]
+   ],
+   "generated": {
+    "luatexja/extra_lmromanslant10-regular.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatexja/ltj-cid-auto-adobe-gb1.luc": "162c8c6d24b898fff90bc83b8068412e4fbc33aa9f99ec194fa28b9c24ad610a",
+    "luatexja/extra_fandolkai-regular.luc": "33fa85b61b8ed7e5dfdf4f49eabae68381aa2d05dbdbe70b6b3444e96a82cde3",
+    "luatexja/extra_fandolsong-regular.luc": "8fc6c1dde112566c56c842df8bba830b3ad7c2852dee673f9d3fe7141e481e75",
+    "luatexja/extra_lmroman10-bold.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatexja/ltj-kinsoku_default.luc": "dfbbe58844675f2c9fb6a433cca01b40d870ba964d2926edfc63d1211cd1e7bb",
+    "luatexja/extra_lmroman8-regular.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatexja/extra_lmroman17-regular.luc": "5498119ffe2d661c03eb9d7fddc7eebac1ca702eef6c37f106b5d1ebc8cc2b73",
+    "luatexja/extra_fandolsong-bold.luc": "f9ed06d134c2b431475904a73967bbafef183db376fb7cb338daa85d9cfb2969",
+    "luatexja/ltj-jisx0208.luc": "aeb22c44e475e5fde3c85213a1af8b49cff04f0fd9876efbe6c86f5096ce4543",
+    "luatexja/ltj-cid-auto-adobe-japan1.luc": "0f157e9bfddf74ae20a6a4f0c25be3354f48771fb5f75bcf7024e79cdfce6a66",
+    "luatexja/extra_xitsmath-regular.luc": "eedd2b7491648f5b80b0407da613fccdd009e8df72cc0f97281a36ecde0e78af",
+    "luatexja/extra_xitsmath-bold.luc": "d39a17b6612ae8990bc9a0f61bd886c05441a0c9c21f8f2bad4a4c88fc2f5642",
+    "luatexja/extra_lmroman10-regular.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatexja/extra_lmroman12-bold.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatex-cache/generic/names/luaotfload-lookup-cache.lua": "85f60465b3d24f40469b2fd30d1f077d5d03df0dfa7b190365c44d308d1eeed6",
+    "luatex-cache/generic/names/luaotfload-lookup-cache.luc": "915b754889997ebbad5249ab0a8481483f8d73ae48a4b5c832a020a0c913157b",
+    "luatex-cache/generic/fonts/otl/lmroman10-bold.lua": "867ca11520ef15756a4b8d811c2272ad1a69b1edfecd85e697089c90a3d010c7",
+    "luatex-cache/generic/fonts/otl/lmroman10-bold.luc": "90326622fe137f440de9017e2369f129b3e33633d027c259d52d991bf6a55eca",
+    "luatex-cache/generic/fonts/otl/xitsmath-regular.lua": "0fcb1b0dde4ebc197c5f7de893616a911087ae9073cd5f76a9070a3890e3ca56",
+    "luatex-cache/generic/fonts/otl/fandolsong-regular.luc": "18f0b904761e05c34b7bb0e7b113558eb9fcc8884dc2bfc70427688208647825",
+    "luatex-cache/generic/fonts/otl/fandolkai-regular.lua": "1bb7f45cd46210f533a7d5313a317bfb92d038efbf24d99beaaaa0419ebaa3da",
+    "luatex-cache/generic/fonts/otl/lmroman8-regular.lua": "341add5294526c358876b5eef0f4bc1964658cf1c64b1a85c0ced3e7e03a2659",
+    "luatex-cache/generic/fonts/otl/lmroman10-regular.luc": "910cf2b92ec4a0ddb42c09df814c87e2c35911acb8b3379e0c08b642d01e5ca4",
+    "luatex-cache/generic/fonts/otl/fandolsong-bold.lua": "40acfe650da0f4451945936fe575751c775c87ef273ade706f68ef6ce333a83c",
+    "luatex-cache/generic/fonts/otl/lmroman12-bold.lua": "cea0df90a2694405d00f729b37664dd69f1152da5142b61befe4265b26450643",
+    "luatex-cache/generic/fonts/otl/lmroman8-regular.luc": "d29f74df180c1b551c9509856bfa51324c7604d6d24857c35795256f82ef6195",
+    "luatex-cache/generic/fonts/otl/fandolsong-regular.lua": "5b6018dc2831725341c0160f99a06129e706e9accae5b7dcd92190455c311439",
+    "luatex-cache/generic/fonts/otl/lmromanslant10-regular.luc": "167d3f235ed8fd07759d74b7035087575c59bfd906c5acdb48bf2acc3021ebdd",
+    "luatex-cache/generic/fonts/otl/lmroman10-regular.lua": "ed376801f7c1afd8e1f25358573ebf60d00f0f3717cbe17fd4e3346792f64f4b",
+    "luatex-cache/generic/fonts/otl/fandolsong-bold.luc": "9111a42d27df323bbbc7c627534977a56e9aa128a259851fd3fe08bd7009c51f",
+    "luatex-cache/generic/fonts/otl/lmroman17-regular.luc": "82345045ec265c4edc8876201f3f336d0bd9503bcaf3a94aa31cec27c41970c2",
+    "luatex-cache/generic/fonts/otl/lmroman17-regular.lua": "d3321f4706bfe60ef089446a61d480b212a109e181f275cf1400eb7368ec0fd1",
+    "luatex-cache/generic/fonts/otl/lmroman12-bold.luc": "ef112b21811a37ab74d6a8a2c8162326d84b6f2bb88770c0cfdb739264789959",
+    "luatex-cache/generic/fonts/otl/lmromanslant10-regular.lua": "b15df930768aacba3bb26a10a7f41eb5bcd4e50597a9a2ed0aebae462a5e63f6",
+    "luatex-cache/generic/fonts/otl/xitsmath-bold.lua": "dd8330f79c200d9ccfd0bb1cd775ce7f7ec9c03ffcf2ad12cb6058d1ce3d49d6",
+    "luatex-cache/generic/fonts/otl/xitsmath-regular.luc": "87dac29ee52aefc5f686d52583564106314d1fa7f4e652553a1ea0848b94c3dc",
+    "luatex-cache/generic/fonts/otl/xitsmath-bold.luc": "d1ba0eb029e9fe3214f4f3c62fa8cd098e7f38372fdcb544d8118db49b054826",
+    "luatex-cache/generic/fonts/otl/fandolkai-regular.luc": "9476576ad570b8fb4216d1fa11083ec711633855a4fae0ffb4b5c746fa6c84f3"
+   },
+   "proof": "6a0f5deb8d679230b1f425c77979eb9e80f4940da1735b8ab7eaaca44e6f8812",
+   "raw_inventory": "1f12522127ad31b17a7a521213965475299f66059b641a671d75cc2ae339b555",
+   "stamps": {
+    "7738cb9bdca9ce9cbae1124b13480ac8948a2119cc84dd5a5dfcc25c7e56fecb": {
+     "stable": "bff0ec9a3d0dc23e607d5581f0bc9328b2444ba3eef3db91802e3cdb54b14aac",
+     "offset": 312486,
+     "length": 312820,
+     "timestamp": "2026-12-19 03:12:42",
+     "payload": "f6f0b8cbf0b8044b3d2c120ea4248ef8ea4e665126f4a25b340caa73327d94d6"
+    }
+   }
+  },
+  {
+   "key": "bulletin",
+   "revision": "3748e94e27e5122019371e2673c7b00a97b792ffa8e12653ec17be51ed31c657",
+   "order": [
+    [
+     "e117f6823fc167d1350fe0043fe4abe02d4b2678eb5a05e08686462f2254b718",
+     "22a6a7272fc1f49c7494e09ca8e29a97d07801edc3aa9cbcf8ac1871be5b287c",
+     1284,
+     7,
+     0
+    ],
+    [
+     "1755a1e6cbc6296005c3e1568fc1de518c31cdc58e8eb033eb3ab6825ac685b1",
+     "2fd021f670804a89349c10e267dfcffba00050fb1ce2adfbf857ec35c7d118bb",
+     171,
+     7,
+     0
+    ]
+   ],
+   "generated": {
+    "luatexja/extra_lmromanslant10-regular.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatexja/ltj-cid-auto-adobe-gb1.luc": "162c8c6d24b898fff90bc83b8068412e4fbc33aa9f99ec194fa28b9c24ad610a",
+    "luatexja/extra_fandolkai-regular.luc": "33fa85b61b8ed7e5dfdf4f49eabae68381aa2d05dbdbe70b6b3444e96a82cde3",
+    "luatexja/extra_fandolsong-regular.luc": "8fc6c1dde112566c56c842df8bba830b3ad7c2852dee673f9d3fe7141e481e75",
+    "luatexja/extra_lmroman10-bold.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatexja/ltj-kinsoku_default.luc": "dfbbe58844675f2c9fb6a433cca01b40d870ba964d2926edfc63d1211cd1e7bb",
+    "luatexja/extra_lmroman8-regular.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatexja/extra_lmroman17-regular.luc": "5498119ffe2d661c03eb9d7fddc7eebac1ca702eef6c37f106b5d1ebc8cc2b73",
+    "luatexja/extra_fandolsong-bold.luc": "f9ed06d134c2b431475904a73967bbafef183db376fb7cb338daa85d9cfb2969",
+    "luatexja/ltj-jisx0208.luc": "aeb22c44e475e5fde3c85213a1af8b49cff04f0fd9876efbe6c86f5096ce4543",
+    "luatexja/ltj-cid-auto-adobe-japan1.luc": "0f157e9bfddf74ae20a6a4f0c25be3354f48771fb5f75bcf7024e79cdfce6a66",
+    "luatexja/extra_xitsmath-regular.luc": "eedd2b7491648f5b80b0407da613fccdd009e8df72cc0f97281a36ecde0e78af",
+    "luatexja/extra_xitsmath-bold.luc": "d39a17b6612ae8990bc9a0f61bd886c05441a0c9c21f8f2bad4a4c88fc2f5642",
+    "luatexja/extra_lmroman10-regular.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatexja/extra_lmroman12-bold.luc": "4003bab89ddf3dcbd7dcb9d362812694b40a2846d9ba8f1f0985ccf77311de7b",
+    "luatex-cache/generic/names/luaotfload-lookup-cache.lua": "85f60465b3d24f40469b2fd30d1f077d5d03df0dfa7b190365c44d308d1eeed6",
+    "luatex-cache/generic/names/luaotfload-lookup-cache.luc": "915b754889997ebbad5249ab0a8481483f8d73ae48a4b5c832a020a0c913157b",
+    "luatex-cache/generic/fonts/otl/lmroman10-bold.lua": "867ca11520ef15756a4b8d811c2272ad1a69b1edfecd85e697089c90a3d010c7",
+    "luatex-cache/generic/fonts/otl/lmroman10-bold.luc": "90326622fe137f440de9017e2369f129b3e33633d027c259d52d991bf6a55eca",
+    "luatex-cache/generic/fonts/otl/xitsmath-regular.lua": "ef417e9ffeb4389fb0b92ad24f4bfb5b428679c766b39e81e85da254152a4a51",
+    "luatex-cache/generic/fonts/otl/fandolsong-regular.luc": "18f0b904761e05c34b7bb0e7b113558eb9fcc8884dc2bfc70427688208647825",
+    "luatex-cache/generic/fonts/otl/fandolkai-regular.lua": "1bb7f45cd46210f533a7d5313a317bfb92d038efbf24d99beaaaa0419ebaa3da",
+    "luatex-cache/generic/fonts/otl/lmroman8-regular.lua": "341add5294526c358876b5eef0f4bc1964658cf1c64b1a85c0ced3e7e03a2659",
+    "luatex-cache/generic/fonts/otl/lmroman10-regular.luc": "910cf2b92ec4a0ddb42c09df814c87e2c35911acb8b3379e0c08b642d01e5ca4",
+    "luatex-cache/generic/fonts/otl/fandolsong-bold.lua": "40acfe650da0f4451945936fe575751c775c87ef273ade706f68ef6ce333a83c",
+    "luatex-cache/generic/fonts/otl/lmroman12-bold.lua": "cea0df90a2694405d00f729b37664dd69f1152da5142b61befe4265b26450643",
+    "luatex-cache/generic/fonts/otl/lmroman8-regular.luc": "d29f74df180c1b551c9509856bfa51324c7604d6d24857c35795256f82ef6195",
+    "luatex-cache/generic/fonts/otl/fandolsong-regular.lua": "5b6018dc2831725341c0160f99a06129e706e9accae5b7dcd92190455c311439",
+    "luatex-cache/generic/fonts/otl/lmromanslant10-regular.luc": "167d3f235ed8fd07759d74b7035087575c59bfd906c5acdb48bf2acc3021ebdd",
+    "luatex-cache/generic/fonts/otl/lmroman10-regular.lua": "ed376801f7c1afd8e1f25358573ebf60d00f0f3717cbe17fd4e3346792f64f4b",
+    "luatex-cache/generic/fonts/otl/fandolsong-bold.luc": "9111a42d27df323bbbc7c627534977a56e9aa128a259851fd3fe08bd7009c51f",
+    "luatex-cache/generic/fonts/otl/lmroman17-regular.luc": "82345045ec265c4edc8876201f3f336d0bd9503bcaf3a94aa31cec27c41970c2",
+    "luatex-cache/generic/fonts/otl/lmroman17-regular.lua": "d3321f4706bfe60ef089446a61d480b212a109e181f275cf1400eb7368ec0fd1",
+    "luatex-cache/generic/fonts/otl/lmroman12-bold.luc": "ef112b21811a37ab74d6a8a2c8162326d84b6f2bb88770c0cfdb739264789959",
+    "luatex-cache/generic/fonts/otl/lmromanslant10-regular.lua": "b15df930768aacba3bb26a10a7f41eb5bcd4e50597a9a2ed0aebae462a5e63f6",
+    "luatex-cache/generic/fonts/otl/xitsmath-bold.lua": "27835f559f414fd13b880d81f5d21ca79c3321ca9049219a9a025d42f5cc7791",
+    "luatex-cache/generic/fonts/otl/xitsmath-regular.luc": "f2bdae41200ff495a49cb01d289e1b9ff16f7ff95a4d9ef2105e87548e023a2d",
+    "luatex-cache/generic/fonts/otl/xitsmath-bold.luc": "493ef4546654d118993e5313036b140f9a423437b8d9bff8537a19409a061803",
+    "luatex-cache/generic/fonts/otl/fandolkai-regular.luc": "9476576ad570b8fb4216d1fa11083ec711633855a4fae0ffb4b5c746fa6c84f3"
+   },
+   "proof": "9aa8639635562d36986c5f2f28fce1766ccc77771dd06c75bd77e1316dc23d5b",
+   "raw_inventory": "4410c503668f73f180cda3b44e39a8539ffe14e43abad86d77af684f3c162e04",
+   "stamps": {
+    "639542f77fd3443f0c30fb5a902bbe90c5c5e13f08f98f0b5742a031f3900ae2": {
+     "stable": "bff0ec9a3d0dc23e607d5581f0bc9328b2444ba3eef3db91802e3cdb54b14aac",
+     "offset": 312486,
+     "length": 312820,
+     "timestamp": "2026-12-19 03:13:11",
+     "payload": "036c589ff05f101a39dad5428668eac86f2dcb10e3abafb5b63ccd825249f2b3"
+    }
+   }
+  }
+ ],
+ "changed": [
+  "luatex-cache/generic/fonts/otl/xitsmath-bold.lua",
+  "luatex-cache/generic/fonts/otl/xitsmath-bold.luc",
+  "luatex-cache/generic/fonts/otl/xitsmath-regular.lua",
+  "luatex-cache/generic/fonts/otl/xitsmath-regular.luc"
+ ]
+}

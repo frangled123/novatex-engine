@@ -1,0 +1,777 @@
+{
+ "frozen": {
+  "frozen": "c41da68661685032538bb1522ee9bcdb317858f19c9050a6187315bf1258293b",
+  "supplement": "47508a29dcd3f8356bb19228f2fc7948a7254760ab3c773d4c48f19faa2ba252",
+  "qualification": "25be3cfe0f8fd7850a67483a0c3820bb85690a1ef140d3fbd699df03176acbad",
+  "qualification2": "7e23f96c65c6e502e8ec3d79b9739e030a338fbe3470e001935b29509c3493c2"
+ },
+ "sources": {
+  "amsldoc": {
+   "tree": "guides",
+   "source": "amsmath/amsldoc.tex.gz",
+   "digest": "e008c1207160154185253408c36bdc7b83df590d54045b7d3c67e5c1b0ef2788"
+  },
+  "technote": {
+   "tree": "guides",
+   "source": "amsmath/technote.tex.gz",
+   "digest": "b6d7a71a0df4ecf0bb0a503e5442bcf9dd0715ee5999bc835bad5c31f79efddf"
+  },
+  "clsguide": {
+   "tree": "guides",
+   "source": "base/clsguide.tex.gz",
+   "digest": "1ceff952b1f23217c117cd4ba73dd52bf546bfd4ddbd24cf63dc1215eba49f96"
+  },
+  "encguide": {
+   "tree": "guides",
+   "source": "base/encguide.tex.gz",
+   "digest": "0f7f2d39bc27d925c98e6e52e290cbf23c26614f39caab72d9676540260ec259"
+  },
+  "fntguide": {
+   "tree": "guides",
+   "source": "base/fntguide.tex.gz",
+   "digest": "a71cccfcf9fd0cd2cfa8ce765460ee2468f300bfe1a98d651bebc3acb7d5ae21"
+  },
+  "ltnews40": {
+   "tree": "guides",
+   "source": "base/ltnews40.tex.gz",
+   "digest": "b81998f92541d4a50e2d5c089a78ed4cfb30c41a16b5b468f51506c187661e62"
+  },
+  "usrguide": {
+   "tree": "guides",
+   "source": "base/usrguide.tex.gz",
+   "digest": "4066b4d26cefad879ae10678510ff926e1f3a1c6c33d98efee96665e13cb2edb"
+  },
+  "etoolbox": {
+   "tree": "guides",
+   "source": "etoolbox/etoolbox.tex.gz",
+   "digest": "cb84a3e85ed107a385576f137aac735c342ef0bf9ccf2e8227dbd824e018e20d"
+  },
+  "fancyvrb-doc": {
+   "tree": "guides",
+   "source": "fancyvrb/fancyvrb-doc.tex.gz",
+   "digest": "abffab8dd5bf1acf1b1ff7f43e9a707510d7b4e59317dada1c3100ca5b0bd623"
+  },
+  "hyperref-doc": {
+   "tree": "guides",
+   "source": "hyperref/hyperref-doc.tex.gz",
+   "digest": "da733690923f4f9142ddbe00f5ed3c36348384c2bbc467e6a870704e6f30327f"
+  },
+  "l3news09": {
+   "tree": "guides",
+   "source": "l3kernel/l3news09.tex.gz",
+   "digest": "5e468b8af775e985892da1a2d34d948fbf3e9b5aee02dcfec682a8d45d325b2b"
+  },
+  "memman": {
+   "tree": "guides",
+   "source": "memoir/memman.tex.gz",
+   "digest": "96aa5bd47adacb258c4ffbcc78eb74570994a048c615f351cb6f12ea63967e95",
+   "includes": {
+    "memnoidxnum.tex": {
+     "tree": "guides",
+     "source": "memoir/memnoidxnum.tex.gz",
+     "digest": "197a8db88b1a8145b3634064b342e93cd0becd1f0c747ccffbf7d7b323438fb3"
+    },
+    "trims-example.tex": {
+     "tree": "guides",
+     "source": "memoir/trims-example.tex",
+     "digest": "c3cb309b524c062e7a623011ad563d9df61c126dc87ef4d6c8aad9d03f98c4df"
+    }
+   }
+  },
+  "lnotes": {
+   "tree": "docs",
+   "source": "generic/latex-notes-zh-cn/src/lnotes.tex.gz",
+   "digest": "19cf11ee2d1491e5218abd1b7812e76ec5aa5bebb18408ad1a7b40a184a1bcf8",
+   "includes": {
+    "basics.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/basics.tex.gz",
+     "digest": "fa7fba08ef35b3dee774ed22a8c66a152718a056de38b6db62d642633694260b"
+    },
+    "dscf4684.jpg": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/dscf4684.jpg",
+     "digest": "2c640af63107eb25c4181372f797e125c79f0275d7267b4d66b7dccca911793d"
+    },
+    "fonts.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/fonts.tex.gz",
+     "digest": "1724cc9c17375a77f74c36d57dbfe2f8d4fe998119f13bc5dd1498728eea2d7e"
+    },
+    "graphics.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/graphics.tex.gz",
+     "digest": "fb43b4a1d66f644ec670f0755c05dec12f4454e5f327e94dcdcd80b1726c3c31"
+    },
+    "i18n.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/i18n.tex.gz",
+     "digest": "ea31bc0b27134c011d7993e8a4a4c65019223092b67718e806b99fd0a3d2f7cc"
+    },
+    "introduction.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/introduction.tex.gz",
+     "digest": "1e8cb0b89298000ade5909976d6787c85dcce64eb07ec77510d99bb8a168e028"
+    },
+    "math.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/math.tex.gz",
+     "digest": "48540f63f5333a1f956a2df7757acbb89c48bd4625661f7d99133a3c614a336f"
+    },
+    "misc.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/misc.tex.gz",
+     "digest": "a4783c5def117647e7256a7752fea8de825d9af9e5962bd171f2197141c5a37d"
+    },
+    "postcript.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/postcript.tex",
+     "digest": "3165625ef6bdb85de829c889d5481523d8b809f7c6a667d411032e0a1b1f054d"
+    },
+    "preface.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/preface.tex",
+     "digest": "3a129c1dd989220cc9bd4df055879489e5422cfc777a0a4837bcf6cd05e8202e"
+    },
+    "reading.bib": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/reading.bib.gz",
+     "digest": "6ee5496df2c0c0537978ad59df43181c05f8fa025705b6b97cc8c9b2b1df3195"
+    },
+    "tables.tex": {
+     "tree": "docs",
+     "source": "generic/latex-notes-zh-cn/src/tables.tex.gz",
+     "digest": "b572d25a5d9589469e9bb9fc8ec7352f292a1775718dfcf32422dce93351a1a7"
+    }
+   }
+  },
+  "fduthesis-en": {
+   "tree": "docs",
+   "source": "latex/fduthesis/fduthesis-en.tex.gz",
+   "digest": "5ba1f2ef551df73822494dbc09d0559664a9f1ef5655c92487850b20943ce27e",
+   "includes": {
+    "fdulogo-example.tex": {
+     "tree": "docs",
+     "source": "latex/fduthesis/fdulogo-example.tex",
+     "digest": "41ff997a22e2259abc7d26b3f303a0c925846af67113b78df2c841180a32f866"
+    },
+    "fduthesis-cover.tex": {
+     "tree": "docs",
+     "source": "latex/fduthesis/fduthesis-cover.tex",
+     "digest": "67a2399a4f6d0b4c56d7345ab63d8cf7de872ef3dd6fe6868983a35f748563be"
+    }
+   }
+  },
+  "lualinalg": {
+   "tree": "docs",
+   "source": "lualatex/lualinalg/lualinalg.tex.gz",
+   "digest": "c01b45aa512766d383530f531532508c00e191816530c48222eac34a576fad83"
+  },
+  "selnolig": {
+   "tree": "docs",
+   "source": "lualatex/selnolig/selnolig.tex.gz",
+   "digest": "291440c7467f1fcd38677b00ceb66c61514f2c2a46bd1c2b85a52c01f5adba29",
+   "includes": {
+    "selnolig-bugreport.tex": {
+     "tree": "docs",
+     "source": "lualatex/selnolig/selnolig-bugreport.tex",
+     "digest": "3cadf43b2b429c8a93492233742d7e1f9acb84e895d782ce4f5c163219a1d40c"
+    },
+    "selnolig-english-test.tex": {
+     "tree": "docs",
+     "source": "lualatex/selnolig/selnolig-english-test.tex",
+     "digest": "a4f69ffab2f79d933ee0edb1fbd4818796fb1fa518a441afeab52136c27bf24c"
+    },
+    "selnolig-english-wordlist.tex": {
+     "tree": "docs",
+     "source": "lualatex/selnolig/selnolig-english-wordlist.tex.gz",
+     "digest": "7d1d66dd1516543588f2df8500fbb6f6761dc022d1757b4abd7d78d59a01a9f5"
+    },
+    "selnolig-german-test.tex": {
+     "tree": "docs",
+     "source": "lualatex/selnolig/selnolig-german-test.tex",
+     "digest": "fd1f78d64fdb3482601f630793b47fdd21ef08a1808b4c29e707d7f8aa335b88"
+    },
+    "selnolig-german-wordlist.tex": {
+     "tree": "docs",
+     "source": "lualatex/selnolig/selnolig-german-wordlist.tex.gz",
+     "digest": "b3a5d76ac6edfe4a6850f084e3d29d5f59d9d58183754f6f9acd86aa7299e85b"
+    }
+   }
+  },
+  "luakeys-doc": {
+   "tree": "docs",
+   "source": "luatex/luakeys/luakeys-doc.tex.gz",
+   "digest": "2b8fde081f1f3fc2b57de13b8641124e1acc9b2fb9042e3bc53997c9b9ca35e2"
+  },
+  "luaotfload-main": {
+   "tree": "docs",
+   "source": "luatex/luaotfload/luaotfload-main.tex.gz",
+   "digest": "43dc871c861de836bad5cbb6089d11798b9f12a207d4e6c427adedf0d0a9c716",
+   "includes": {
+    "filegraph.tex": {
+     "tree": "docs",
+     "source": "luatex/luaotfload/filegraph.tex.gz",
+     "digest": "1c2952f1246a99d3986ba9648bdce88da9aa0fda68aad76f4aadf5de371579ee"
+    },
+    "luaotfload-latex.tex": {
+     "tree": "docs",
+     "source": "luatex/luaotfload/luaotfload-latex.tex.gz",
+     "digest": "be9f93059771536184a62a72cfb8353513d856759046e5f786f2f5de6230515f"
+    },
+    "scripts-demo.tex": {
+     "tree": "docs",
+     "source": "luatex/luaotfload/scripts-demo.tex",
+     "digest": "d7b2f60eff631018ff94154a1f901a25e434b997944bff3af5ab19cf49320a4a"
+    },
+    "shaper-demo-graphite.tex": {
+     "tree": "docs",
+     "source": "luatex/luaotfload/shaper-demo-graphite.tex",
+     "digest": "b8fd7d3574b292424c7fab8c77df3b730cf8b6849114d1efc1c478aa8db590a9"
+    },
+    "shaper-demo.tex": {
+     "tree": "docs",
+     "source": "luatex/luaotfload/shaper-demo.tex",
+     "digest": "6d49d815f92ba0b62b8e578aae09c26d3386d912057af1d5030b74a715ba0af5"
+    }
+   }
+  },
+  "eurotex2001": {
+   "tree": "pictures",
+   "source": "generic/dcpic/eurotex2001.tex.gz",
+   "digest": "294241bbc7a74e64417cad5854a40801919b5d8b0538b25f39827c6ed10e3752"
+  },
+  "adigraph-documentation": {
+   "tree": "pictures",
+   "source": "latex/adigraph/adigraph_documentation.tex.gz",
+   "digest": "e6cf0020abf194011d51157fb5631d1837efb9f2c612aeb65e3808fb59452bae"
+  },
+  "graph35-en": {
+   "tree": "pictures",
+   "source": "latex/graph35/graph35-en.tex.gz",
+   "digest": "b5eb70ab942465c707b763c8bf85b5190dc722d648f4a0df38bf637eefe5bc99"
+  },
+  "calligraphy": {
+   "tree": "pictures",
+   "source": "latex/spath3/calligraphy.tex.gz",
+   "digest": "854f5f33ab029fd66db86ecf6dfcc9c5ee939d4a8c5e87015a90ea1ea3a8e32b"
+  },
+  "lineno": {
+   "tree": "guides",
+   "source": "lineno/lineno.tex.gz",
+   "digest": "3398ab012476c70592c88526e14819faf984c8237532769bbd11431913800b96"
+  },
+  "fancybox-doc": {
+   "tree": "guides",
+   "source": "fancybox/fancybox-doc.tex.gz",
+   "digest": "d251d927c745e072f7ef4d9396536ce244340defa68db11f2860ec68e4e41e0a"
+  },
+  "grfguide": {
+   "tree": "guides",
+   "source": "graphics/grfguide.tex.gz",
+   "digest": "91293e748493c9563d5b35ddf3b504a539842f7447cf58a3ea4a4a2133afb9f7"
+  },
+  "mdwtools": {
+   "tree": "guides",
+   "source": "mdwtools/mdwtools.tex.gz",
+   "digest": "432c224ec86bcee69f69c378b5a20da27545cf0f285905926cfc1a7cd17989f3"
+  },
+  "artdoc": {
+   "tree": "guides",
+   "source": "ntgclass/artdoc.tex.gz",
+   "digest": "b0e8c4d843a950adf015035224b9b521c6bd6cd201bd508bd51634959bcbbaf0"
+  },
+  "test1": {
+   "tree": "guides",
+   "source": "subfig/test1.tex.gz",
+   "digest": "50bd7e2a6fc598942e59504544b66b7a134cf0d240f1c60505a3c3d76888e8f8"
+  },
+  "url": {
+   "tree": "guides",
+   "source": "url/url.tex.gz",
+   "digest": "d1c5aa35ce852b378a349e095f8a2bd016a4a7eb897949a7ff5be565a3833232"
+  },
+  "semsamp2": {
+   "tree": "guides",
+   "source": "seminar/semsamp2.tex.gz",
+   "digest": "36b837b809f69d66b2f86087246e68353e2696a6d9df6fb3c5dd9d408d467d44"
+  },
+  "subeqn": {
+   "tree": "guides",
+   "source": "amsmath/subeqn.tex.gz",
+   "digest": "247e1fd6c56390c2d04af3a26a8ebe5842b3a2ce195d812552dc64a0bf9a80d3"
+  },
+  "tango-en": {
+   "tree": "docs",
+   "source": "lualatex/tango/tango-en.tex.gz",
+   "digest": "fb566dc760fb61fdf6e51c3cf9e763fde6f9780d6b0344b4f05742cfd57a9805"
+  },
+  "ligtype": {
+   "tree": "docs",
+   "source": "lualatex/ligtype/ligtype.tex.gz",
+   "digest": "6e02a6cfe45f991be3e6abfc24e38ecb0248e11ad3c728e9b3abe1481bc2346c"
+  },
+  "spelling-doc": {
+   "tree": "docs",
+   "source": "luatex/spelling/spelling-doc.tex.gz",
+   "digest": "a88709059eec9bddc8937d5c2173b30b0d4dac00c4b8dc17c57692a0b77fd1d1"
+  },
+  "innerscript-user-guide": {
+   "tree": "docs",
+   "source": "lualatex/innerscript/innerscript_user_guide.tex.gz",
+   "digest": "30235c38868746e41a6143f913fdcb85b6ae3b5176127bfb6e212af8047768cf"
+  },
+  "luatexko-doc": {
+   "tree": "docs",
+   "source": "luatex/luatexko/luatexko-doc.tex.gz",
+   "digest": "a3f9d970ef9335d443f2b75333ce9838c88556540f7eadf64a934c4c25c1e1f4"
+  },
+  "tut2": {
+   "tree": "docs",
+   "source": "lualatex/luacas/tutorial/tut2/tut2.tex.gz",
+   "digest": "11a27a86c60ff6a70e981426c6b22e3c7278f52f66c62ccc5159de38b3f95462"
+  },
+  "barracuda-manual": {
+   "tree": "docs",
+   "source": "luatex/barracuda/doc/manual/barracuda-manual.tex.gz",
+   "digest": "9ae6aa508d82dfd98d5ba359904169a6859210a6cbb90d0698c64a3c13c663d2",
+   "includes": {
+    "barracuda-manual-tool.tex": {
+     "tree": "docs",
+     "source": "luatex/barracuda/doc/manual/barracuda-manual-tool.tex",
+     "digest": "01ed70f8dc8ae583b5235299339f867d903c2558d8e68c7e71095a49dec9b4c7"
+    }
+   }
+  },
+  "pb-manual": {
+   "tree": "pictures",
+   "source": "latex/pb-diagram/pb-manual.tex.gz",
+   "digest": "a37aa0a579a8e755aa7b66a1d90ec39291b516560ce96f41e262702a39ca1fa3"
+  },
+  "liftarm": {
+   "tree": "pictures",
+   "source": "latex/liftarm/liftarm.tex.gz",
+   "digest": "22fc4c619300c631d1a7aef76614a7ad35110a95ea4d3fbb8a6ed5aef56046db"
+  },
+  "tikzpeople": {
+   "tree": "pictures",
+   "source": "latex/tikzpeople/tikzpeople.tex.gz",
+   "digest": "5e55280d271e0e4336e4f3a24e411c0d6a5a1b9db19b52df71e0392c2e044858"
+  },
+  "duotenzormanual": {
+   "tree": "pictures",
+   "source": "latex/duotenzor/duotenzormanual.tex.gz",
+   "digest": "89e0a3a9c9025c51c5cb4c88404c425a3c47b7011ac530ad20c371cb35ce4611"
+  },
+  "prerex": {
+   "tree": "pictures",
+   "source": "latex/prerex/prerex.tex.gz",
+   "digest": "176df681018812c1606c0724087fc184df1f3600eedea0480da463a8ce62937b"
+  },
+  "instructions": {
+   "tree": "pictures",
+   "source": "latex/lpic/instructions.tex.gz",
+   "digest": "4fb0cf4fa59ff93bf2134bdb675a8d11a551d81934faaa460d6fe162c4383324"
+  }
+ },
+ "screen": {
+  "amsldoc": [
+   0,
+   "overfull-hbox-line-346"
+  ],
+  "technote": [
+   4,
+   2,
+   "ddd3011763a8f69fff14647dba9be0d7cec9454beeec29c9d17c8985f106df03"
+  ],
+  "clsguide": [
+   0,
+   "overfull-hbox-line-921"
+  ],
+  "encguide": [
+   0,
+   "overfull-hbox-line-901"
+  ],
+  "fntguide": [
+   0,
+   "overfull-hbox-line-2022"
+  ],
+  "ltnews40": [
+   0,
+   "overfull-hbox-line-471"
+  ],
+  "usrguide": [
+   0,
+   "overfull-hbox-line-238"
+  ],
+  "etoolbox": [
+   0,
+   "overfull-hbox-line-546"
+  ],
+  "fancyvrb-doc": [
+   0,
+   "missing-input-lucida-otf.sty"
+  ],
+  "hyperref-doc": [
+   0,
+   "missing-input-bmhydoc.sty"
+  ],
+  "l3news09": [
+   5,
+   2,
+   "bd64ea286bed2e032d901e35f828c23d009f8f459d325f141df4034d61f2a9d0"
+  ],
+  "memman": [
+   0,
+   "missing-input-memsty.sty"
+  ],
+  "lnotes": [
+   0,
+   "missing-input-CJKutf8.sty"
+  ],
+  "fduthesis-en": [
+   0,
+   "missing-input-gbt7714.sty"
+  ],
+  "lualinalg": [
+   0,
+   "unclassified",
+   "invalid-text-position-xml-1698"
+  ],
+  "selnolig": [
+   0,
+   "missing-font-Garamond Premier Pro"
+  ],
+  "luakeys-doc": [
+   0,
+   "unclassified",
+   "minted-definition-line-73"
+  ],
+  "luaotfload-main": [
+   0,
+   "unclassified",
+   "undefined-control-line-32"
+  ],
+  "eurotex2001": [
+   0,
+   "missing-input-dsfont.sty"
+  ],
+  "adigraph-documentation": [
+   0,
+   "unclassified",
+   "minted-definition-line-89"
+  ],
+  "graph35-en": [
+   0,
+   "overfull-hbox-line-101"
+  ],
+  "calligraphy": [
+   8,
+   2,
+   "02d7d41608d455d5bcc9da3bf9b2308ecdb79efab4f3f325d433d8c1f2117ca7"
+  ],
+  "lineno": [
+   0,
+   "unclassified",
+   "improper-alphabetic-constant-line-58"
+  ],
+  "fancybox-doc": [
+   0,
+   "unclassified",
+   "incomplete-conditional-line-80"
+  ],
+  "grfguide": [
+   0,
+   "missing-input"
+  ],
+  "mdwtools": [
+   0,
+   "unclassified",
+   "emergency-stop-line-326"
+  ],
+  "artdoc": [
+   0,
+   "missing-input"
+  ],
+  "test1": [
+   20,
+   2,
+   "eda92ae0fbcfc4665f8aad1641d3f7f69fd9897a3e5adcfa240f70991c76b4d4"
+  ],
+  "url": [
+   0,
+   "missing-input-miscdoc.sty"
+  ],
+  "semsamp2": [
+   0,
+   "missing-input-pst-ovl.sty"
+  ],
+  "subeqn": [
+   2,
+   3,
+   "2fccecef572c2586ceff36e159c98cfb30ad287010744480f6225544f8c54329"
+  ],
+  "tango-en": [
+   0,
+   "missing-font-erewhon"
+  ],
+  "ligtype": [
+   0,
+   "missing-font-Tangent"
+  ],
+  "spelling-doc": [
+   0,
+   "missing-input-review-spelling-doc-lst-lua.tex"
+  ],
+  "innerscript-user-guide": [
+   0,
+   "missing-input"
+  ],
+  "luatexko-doc": [
+   0,
+   "missing-input-kolabels-utf.sty"
+  ],
+  "tut2": [
+   0,
+   "missing-input-biblatex.sty"
+  ],
+  "barracuda-manual": [
+   0,
+   "missing-font-Libertinus Serif"
+  ],
+  "pb-manual": [
+   0,
+   "overfull-hbox-line-135"
+  ],
+  "liftarm": [
+   39,
+   3,
+   "eeb72a443538cc1e776d6ea409267e2c401046cb4a550e754f3aab8fa2284d11"
+  ],
+  "tikzpeople": [
+   0,
+   "overfull-hbox-line-262"
+  ],
+  "duotenzormanual": [
+   0,
+   "missing-input-MnSymbol.sty"
+  ],
+  "prerex": [
+   0,
+   "missing-input-cabin.sty"
+  ],
+  "instructions": [
+   0,
+   "overfull-hbox-line-53"
+  ]
+ },
+ "entries": {
+  "l3news09": {
+   "tree": "guides",
+   "source": "l3kernel/l3news09.tex.gz",
+   "digest": "5e468b8af775e985892da1a2d34d948fbf3e9b5aee02dcfec682a8d45d325b2b",
+   "entry": "review-l3news09.tex",
+   "edits": [
+    [
+     "review-l3news09.tex",
+     "{Hiatus?}",
+     "{A hiatus?}"
+    ],
+    [
+     "review-l3news09.tex",
+     "{Recent activity}",
+     "{Recent developments}"
+    ],
+    [
+     "review-l3news09.tex",
+     "{In Summary}",
+     "{In Review}"
+    ]
+   ],
+   "group": "prescreened"
+  },
+  "calligraphy": {
+   "tree": "pictures",
+   "source": "latex/spath3/calligraphy.tex.gz",
+   "digest": "854f5f33ab029fd66db86ecf6dfcc9c5ee939d4a8c5e87015a90ea1ea3a8e32b",
+   "entry": "review-calligraphy.tex",
+   "edits": [
+    [
+     "review-calligraphy.tex",
+     "{How It Works}",
+     "{How the pens work}"
+    ],
+    [
+     "review-calligraphy.tex",
+     "{Copperplate}",
+     "{Copperplate script}"
+    ],
+    [
+     "review-calligraphy.tex",
+     "{Pre-Defined Pens}",
+     "{Built-in Pens}"
+    ]
+   ],
+   "group": "external"
+  },
+  "test1": {
+   "tree": "guides",
+   "source": "subfig/test1.tex.gz",
+   "digest": "50bd7e2a6fc598942e59504544b66b7a134cf0d240f1c60505a3c3d76888e8f8",
+   "entry": "review-test1.tex",
+   "edits": [
+    [
+     "review-test1.tex",
+     "Three subtwo.\\label{tab:EthirdB}",
+     "Last panel.\\label{tab:EthirdB}"
+    ],
+    [
+     "review-test1.tex",
+     "{Multiple tables}",
+     "{Tables with subcaptions}"
+    ],
+    [
+     "review-test1.tex",
+     "{Overview}",
+     "{Overview of the tests}"
+    ]
+   ],
+   "group": "external"
+  }
+ },
+ "excluded": {
+  "technote": "technical",
+  "subeqn": "ams-sub",
+  "liftarm": "MuPDF screen annotation appearance unsupported"
+ },
+ "qualified": {
+  "technote": [
+   [
+    4,
+    2,
+    "ddd3011763a8f69fff14647dba9be0d7cec9454beeec29c9d17c8985f106df03",
+    "5a0958634d1a0fa14247974c2d26b9dfde910ce19a5d031197b5e01d93258ae4"
+   ],
+   [
+    4,
+    2,
+    "8109e363c1f12c46b4642359288aa211fa360bd575c39044367b33000b93c82b",
+    "5a6c338fa0a15f9450c61455fbaebdf3c6fb8e2676803cb45263351a664c8038"
+   ],
+   [
+    4,
+    2,
+    "798d135969c3a5aa44a3031af28184c2ed8784833ce17a0e253e9eb119d891d4",
+    "f6bba1d22aa0ea678bae578f614595915394632e6b48e58982cd9d552fc47462"
+   ],
+   [
+    4,
+    2,
+    "a5bc14eb75ecfbb735f7fc96c79ba0ac4c13bc1c745c141f29ae57685a249afc",
+    "098e3780d631e3e7a8f4ceb45467f51a670306185bd20ba799d48f13b37bb326"
+   ]
+  ],
+  "l3news09": [
+   [
+    5,
+    2,
+    "bd64ea286bed2e032d901e35f828c23d009f8f459d325f141df4034d61f2a9d0",
+    "437000d796368b736bf2338231d625bf2d4ca2b5c5398a468c841d07725f7169"
+   ],
+   [
+    5,
+    2,
+    "a99094d5822392b1a11b68ee9986134c788d6d1e95010527544eb181f5cee1bd",
+    "72dc77c7f5fd8ed6ed31d0187fd6eeec13dd1214afa7bf5d54070f3fc2610935"
+   ],
+   [
+    5,
+    2,
+    "acdfad27509bf99125393223806b26a76ca62caec4b5cc8b68bd3464c682bad3",
+    "36e0d25cdb61f866ea9b7bec7d20eb229b8d19b13c2115d13e85d1aaf13d27c4"
+   ],
+   [
+    5,
+    2,
+    "c1971d4fc81f6f1e667245ca4f276d72d1ac5741e94f15721ed16a1a033480ad",
+    "a001730772ebc999573071eda47419523aec49638d9702fff58abc301116ff38"
+   ]
+  ],
+  "calligraphy": [
+   [
+    8,
+    2,
+    "02d7d41608d455d5bcc9da3bf9b2308ecdb79efab4f3f325d433d8c1f2117ca7",
+    "618de76e5c330b8754726dd2a2db1f5383335407ad1090b2ac3f1c15222f67d1"
+   ],
+   [
+    8,
+    2,
+    "5b90d35ef298ab2554f5a605b38c1c017ff848b7e7e9182885030bac9a5abc92",
+    "97a1b4e33bbb927fa943ff843dc02210d8c0a78a891aded0dd1ff7fdd9e14202"
+   ],
+   [
+    8,
+    2,
+    "32369195143a6948123578af0cb9d9e511fc38213695292524cdcbb72f044b64",
+    "6da92c4479179aed012f50ccdd3a36f198a7ec5ec99a30167461ede9846ff211"
+   ],
+   [
+    8,
+    2,
+    "ab3fbc989c911da952e58e236b33862e3ee40d1f02f34f7817bb88b5d2a52e02",
+    "6a748767abaf1dc6906f140e21c556fddaa7577f29874e9dff91dabd83f237e2"
+   ]
+  ],
+  "test1": [
+   [
+    20,
+    2,
+    "eda92ae0fbcfc4665f8aad1641d3f7f69fd9897a3e5adcfa240f70991c76b4d4",
+    "4ab74aee66b71c19f4120a47f5bc75474b50a90f6609ab353cd9e297c3c9c7e3"
+   ],
+   [
+    20,
+    2,
+    "f188521a2579d52975f8b38ddd87ba3af8b6db20078760bb3ac6e6688c8fd538",
+    "272f5a847d7f97735c72c6fc873712909d001cc7d63d014286e5f12d66daa5df"
+   ],
+   [
+    20,
+    2,
+    "3d4b5080758221920262dee50bd1987d9401e3f5444bc5ca18eeabfafe79c54d",
+    "72aa4373a345281bfe589d32c54952dd9d14cbf71b7ee20ea494fc73b3e1003f"
+   ],
+   [
+    20,
+    2,
+    "af188c5f242ae7d381eb719aad1b32d09b427f3b5b87b3e895a4f66a143bd152",
+    "75759900f4f7b25744152cbba3444a14bc411d7aeb8c0809bce9387ddbf0ae45"
+   ]
+  ]
+ },
+ "duplicate_edit": {
+  "tree": "guides",
+  "source": "amsmath/technote.tex.gz",
+  "digest": "b6d7a71a0df4ecf0bb0a503e5442bcf9dd0715ee5999bc835bad5c31f79efddf",
+  "entry": "review-technote.tex",
+  "edits": [
+   [
+    "review-technote.tex",
+    "{Introduction}",
+    "{Introduction and notation}"
+   ],
+   [
+    "review-technote.tex",
+    "{Deprecated and disallowed commands}",
+    "{Obsolete and disallowed commands}"
+   ],
+   [
+    "review-technote.tex",
+    "{Hyphenation in the documentation}",
+    "{Hyphenation in this documentation}"
+   ]
+  ],
+  "group": "external"
+ }
+}
