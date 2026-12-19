@@ -32,7 +32,9 @@ def private(name):
             not any(c in name for c in "\\:\r\n\0"))
 
 
-def preflight(folder, env, entry, files, *, effects=EFFECTS.search):
+def preflight(folder, env, entry, files, *, effects=EFFECTS.search, reject_package=None):
+    if reject_package and any(reject_package(Path(n), data) for n, data in files.items()):
+        return "local-package"
     if env.get("FORCE_SOURCE_DATE") != "1" or not env.get("SOURCE_DATE_EPOCH"):
         return "clock"
     if not private(entry) or Path(entry).name != entry or not entry.endswith(".tex"):
@@ -76,7 +78,12 @@ def preflight(folder, env, entry, files, *, effects=EFFECTS.search):
                 root, names = group
                 for name, _ in names:
                     path = Path(root)/name
-                    if path.suffix not in TEXT or effects(path.read_bytes()):
+                    if path.suffix not in TEXT:
+                        return "open-search-set"
+                    data = path.read_bytes()
+                    if reject_package and reject_package(path, data):
+                        return "local-package"
+                    if effects(data):
                         return "open-search-set"
     except (OSError, ValueError):
         return "open-search-set"
@@ -199,9 +206,10 @@ class Project(prior.Executor):
     watch = Watch
     observe = Recorded
     effects = staticmethod(EFFECTS.search)
+    reject_package = None
 
     def preflight(self, folder, env, entry, files):
-        why = preflight(folder, env, entry, files, effects=self.effects)
+        why = preflight(folder, env, entry, files, effects=self.effects, reject_package=self.reject_package)
         if not why and self.observed:
             # Check the finished recorder before the next pass replaces it.
             try:
