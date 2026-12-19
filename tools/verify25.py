@@ -20,7 +20,7 @@ def versions(args):
     yield from holdouts25.versions(args)
 
 
-def run(args):
+def run(args, factory=ENGINE):
     directory, twins = args.checkpoint.resolve(), args.twins.resolve()
     info = build.verify(twins, directory)
     need(info["audit"] and 0 <= args.shard < args.count, "Expected audit shard")
@@ -33,7 +33,7 @@ def run(args):
                 continue
             case = {}
             old.prior.verify.check(work, dict(setup, exact=True, receipts=True), trees, directory,
-                                   (key, kind, entry, history), case, mode="AB", factory=ENGINE)
+                                   (key, kind, entry, history), case, mode="AB", factory=factory)
             receipt = old.prior.delivery_results.audit(case)
             for row in case["rows"]:
                 if row["arm"] == "checkpoint":
@@ -48,7 +48,7 @@ def run(args):
     study25.save(out/"proof.json", record)
 
 
-def safeguards(args):
+def safeguards(args, factory=ENGINE):
     directory = args.checkpoint.resolve()
     info = build.verify(args.twins.resolve(), directory)
     need(info["audit"], "Expected audit")
@@ -58,11 +58,11 @@ def safeguards(args):
     with v.lab.lab(args, out) as (work, setup, trees):
         for key, check in (("cache", controls.cache_change), ("search", controls.package_order),
                            ("recorder", controls.recorder)):
-            report[key] = check(work, setup, trees, directory, ENGINE)
-        controls.lifetime(work, setup, trees, directory, report, ENGINE)
+            report[key] = check(work, setup, trees, directory, factory)
+        controls.lifetime(work, setup, trees, directory, report, factory)
         v.lab.reset(work/"current")
         old.prior.verify.delivery.font_control(work, setup, trees, directory, args, report.setdefault("font", {}),
-                                               executor=ENGINE, counters=old.prior.verify.counters)
+                                               executor=factory, counters=old.prior.verify.counters)
         study25.save(out/"controls.json", report)
 
 

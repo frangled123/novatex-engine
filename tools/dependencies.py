@@ -197,6 +197,9 @@ class Monitor:
         self.known[path] = before
         return before
 
+    def compare(self, stream, expected):
+        return stream.read() == expected
+
     def content(self, path, key, executable=False):
         # Only the currently executing inode (ETXTBSY) and read-only
         # distribution inputs outside this user's control can skip reading.
@@ -214,7 +217,7 @@ class Monitor:
                 self.stats["reused_bytes"] += key[6]
             elif prior and path in self.data:
                 now = clock()
-                need(stream.read() == self.data[path], "Changed writable bytes")
+                need(self.compare(stream, self.data[path]), "Changed writable bytes")
                 digest = prior[0]
                 self.stats["compared_bytes"] += key[6]
                 self.stats["compare_ns"] += clock()-now
@@ -296,6 +299,8 @@ class Recorded:
 class Efficient(verify_boot.Active):
     """Only the lab caller can choose the event-backed guard."""
     idle_probes = True
+    monitor_class = Monitor
+
     def __init__(self, *args, startup=True, **kwargs):
         self.monitor = None
         self.inside = False
@@ -341,7 +346,7 @@ class Efficient(verify_boot.Active):
         now = clock()
         try:
             if self.monitor is None:
-                self.monitor = Monitor()
+                self.monitor = self.monitor_class()
                 self.monitor.stats = self.stats
                 self.monitor.bind(folder, files, self.settings)
             else:
