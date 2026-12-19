@@ -156,6 +156,27 @@
 python3 tools/results24.py benchmarks/general/delivery24.json
 ```
 
+默认读取时核对[本轮冻结清单](../benchmarks/general/evidence24.json)，包括审计版、原版及两代候选、账本、构建配方、格式、发行树、主机和四组样本的身份与顺序。缺组、缺项、重复或错组均终止复算。使用 `--proof` 打包新实验时逐条检查原始证据。重读新实验或合法计时子集用 `--trial`，此模式不证明与本次冻结记录相同。
+
+清单中的 `cases` 和 `pilot` 分别来自正式分片和替换前的试跑。每个工程按索引保存一个 SHA-256，输入是紧凑 JSON 数组 `[工程索引, 分组, 有序修订列表]`。列表每行是 `[编辑名, 修订摘要, 干净原版 PDF 摘要, 同历史原版 PDF 摘要, 候选 PDF 摘要]`，编码同 `witness_results.digest`。打包时从三行原始记录分别取值，要求后两份摘要相等。读取紧凑归档时用候选摘要同时还原这两个位置，干净原版取自 `controls`。冻结校验覆盖 317 个正式修订和 78 个试跑修订，不约束其他目录重新排版时生成的 PDF 尾标识。
+
+逐轮核对动作、装载、撤销、存活状态和计时。守卫总额必须等于该行各轮的守卫耗时之和。选择和预检已包含在守卫内。没有保存点时，进程可在守卫计时外关闭，且运行期撤销可能覆盖原来的 `no-boundary` 原因。此时回收与选择、预检合计受整轮耗时限制，其余情况受守卫耗时限制。
+
+持有原始分片时，可将 `raw` 指向第二十四轮原始输出根目录，用新路径重建归档及清单。两次 `cmp` 均应通过。
+
+```bash
+measurements=()
+for part in warm-tide warm-routes warm-logbook warm-active warm-literature warm-calligraphy warm-test1 cold retest
+do
+  measurements+=(--measurement "$raw/$part")
+done
+python3 tools/results24.py out/repack24.json --evidence out/evidence24.json \
+  --proof "$raw/proof0" --proof "$raw/proof1" --proof "$raw/proof2" --proof "$raw/blind" \
+  --replacement "$raw/retryD" "${measurements[@]}" --tail logbook --tail test1
+cmp out/repack24.json benchmarks/general/delivery24.json
+cmp out/evidence24.json benchmarks/general/evidence24.json
+```
+
 要重新运行，沿用[前轮的参数数组和固定目录](delivery23.zh-CN.md#复做)。`previous` 指向第二十三轮未插桩的 O2 构建，输出路径均应尚不存在。筛选和空缓存原版检查仅使用原版。新核验可一次使用最终选择器，不需要重建已修正的试验版本。首次三路审计也可按 `--count` 和 `--shard` 拆分，汇总时逐个指定 `--proof`。仅合并本次历史分片时使用 `--replacement` 保留同输入的首轮选择记录。
 
 ```bash
