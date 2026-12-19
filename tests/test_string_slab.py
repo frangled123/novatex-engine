@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check mixed ownership and bounds using the same header as the engine."""
 from pathlib import Path
+from copy import deepcopy
 import platform
 import shutil
 import struct
@@ -8,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools import build_kernel as build
+from tools import build_kernel as build, kernel_results
 
 PROBE = r"""
 #include <stdio.h>
@@ -50,6 +51,30 @@ int main(int argc, char **argv)
 
 
 class Pool(unittest.TestCase):
+    def test_every_launch_and_control(self):
+        study = kernel_results.study
+        data = study.f.DATA/"round26"
+        read = study.f.study.source.read
+        audit = read(data/"audit.json", "f4c6a5bc4cefb89776c4f2be44b87738cab805be952d2d8086ea1f9e2184f99c")
+        self.assertTrue(audit["complete"])
+        self.assertEqual(len(audit["rows"]), 14)
+        self.assertEqual(sum(len(r[-1]) for r in audit["rows"]), 28)
+        cases = study.f.read(study.f.DATA/"round25/audit25.json", "audit", False)["cases"]
+        for series, pin in kernel_results.PINS.items():
+            entry = read(data/(series+".json"), pin)
+            info, keys = study.header(series), study.SETS[series]
+            study.check(entry, series, cases, info, keys)
+            for field in ("switches", "builds", "groups"):
+                bad = deepcopy(entry)
+                if field == "switches":
+                    bad[field]["pool"] = bad[field]["withdraw"]
+                elif field == "builds":
+                    bad[field]["kernel"] = bad[field]["bulk"]
+                else:
+                    bad[field][0]["rounds"][0][0][0] = 0
+                with self.assertRaises(ValueError):
+                    study.check(bad, series, cases, info, keys)
+
     def test_pool_size_includes_holes_empty_strings_and_spare_bytes(self):
         def words(*values):
             return struct.pack("<"+"i"*len(values), *values)
