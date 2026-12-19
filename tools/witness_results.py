@@ -7,6 +7,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from typing import NamedTuple
 
 if __package__:
     from . import arena_results as old, witness_benchmark as exp, witness_corpus as corpus
@@ -23,6 +24,9 @@ JOINT = "ABZLD"
 EVENTS = tuple(exp.boot.verify.witness.EVENTS)
 STARTUP = [3, 4, 489056, 7, 1334394]
 FORMAT = [5582697, 15385854, 1235926, 9217136]
+# engine/checkpoint.inc bounds body holders independently of the optional seed.
+MAX_BODY = 6
+MAX_INPUT = 16 << 20
 
 
 def digest(value):
@@ -94,30 +98,100 @@ def dispatch(path, arm, call):
     stage = "inherited" if resume else "fresh"
     require(loader == (stage if enabled and "Z" in arm else "off") and
             startup == (stage if enabled and "L" in arm else "off"), "Wrong startup accounting")
+    return running
+
+
+def natural(n):
+    return type(n) is int and n >= 0
+
+
+class Holder(NamedTuple):
+    seed: bool
+    totals: tuple
+    prefix: tuple | None = None
+
+
+def check_execution(p, events, stack, pages, first_revision, final, running):
+    path, depth, invalidated, saved, pos, work, retired = p
+    resume = path in ("I", "B")
+    require(isinstance(path, str) and path and all(map(natural, p[1:5])) and
+            bool(depth) == bool(pos) == resume and depth <= pos and pos+saved <= MAX_INPUT and
+            isinstance(work, list),
+            "Invalid checkpoint coordinates")
+    if not running:
+        require(not work and events is None and not (invalidated or saved), "Fallback claimed execution")
+        stack.clear()
+        return
+
+    require(isinstance(events, list) and len(events) == len(EVENTS) and all(map(natural, events)) and
+            min(events[0], events[1], events[3]) > 0 and len(work) == 6 and all(map(natural, work)),
+            "Invalid execution counters")
+    old, lines, skipped, new, current, shipped = work
+    totals = old+new, lines+current, skipped+shipped
+    # The line witness and captures include the inherited prefix. Earlier
+    # convergence passes can ship fewer pages than the final PDF.
+    require(new > 0 and totals[0] < 1 << 63 and totals[1] <= events[0] and
+            totals[2] <= pages and (not final or totals[2] == pages) and
+            depth+invalidated == len(stack) and depth+saved <= events[EVENTS.index("captures")],
+            "Execution exceeds observed work or live stack")
+    if depth:
+        holder = stack[depth-1]
+        prefix = pos, tuple(work[:3])
+        require(all(a <= b for a, b in zip(prefix[1], holder.totals)) and
+                holder.prefix in (None, prefix), "Different saved prefix")
+        if path == "I":
+            require(first_revision and holder.seed and depth == 1 and not (lines or skipped),
+                    "Invalid initialization")
+        else:
+            require(not holder.seed and old > 0 and lines > 0, "Missing body prefix")
+        # A surviving checkpoint keeps its input offset and cumulative
+        # counters, even if the next edit pops several younger holders.
+        for level, other in enumerate(stack, 1):
+            if other.prefix is not None and level != depth:
+                before, after = (other.prefix, prefix) if level < depth else (prefix, other.prefix)
+                require(after[0]-before[0] >= abs(level-depth) and
+                        all(a <= b for a, b in zip(before[1], after[1])),
+                        "Reversed checkpoint order")
+        stack[depth-1] = holder._replace(prefix=prefix)
+    else:
+        require(not any(work[:3]), "Full pass claimed a prefix")
+
+    del stack[depth:]
+    # The initial worker can save only the convergence root. After a
+    # restore the backend allows six additional body checkpoints.
+    initial = first_revision and path == "F" and not current
+    require((path != "F" or saved) and (path != "no-boundary" or not saved) and
+            (not initial or saved == 1) and depth+saved <= MAX_BODY+bool(stack and stack[0].seed),
+            "Invalid saved depth")
+    if retired:
+        stack.clear()
+    else:
+        stack.extend([Holder(initial, totals)] * saved)
 
 
 def check_activity(checks, rows, mode):
     require(len(rows) == len(checks), "Missing counters")
-    for audit, (document, samples) in zip(checks, rows):
+    stack = []
+    for index, (audit, (document, samples)) in enumerate(zip(checks, rows)):
         passes = audit[5]
-        require(audit[4] == document[0] and len(samples) == len(passes), "Lost audit")
+        require(sha(audit[1]) and sha(audit[3]) and natural(audit[2]) and
+                audit[4] == document[0] and len(samples) == len(passes), "Lost audit")
         check_receipt(document, len(samples), document[4], audit[2])
-        for p, (call, events, fmt, boot, spans, peak) in zip(passes, samples):
-            path, depth, _, _, _, execution, _ = p
-            dispatch(path, mode, call)
-            require(bool(events) == bool(execution) and bool(depth) == (path in ("I", "B")) and
-                    (not execution or call[0]) and call[4] == p[6] and
-                    (not depth or execution[0] > 0 or path == "I") and
+        for i, (p, sample) in enumerate(zip(passes, samples)):
+            call, events, fmt, boot, spans, peak = sample
+            path, _, _, _, _, execution, _ = p
+            running = dispatch(path, mode, call)
+            check_execution(p, events, stack, audit[2], index == 0, i == len(passes)-1, running)
+            require((not execution or call[0]) and call[4] == p[6] and
                     fmt == (FORMAT if call[2] == "fresh" else None) and
                     boot == (STARTUP if call[3] == "fresh" else None) and
-                    bool(spans) == call[1] and bool(peak) == bool(fmt), "Incorrect audited switches")
-            if events:
-                require(len(events) == len(EVENTS) and min(events) >= 0 and min(events[0], events[1], events[3]) > 0,
-                        "Missing executed tokens")
-            if peak:
-                require(peak[0] >= fmt[0] and peak[1] >= fmt[1] and peak[3] >= peak[2] > 0, "Format peak")
-            if spans:
-                require(min(spans) > 0 and (not execution or spans[1] == execution[0]+execution[3]),
+                    (spans is not None) == call[1] and (peak is not None) == bool(fmt), "Incorrect audited switches")
+            if peak is not None:
+                require(isinstance(peak, list) and len(peak) == 4 and all(map(natural, peak)) and
+                        peak[0] >= fmt[0] and peak[1] >= fmt[1] and peak[3] >= peak[2] > 0, "Format peak")
+            if spans is not None:
+                require(isinstance(spans, list) and len(spans) == 2 and all(map(natural, spans)) and
+                        min(spans) > 0 and (not execution or spans[1] == execution[0]+execution[3]),
                         "Wrong kernel total")
 
 MODAL = frozenset(("caption", "newsletter", "numbering", "node-callback", "slides"))
@@ -163,6 +237,19 @@ def pack(group, checks, cold):
     return item
 
 
+def check_passes(arm, first, durations, count, paths, total, rss, state, guard, repeat, publish):
+    require(all(map(natural, (count, total, rss, state, guard, repeat, publish))) and
+            isinstance(durations, list) and isinstance(paths, list) and
+            count == len(durations) == len(paths) > 0 and rss > 0 and
+            all(natural(t) and t > 0 for t in durations) and
+            all(isinstance(s, str) and s for s in paths) and
+            repeat == sum(durations[1:]) and guard <= sum(durations) <= total-publish,
+            "Missing or changed pass")
+    base.plan.native_cost(arm, first, paths, total, guard, repeat, publish)
+    if arm in exp.STATELESS:
+        require(not guard and paths == ["F"]*count, "Unexpected restore")
+
+
 def validate_group(group, warm, cold):
     base.check_group(group, ARMS, cold, stateless=exp.STATELESS)
     require(all(group[k] == warm[k] for k in ("index", "group", "id", "failed")), "Detached control")
@@ -172,6 +259,8 @@ def validate_group(group, warm, cold):
                 group["edits"] == warm["edits"], "Different history")
         if not failed:
             check_activity(group["audit"], group["activity"], JOINT)
+        else:
+            require(group["activity"] == [], "Failed audit claimed a delivery")
     else:
         require(not failed, "Cold failure in statistics")
         base.revisions(group, warm["audit"], True)
@@ -194,19 +283,25 @@ def validate_group(group, warm, cold):
             require(observed[1] == document[1] and observed[4:] == document[4:], "Different audited output")
     pos = dispatch_id = 0
     for block in group["blocks"]:
+        require(all(natural(t) for pair in block["costs"] for t in pair), "Invalid session overhead")
         for phase, step in enumerate(block["steps"]):
             for row in step:
-                arm, _, total, count, _, _, guard, repeat, publish, paths, prefix = row
+                arm, _, total, count, rss, state, guard, repeat, publish, paths, prefix = row
+                require(pos < len(group["rounds_ns"]), "Lost pass details")
                 durations = group["rounds_ns"][pos]
                 pos += 1
                 if failed:
+                    require(publish is None and prefix == "", "Failed delivery claimed publication")
+                    if durations == []:
+                        require(failed.startswith(("missing-font-", "missing-input-")) and
+                                all(map(natural, row[2:8])) and count == 1 and paths == [] and
+                                not (rss or state or guard or repeat), "Missing failure evidence")
+                        continue
+                    check_passes(arm, True, durations, count, paths, total, rss, state, guard, repeat, 0)
                     continue
-                require(type(count) is int and count == len(durations) == len(receipts[phase][2]) and
-                        prefix == receipts[phase][0][:16] and all(type(t) is int and t > 0 for t in durations)
-                        and repeat == sum(durations[1:]) and guard <= sum(durations) <= total-publish,
-                        "Missing or changed pass")
-                if arm in exp.STATELESS:
-                    require(not guard and paths == ["F"]*count, "Unexpected restore")
+                check_passes(arm, phase == 0, durations, count, paths, total, rss, state, guard, repeat, publish)
+                require(count == len(receipts[phase][2]) and prefix == receipts[phase][0][:16],
+                        "Detached pass receipt")
                 if arm in exp.HOLDERS:
                     calls = group["launches"][dispatch_id]
                     dispatch_id += 1
@@ -292,6 +387,14 @@ def check_stopped(data, originals):
                 all(r["outcome"] == "ok" for r in rows[:-1]) and rows[-1]["outcome"] == "difference" and
                 entry["differences"] == rows[-1]["differences"] == ["recorded external inputs"],
                 "Changed terminal rejection")
+        for row in rows:
+            details = row["passes_detail"]
+            require(all(mode in ("initial", "body", "full") and
+                        (not why or mode == "full" and why not in ("I", "F", "B"))
+                        for _, mode, why in details), "Invalid rejected pass")
+            check_passes(row["arm"], True, [s[0] for s in details], row["passes"],
+                         [why or base.PATHS[mode] for _, mode, why in details],
+                         row["ns"], row["rss"], row["state"], row["guard_ns"], row["repeat_ns"], row["publish_ns"])
     require(seen == {"bulletin"}, "Lost independent cold diagnosis")
 
 

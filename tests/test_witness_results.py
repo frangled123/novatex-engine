@@ -92,11 +92,92 @@ class WitnessArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             report.dispatch("B", "ABZ", [True, True, "inherited", "off", None, 0])
 
+    def test_impossible_skipped_pages_fail_full_validation(self):
+        data = copy.deepcopy(self.data)
+        data["controls"]["ABZ"]["caption"][0][1][5][0][5][2] += 100
+        with self.assertRaises(ValueError):
+            report.validate(data)
+
+    def test_prefix_accounting_in_joint_and_independent_modes(self):
+        warm = next(g for g in self.data["warm"] if g["id"] == "caption")
+        for mode, (audit, activity) in [(report.JOINT, (warm["audit"], warm["activity"])),
+                                        ("ABZ", self.data["controls"]["ABZ"]["caption"])]:
+            for revision, index, field, value in (
+                    (0, 0, 0, 1), (0, 0, 1, 1), (0, 0, 2, 1),
+                    (0, 1, 1, 1), (0, 1, 2, 1),
+                    (1, 0, 0, -1), (1, 0, 0, 10**9), (1, 0, 1, 0), (1, 0, 1, 10**9),
+                    (1, 0, 2, 1), (1, 0, 3, 0), (1, 0, 4, 101), (1, 0, 5, 0), (1, 0, 5, True)):
+                with self.subTest(mode=mode, revision=revision, index=index, field=field, value=value):
+                    altered = copy.deepcopy(audit)
+                    altered[revision][5][index][5][field] = value
+                    with self.assertRaises(ValueError):
+                        report.check_activity(altered, activity, mode)
+            for field, value in ((1, -1), (1, 3), (2, 0), (2, -1), (3, 20), (4, 0), (4, 1 << 25)):
+                with self.subTest(mode=mode, field=field, value=value):
+                    altered = copy.deepcopy(audit)
+                    altered[1][5][0][field] = value
+                    with self.assertRaises(ValueError):
+                        report.check_activity(altered, activity, mode)
+
+    def test_restored_boundary_is_stable_until_popped(self):
+        warm = next(g for g in self.data["warm"] if g["id"] == "field")
+        for field in (0, 1, 2):
+            checks = copy.deepcopy(warm["audit"])
+            work = checks[2][5][0][5]
+            work[field] -= 1
+            work[field+3] += 1
+            with self.assertRaises(ValueError):
+                report.check_activity(checks, warm["activity"], report.JOINT)
+        checks = copy.deepcopy(warm["audit"])
+        checks[2][5][0][4] += 1
+        with self.assertRaises(ValueError):
+            report.check_activity(checks, warm["activity"], report.JOINT)
+
+    def test_seed_and_fallback_cannot_supply_a_body(self):
+        audit, activity = self.data["controls"]["ABZ"]["caption"]
+        for label, lines in (("B", 1), ("I", 1)):
+            changed = copy.deepcopy(audit)
+            seed = changed[0][5][1]
+            seed[0], seed[5][1] = label, lines
+            with self.assertRaises(ValueError):
+                report.check_activity(changed, activity, "ABZ")
+        counts = copy.deepcopy(activity)
+        counts[0][1][1][1][report.EVENTS.index("captures")] = 1
+        with self.assertRaises(ValueError):
+            report.check_activity(audit, counts, "ABZ")
+        fallback = next(g for g in self.data["warm"] if g["id"] == "code39")
+        changed = copy.deepcopy(fallback["audit"])
+        changed[0][5][0][3] = 1
+        with self.assertRaises(ValueError):
+            report.check_activity(changed, fallback["activity"], report.JOINT)
+
+    def test_failures_preserve_their_actual_pass_details(self):
+        for template in (g for g in self.data["warm"] if g["failed"]):
+            with self.subTest(key=template["id"]):
+                item = copy.deepcopy(template)
+                row = item["blocks"][0]["steps"][0][0]
+                row[2] += 1
+                report.validate_group(item, item, False)
+                times = item["rounds_ns"][0]
+                if times:
+                    times[0] = -1
+                else:
+                    times.append(1)
+                with self.assertRaises(ValueError):
+                    report.validate_group(item, item, False)
+        group = next(g for g in self.data["warm"] if g["id"] == "xiaoshan")
+        for field, value in ((3, 1), (4, -1), (6, 10**15), (7, 0), (8, 1), (9, ["B", "B"])):
+            item = copy.deepcopy(group)
+            item["blocks"][0]["steps"][0][0][field] = value
+            with self.assertRaises(ValueError):
+                report.validate_group(item, item, False)
+
     def test_failed_prefix_and_fallback_dispatch_survive_export(self):
         data = self.data
         originals = {g["id"]: g for g in data["warm"]}
         for mutate in (lambda a: a.pop(), lambda a: a[-1].update(outcome="ok"),
-                       lambda a: a[-1].update(visual="0"*64), lambda a: a[-1]["write_order"].reverse()):
+                       lambda a: a[-1].update(visual="0"*64), lambda a: a[-1]["write_order"].reverse(),
+                       lambda a: a[-1]["passes_detail"][0].__setitem__(0, -1)):
             edited = copy.deepcopy(data["excluded"])
             mutate(edited[0]["attempts"])
             with self.assertRaises(ValueError):
