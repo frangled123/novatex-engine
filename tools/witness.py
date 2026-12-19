@@ -2,7 +2,6 @@
 """Checkpoint host for closed, reviewed distribution trees and private inputs."""
 import json
 import re
-from pathlib import Path
 from time import monotonic_ns as clock
 
 if __package__:
@@ -29,15 +28,17 @@ class Witness(cp.Startup):
         self.audit = json.loads((directory/"build.json").read_text())["audit"]
         self.format = None
 
+    @staticmethod
+    def reject_package(path, data):
+        # A shadowed package can become the selected one on the next edit.
+        return path.suffix in (".sty", ".cls", ".def", ".ltx") and not re.fullmatch(
+            rb"[ \t\r\n]*(?:\\ProvidesPackage\{[a-zA-Z0-9/-]+\}[ \t\r\n]*)?"
+            rb"(?:\\newcommand\{\\[a-zA-Z]+\}|\\def\\[a-zA-Z]+)"
+            rb"\{[a-zA-Z0-9 ]+\}[ \t\r\n]*", data)
+
     def preflight(self, folder, env, entry, files):
         if not self.reviewed:
             return "unreviewed"
-        # Project-local code cannot inherit the distribution's trust.
-        if any(Path(n).suffix in (".sty", ".cls", ".def", ".ltx") and
-               not re.fullmatch(rb"\s*(?:\\ProvidesPackage\{[a-zA-Z0-9/-]+\}\s*)?"
-                                rb"(?:\\newcommand\{\\[a-zA-Z]+\}|\\def\\[a-zA-Z]+)"
-                                rb"\{[a-zA-Z0-9 ]+\}\s*", data) for n, data in files.items()):
-            return "local-package"
         return super().preflight(folder, env, entry, files)
 
     def full_engine(self, command, why):

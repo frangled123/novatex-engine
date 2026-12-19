@@ -4,6 +4,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 from statistics import mean, median
 
 if __package__:
@@ -15,26 +16,59 @@ else:
 need, plan = boot_cost.need, boot_cost.prior.plan
 
 
+def digest(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+
+
+def check_evidence(row, prior):
+    """Use the frozen first revision. A second request keeps its auxiliaries."""
+    revision, pages, _, visual, _ = prior["references"][0]
+    read, writes = row.get("read"), row.get("writes")
+    need(all(digest(row.get(k)) for k in ("revision", "visual", "evidence")) and
+         row["revision"] == revision and row["visual"] == visual and
+         type(row.get("pages")) is int and row["pages"] == pages > 0, "Different manuscript or PDF")
+    # The external and ordered read digests can include temporary paths.
+    # Only compare their values within this experiment and cache population.
+    _, _, original, sequence = prior["receipts"][0]
+    need(isinstance(read, list) and len(read) == 5 and all(map(digest, read[:2])) and
+         all(type(n) is int and n >= 0 for n in read[2:]) and read[2] >= max(1, *read[3:]) and
+         read[2:] == original[2:], "Invalid final reads")
+    count = len(prior["audit"][0][5])
+    passes = 1 if row["phase"] else count
+    need(writes and writes == sequence[:len(sequence)//count] * passes, "Invalid per-pass writes")
+    return passes
+
+
 def compare(cost):
     modes = boot_cost.MODES
-    need(cost["complete"] and not cost["build"]["audit"] and tuple(cost["arms"]) == modes, "Wrong arms")
-    first = {}
+    need(cost["complete"] is True and cost["build"]["audit"] is False and tuple(cost["arms"]) == modes,
+         "Wrong arms")
+    origin = Path(__file__).resolve().parents[1]/"benchmarks/general/arena.json"
+    previous = {g["id"]: g for g in json.loads(origin.read_text())["warm"]}
+    first, inputs = {}, {}
     totals = {}
     seen = set()
     for row in cost["rows"]:
         cold, key, phase, block = (row[k] for k in ("cold", "id", "phase", "block"))
+        need(type(cold) is bool and type(block) is int and block in (0, 1) and type(phase) is int,
+             "Invalid request coordinates")
         index = (len(boot_cost.WARM)+boot_cost.COLD.index(key)) if cold else boot_cost.WARM.index(key)
         slot = key, cold, phase
         need((slot, block) not in seen and 0 <= phase <= (0 if cold else 1), "Repeated or invalid request")
         seen.add((slot, block))
         order = plan.schedule(index, block, modes)[phase]
-        need([v[0] for v in row["results"]] == order, "Different order")
+        need(isinstance(row.get("results"), list) and
+             all(isinstance(v, list) and len(v) == 5 for v in row["results"]) and
+             [v[0] for v in row["results"]] == order, "Different order")
+        count = check_evidence(row, previous[key])
+        need(inputs.setdefault((key, cold), row["read"]) == row["read"], "Changed input order")
         identity = [row[k] for k in ("revision", "visual", "pages", "evidence", "read", "writes")]
         need(first.setdefault(slot, identity) == identity, "Unpaired evidence")
         ns = {}
         for arm, t, rss, diff, passes in row["results"]:
-            need(0 < sum(passes) <= t and min(passes) > 0 and rss > 0 and diff in ("identical", "xref-id-only")
-                 and len(passes) == len(row["results"][0][4]), "Incomplete timing")
+            need(type(t) is int and type(rss) is int and rss > 0 and diff in ("identical", "xref-id-only")
+                 and isinstance(passes, list) and len(passes) == count and
+                 all(type(n) is int and n > 0 for n in passes) and sum(passes) <= t, "Incomplete timing")
             ns[arm] = t
         stage = "cold" if cold else "again" if phase else "first"
         for arm in modes[1:]:

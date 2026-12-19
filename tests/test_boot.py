@@ -1,9 +1,65 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+import json
+from pathlib import Path
 import struct
 import unittest
 from unittest.mock import patch
 
-from tools import build_boot as build, boot_cost, verify_boot
+from tools import build_boot as build, boot_cost, boot_results, verify_boot
+
+
+class CostTests(unittest.TestCase):
+    def cost(self):
+        path = Path(__file__).resolve().parents[1]/"benchmarks/general/boot.json"
+        return json.loads(path.read_text())["cost"]
+
+    def caption(self, cost, phase=0, cold=False):
+        pair = [r for r in cost["rows"] if r["id"] == "caption" and r["phase"] == phase and r["cold"] == cold]
+        self.assertEqual(len(pair), 2)
+        return pair
+
+    def test_two_identical_bad_receipts_do_not_make_a_pair(self):
+        for key, value in (("read", []), ("read", None), ("writes", []), ("visual", ""),
+                           ("revision", None), ("pages", 0), ("pages", True), ("evidence", "g"*64),
+                           ("revision", "f"*64), ("visual", "a"*64), ("pages", 2)):
+            with self.subTest(key=key, value=value):
+                cost = self.cost()
+                for row in self.caption(cost):
+                    row[key] = value
+                with self.assertRaises(ValueError):
+                    boot_results.compare(cost)
+
+    def test_inputs_and_writes_match_the_request(self):
+        for index, value in ((0, "0"*64), (1, "not a hash"), (2, 0), (3, 999), (4, -1), (4, False)):
+            with self.subTest(index=index, value=value):
+                cost = self.cost()
+                for row in self.caption(cost, phase=1):
+                    row["read"][index] = value
+                with self.assertRaises(ValueError):
+                    boot_results.compare(cost)
+        for key in ("writes", "passes", "rss", "duration"):
+            with self.subTest(key=key):
+                cost = self.cost()
+                for row in self.caption(cost, cold=True):
+                    if key == "writes":
+                        row["writes"].pop()
+                    for arm in row["results"]:
+                        if key == "passes":
+                            arm[4].pop()
+                        if key == "rss":
+                            arm[2] = True
+                        if key == "duration":
+                            arm[4][0] = 1.5
+                with self.assertRaises(ValueError):
+                    boot_results.compare(cost)
+
+    def test_distinct_cold_cache_receipts_remain_valid(self):
+        cost = self.cost()
+        expected = boot_results.compare(cost)
+        for row in self.caption(cost, cold=True):
+            row["evidence"] = "a"*64
+            row["read"][:2] = ["b"*64, "c"*64]
+        self.assertEqual(boot_results.compare(cost), expected)
 
 
 class BootstrapTests(unittest.TestCase):
