@@ -43,23 +43,31 @@ class Session(bench.audit.ENGINE):
         return sample, raw, end
 
 
-def header(label, direct=DIRECT, binary=BINARY):
+def header(label, direct=DIRECT, binary=BINARY, *, policies=POLICIES, profile=None):
     _, version = f.registration()
     info = f.header("empty" if label == "empty" else "repeat" if label == "repeat" else "main", version)
     info["builds"]["kernel"] = binary
-    info.update(series=label, arms=[*direct, *POLICIES], switches=direct)
+    info.update(series=label, arms=[*direct, *policies], switches=direct)
+    if profile:
+        info.update(validation=profile.SOURCES)
     return info
 
 
-def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, extension=None):
+def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, extension=None,
+            policies=POLICIES, profile=None):
     twins, out = args.twins.resolve(), args.output.resolve()
     engines = tuple(p.resolve() for p in (args.previous, args.checkpoint, args.bulk, args.kernel))
-    expected = header(args.series, direct, binary)
-    need(set(direct) == set(DIRECT) or extension, "Unregistered intervention")
+    expected = header(args.series, direct, binary, policies=policies, profile=profile)
+    need(set(direct) == set(DIRECT) or extension or profile, "Unregistered intervention")
 
     def verify():
         ids = bench.identities(twins, engines[:3])
-        current = build.verify(twins, engines[-1], extension)
+        if profile:
+            need(engines[-1] == engines[2] and policies == bench.POLICY + POLICIES,
+                 "Window comparison needs identical native engines")
+            current = profile.verify(twins, engines[-1])
+        else:
+            current = build.verify(twins, engines[-1], extension)
         need(not current["audit"] and ids["ledger"] == current["ledger"] and
              ids["stock"] == current["erased"] and dict(ids, kernel=current["binary"]) == expected["builds"],
              "Different engines")
@@ -68,6 +76,8 @@ def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, e
         if arm in direct:
             pos = {"ZL": 0, "NL": 1, "NLUF": 1, "bulk": 2}.get(arm, 3)
             return engines[pos], Fresh(direct[arm])
+        if arm in bench.POLICY and profile:
+            return bench.start(arm, stack, setup, engines)
         need(arm in POLICIES, "Unknown policy")
         runner = session(engines[-1], setup["stock"], adapt=arm == POLICIES[1])
         return engines[-1], stack.enter_context(runner)
@@ -87,22 +97,22 @@ def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, e
             case = proof["cases"][key]
             group = f.pack(f.check.read(path), case, expected, direct)
             need(group["id"] == key, "Different project")
-            f.validate_group(group, case, expected, direct, POLICIES)
+            f.validate_group(group, case, expected, direct, policies)
     verify()
 
 
-def check(data, label, cases, info, keys):
+def check(data, label, cases, info, keys, policies=POLICIES):
     need({k: v for k, v in data.items() if k != "groups"} == info and info["series"] == label and
          tuple(g["id"] for g in data["groups"]) == keys and len({g["raw"] for g in data["groups"]}) == len(keys),
          "Wrong kernel, schedule or projects")
     for g in data["groups"]:
-        f.validate_group(g, cases[g["id"]], info, info["switches"], POLICIES)
+        f.validate_group(g, cases[g["id"]], info, info["switches"], policies)
 
 
-def summarize(data, new="pool", comparisons=()):
+def summarize(data, new="pool", comparisons=(), policies=POLICIES):
     groups, arms, direct = data["groups"], data["arms"], data["switches"]
     cold = data["cold"]
-    costs = f.costs(groups, arms, direct, POLICIES)
+    costs = f.costs(groups, arms, direct, policies)
     cpu = {a: [] for a in direct}
     for g in groups:
         usage = iter(g["usage"])
@@ -123,35 +133,45 @@ def summarize(data, new="pool", comparisons=()):
         if not sample or cold and name != "first":
             continue
         table = out[name] = f.comparison(sample, arms, "stock", arms, phases, cold)
-        for before, after in (("withdraw", new), ("bulk", new), POLICIES, *comparisons):
+        controls = (("withdraw", new), ("bulk", new)) if new else ()
+        for before, after in (*controls, POLICIES, *comparisons):
             table[after+"-"+before] = f.comparison(sample, arms, before, [after], phases, cold)[after]
     return out
 
 
-def review(folder, pins, source=None, *, direct=DIRECT, sets=SETS, binary=BINARY, **opts):
+def review(folder, pins, source=None, *, direct=DIRECT, sets=SETS, binary=BINARY,
+           policies=POLICIES, profile=None, **opts):
     if source:
         need(pins is None, "Export to a new trial folder")
         folder.mkdir()
     cases = f.read(f.DATA/"round25/audit25.json", "audit", False)["cases"]
     seen, output = set(), {}
     for label, keys in sets.items():
-        info = header(label, direct, binary)
+        info = header(label, direct, binary, policies=policies, profile=profile)
         path = folder/(label+".json")
         if source:
             base = source/label
             need(sorted(p.stem for p in base.glob("*.json")) == sorted(keys), "Missing or extra shards")
             groups = [f.pack(f.check.read(base/(k+".json")), cases[k], info, direct) for k in keys]
             data = dict(info, groups=groups)
-            check(data, label, cases, info, keys)
+            check(data, label, cases, info, keys, policies)
             f.results.save(path, data)
         if pins is not None:
             need(sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == pins[label], "Not frozen")
         data = f.check.read(path)
-        check(data, label, cases, info, keys)
+        check(data, label, cases, info, keys, policies)
         for g in data["groups"]:
             need(g["raw"] not in seen, "Repeated timing")
             seen.add(g["raw"])
-        output[label] = summarize(data, **opts)
+        output[label] = summarize(data, policies=policies, **opts)
+        if profile and label == "main":
+            for flag in (False, True):
+                sample = [g for g in data["groups"] if flag == any(
+                    p[0] == "B" for step in cases[g["id"]]["audit"] for p in step[5])]
+                output[label]["with_body" if flag else "without_body"] = dict(
+                    keys=[g["id"] for g in sample], costs=f.costs(sample, info["arms"], direct, policies),
+                    **{a+"-"+b: f.comparison(sample, info["arms"], b, [a], f.check.PHASES["session"], False)[a]
+                       for b, a in (*opts["comparisons"], POLICIES)})
     print(json.dumps(output, separators=(",", ":")))
 
 

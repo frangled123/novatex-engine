@@ -212,6 +212,7 @@ def pack(raw, case, expected, direct=bench.DIRECT):
 
 def validate_group(g, case, info, stateless=bench.DIRECT, policies=bench.POLICY):
     arms, cold = info["arms"], info["cold"]
+    need(len(policies) % 2 == 0 and len(set(policies)) == len(policies), "Expected fixed/adaptive pairs")
     n = 1 if cold else 4
     count = n*2*len(arms)
     need(g["group"] == case["group"] and g["index"] == case["index"]+int(info["repeat"]) and
@@ -225,7 +226,7 @@ def validate_group(g, case, info, stateless=bench.DIRECT, policies=bench.POLICY)
     controls = [c[2] for a, c in zip(case["audit"], case["controls"])
                 if a[0] not in ("unchanged", "undo", "redo")]
     for b, block in enumerate(g["blocks"]):
-        hint, old, live = Hint(), None, set()
+        hints, old, live = {name: Hint() for name in policies}, None, set()
         need(len(block["costs"]) == len(arms) and len(block["steps"]) == n, "Missing session")
         for arm, (opened, closed) in zip(arms, block["costs"]):
             need(proof.natural(opened) and opened > 0 and proof.natural(closed) and
@@ -252,7 +253,8 @@ def validate_group(g, case, info, stateless=bench.DIRECT, policies=bench.POLICY)
                 for path, duration, s in zip(paths, timers, calls):
                     mapped, prior = arm, old
                     if arm in policies:
-                        mapped = ("ABfixed", "ABauto")[policies.index(arm)]
+                        hint = hints[arm]
+                        mapped = ("ABfixed", "ABauto")[policies.index(arm) % 2]
                         need(len(s) == 16, "Missing extension receipt")
                         prior = hint.cause if mapped == "ABauto" else None
                         if mapped == "ABauto":
