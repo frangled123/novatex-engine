@@ -45,7 +45,7 @@ class WitnessTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         (self.root/"build.json").write_text('{"audit": true}')
         self.runner = witness.Reviewed(self.root, "stock")
 
