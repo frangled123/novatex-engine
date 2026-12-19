@@ -4,6 +4,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -428,6 +429,16 @@ def main():
         return
     if not args.entry or not args.output or args.timeout <= 0 or args.entry.suffix != ".tex":
         cli.error("Supply a .tex entry, --output and a positive deadline")
+    with destination(args) as (root, output):
+        if args.stable_session:
+            serve(bench, args, root, output)
+        else:
+            print(json.dumps(compile_entry(bench, args, runtime, root, output)))
+
+
+@contextmanager
+def destination(args):
+    """Bind the output directory and writer lock to one source entry."""
     check(not args.entry.is_symlink() and args.entry.is_file(), "Expected regular document")
     check(not args.output.is_symlink(), "No symlink output directories")
     root = args.entry.resolve().parent
@@ -449,10 +460,7 @@ def main():
     with lock.open("x"):
         pass
     try:
-        if args.stable_session:
-            serve(bench, args, root, output)
-        else:
-            print(json.dumps(compile_entry(bench, args, runtime, root, output)))
+        yield root, output
     finally:
         lock.unlink()
 
