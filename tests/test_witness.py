@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -47,6 +48,60 @@ class WitnessTests(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root/"build.json").write_text('{"audit": true}')
         self.runner = witness.Reviewed(self.root, "stock")
+
+    def package_lab(self):
+        project, extra, cache = (self.root/n for n in ("project", "extra", "cache"))
+        for folder in (project, extra, cache):
+            folder.mkdir()
+        (cache/"known").write_bytes(b"private")
+        env = dict(FORCE_SOURCE_DATE="1", SOURCE_DATE_EPOCH="1234567890",
+                   TEXMFVAR=str(cache), TEXMFCACHE=str(cache), XDG_CACHE_HOME=str(cache),
+                   TEXINPUTS=os.pathsep.join((".", str(extra), "")))
+        main = br"\documentclass{article}\usepackage{example}\begin{document}X\end{document}"
+        (project/"main.tex").write_bytes(main)
+        return project, extra, env, {"main.tex": main}
+
+    def test_one_package_policy_in_project_and_search_directories(self):
+        project, extra, env, files = self.package_lab()
+        legacy = continuation.Startup(self.root, "stock")
+        for suffix in ("sty", "cls", "def", "ltx"):
+            name = "example."+suffix
+            for data, expected in (
+                    (br"\def\Example{A}", None),
+                    (br"\ProvidesPackage{example}\newcommand{\Example}{Page 1}", None),
+                    (br"\def\Example#1{(#1)}", "local-package"),
+                    (br"\newcounter{example}", "local-package"),
+                    (br"\def\Example{A}\def\More{B}", "local-package"),
+                    (br"\def\Example{\time}", "local-package"),
+                    (br"\def\Example{A}\immediate\write18{X}", "local-package")):
+                with self.subTest(name=name, data=data):
+                    (project/name).write_bytes(data)
+                    self.assertEqual(self.runner.preflight(project, env, "main.tex", files | {name: data}), expected)
+                    (project/name).rename(extra/name)
+                    self.assertEqual(self.runner.preflight(project, env, "main.tex", files), expected)
+                    if data.startswith(br"\def\Example#1"):
+                        self.assertIsNone(legacy.preflight(project, env, "main.tex", files))
+                    (extra/name).unlink()
+
+    def test_search_package_shadowing_and_replacement(self):
+        project, extra, env, files = self.package_lab()
+        back = self.root/"back"
+        back.mkdir()
+        (back/"example.sty").write_bytes(br"\def\Example{Back}")
+        front = extra/"example.sty"
+        good, bad = br"\def\Example{Page 1}", br"\def\Example#1{(#1)}"
+        self.assertEqual(len(good), len(bad))
+        for order in ((extra, back), (back, extra)):
+            env["TEXINPUTS"] = os.pathsep.join((".", *map(str, order), ""))
+            for data in (good, bad, None, bad, good):
+                if data is None:
+                    front.unlink()
+                else:
+                    front.write_bytes(data)
+                self.assertEqual(self.runner.preflight(project, env, "main.tex", files),
+                                 "local-package" if data == bad else None)
+        (extra/"side.tex").write_bytes(br"\directlua{print(1)}")
+        self.assertEqual(self.runner.preflight(project, env, "main.tex", files), "open-search-set")
 
     def test_loader_decision_is_independent(self):
         cmd = ["candidate", "main.tex"]
