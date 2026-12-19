@@ -3,6 +3,7 @@
 """Relink the pinned Linux twin with opt-in, immutable native format data."""
 import json
 from pathlib import Path
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -16,7 +17,9 @@ else:
 
 ROOT, need, replace, native = boot.ROOT, boot.need, boot.replace, boot.native
 recipe = boot.prior.arena.recipe
-FILES = ("tools/build_native24.py", "engine/layout_trace.c", "engine/layout.h")
+FILES = ("tools/build_native24.py", "engine/layout_trace.c", "engine/layout.h", "engine/unicode24.h")
+LUA = {"lpeg": boot.SOURCES["lpeg"], "ldo": boot.build_lua_trace.DIGESTS["ldo"],
+       "lbaselib": "82859824326ca8e74dcabcca73003c18cde1cad3109c143a980fd7dbf4c56d68"}
 PIN = {
     "utils/managed-sa.c": "682c6040ca7a4589244e177970a426e9cd312a6692e27712d083d2535f803b8f",
     "tex/dumpdata.c": "f61af30358482d6750a698ed93015a2f56ef03d542456ed168e07cd2fe530720",
@@ -29,7 +32,7 @@ def identity(twins):
     info = boot.identity(twins)
     info["files"].update({name: native.sha(ROOT/name) for name in FILES})
     need(native.sha(twins/"formats/lualatex.fmt") == FORMAT, "Different format, derive a new reviewed layout")
-    info.update(layout_format=FORMAT, layout_trace=RUNS, layout_inputs=PIN)
+    info.update(layout_format=FORMAT, layout_trace=RUNS, layout_inputs=PIN, vm=LUA)
     return info
 
 
@@ -87,6 +90,10 @@ def layout(twins, work, env):
 
 def hooks(unit, code, audit):
     code = boot.hooks(unit, code, audit)
+    if unit == "tex/textoken.c":
+        code = replace(code, "            nv_boot_finish();", """            extern void nv_unicode_end(void);
+            nv_unicode_end();
+            nv_boot_finish();""")
     if unit == "tex/texfileio.c":
         code = replace(code, "void do_zundump(", '#define NV_LAYOUT_OWNER\n#include "layout.h"\nvoid do_zundump(')
         code = replace(code, "if (gz_fmtfile) nv_open_format(",
@@ -126,13 +133,63 @@ def arrays(unit, code):
     }""")
 
 
+def vm_source(twins, name):
+    folder, _, obj, src = boot.build_lua_trace.unit(name)
+    cwd = twins/"candidate"/folder
+    path = cwd/src
+    need(native.sha(path) == LUA[name], "Unexpected "+name)
+    marker = " -MT "+obj+" "
+    log = (twins/"candidate/build.log").read_text().splitlines()
+    head, = [s.split(marker)[0].removeprefix("libtool: compile:").strip()
+             for s in log if marker in s and s.startswith(("gcc ", "libtool: compile:"))]
+    cc = shlex.split(head)
+    need(cc[0] == "gcc" and "-O2" in cc and all(x.startswith(("-D", "-I", "-W")) or x == "-O2"
+                                                for x in cc[1:]), "Unexpected Lua flags")
+    code = path.read_text()
+    if name == "lpeg":
+        # Cposition consumes only s; initialize before correctkeys and
+        # codecapture. Keep the comparison of every capture key intact.
+        code = replace(code, "  newemptycap(L, Cposition);", "  newemptycap(L, Cposition)->key = 0;")
+        code = replace(code, "static int lp_match (", '#include "boot_pattern.h"\nstatic int lp_match (')
+        code = replace(code, "  r = match(L,", """  if (nv_replay(L,p,s,l,i,capture,ptop))
+    return getcaptures(L,s,s+l,ptop);
+  r = match(L,""")
+    elif name == "lbaselib":
+        code = replace(code, "LUAMOD_API int luaopen_base (lua_State *L) {", """lua_CFunction const nv_builtin_number = luaB_tonumber;
+LUAMOD_API int luaopen_base (lua_State *L) {
+  extern void nv_unicode_start(void);
+  nv_unicode_start();""")
+    else:
+        code = replace(code, "int luaD_precall (", '#include "unicode24.h"\nint luaD_precall (')
+        code = replace(code, "      n = (*f)(L);", """      if (nv_unicode && f == nv_builtin_number && nv_fast_number(L, ci)) n = 1;
+      else n = (*f)(L);""")
+    return cwd, [*cc, "-I", path.parent, "-I", ROOT/"engine"], f'#line 1 "{src}"\n'+code
+
+
+def startup(twins, work, effects, rules, rows, audit):
+    boot.header(work/"boot_tables.h", "rule", "words,program,positions,count,capacity", rules,
+                f"#define NV_SUBJECT_SIZE {rules[0][1]}\n")
+    boot.header(work/"boot_modules.h", "module", "source,size,chunk,length", rows)
+    parts = [effects, boot.object_file(twins, work, "lauxlib", audit)]
+    for name in LUA:
+        cwd, cc, code = vm_source(twins, name)
+        if audit:
+            cc.append("-DNVCP_AUDIT")
+        parts.append(work/(name+".o"))
+        subprocess.run([*cc, "-I", work, "-x", "c", "-c", "-", "-o", parts[-1]],
+                       input=code.encode(), cwd=cwd, check=True)
+    output = work/"startup.o"
+    subprocess.run(["gcc", "-r", *parts, "-o", output], check=True)
+    return output
+
+
 def objects(twins, work, startup, data, audit):
     log = (twins/"candidate/build.log").read_text().splitlines()
     objects = [startup, work/"image.o"]
     asm = '.section .rodata\n'
     for tag, payload in data.items():
         (work/tag).write_bytes(payload)
-        symbol = "nv_"+tag+"24"
+        symbol = "nv_blob" if tag == "blob" else "nv_"+tag+"24"
         asm += f'.balign 16\n.globl {symbol}\n.hidden {symbol}\n{symbol}:\n.incbin "{tag}"\n'
     asm += '.section .note.GNU-stack,"",@progbits\n'
     subprocess.run(["gcc", "-c", "-x", "assembler", "-", "-o", "image.o"], input=asm.encode(),
@@ -168,8 +225,8 @@ def build(args):
         return hooks(unit, code, audit)
 
     def extra(work, effects):
-        module = boot.frozen(twins, work, effects, blob, rules, rows, args.audit)
-        return objects(twins, work, module, data, args.audit)
+        module = startup(twins, work, effects, rules, rows, args.audit)
+        return objects(twins, work, module, dict(data, blob=blob), args.audit)
 
     start = clock()
     report = boot.prior.link(twins, out, args.audit, inputs, transform, extra)
