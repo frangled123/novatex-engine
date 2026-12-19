@@ -1,0 +1,100 @@
+{
+ "atbegshi-example1": [
+  [
+   "The last page.",
+   "The final sheet."
+  ],
+  [
+   "a red cross.",
+   "red guide lines."
+  ],
+  [
+   "Hello World",
+   "Page marks"
+  ]
+ ],
+ "settobox-example": [
+  [
+   "\\setboxraise{\\mybox}{\\depth}",
+   "\\setboxraise{\\mybox}{2\\depth}"
+  ],
+  [
+   "\\setboxmoveright{\\mybox}{0.5\\width}",
+   "\\setboxmoveright{\\mybox}{0.7\\width}"
+  ],
+  [
+   "1.25\\width",
+   "1.4\\width"
+  ]
+ ],
+ "l3term-glossary": [
+  [
+   "Handling of hash tokens",
+   "Handling hash tokens"
+  ],
+  [
+   "Structure of tokens",
+   "Token structure"
+  ],
+  [
+   "Reading a file",
+   "Reading files"
+  ]
+ ],
+ "eso-ex5": [
+  [
+   "Second Page",
+   "Page Two"
+  ],
+  [
+   "\\vfill X \\hfill X \\newpage",
+   "\\vfill X \\hfill Y \\newpage"
+  ],
+  [
+   "First Page",
+   "Page One"
+  ]
+ ],
+ "setdeck": [
+  [
+   "\\vspace{15pt}",
+   "\\vspace{12pt}"
+  ],
+  [
+   "a basic Set card",
+   "one Set card"
+  ],
+  [
+   "We use the conventions",
+   "We use these rules"
+  ]
+ ],
+ "test-gckanbun": [
+  [
+   "［例］",
+   "［用例］"
+  ],
+  [
+   "［訓点送り仮名］",
+   "［送り仮名］"
+  ],
+  [
+   "［返り点］",
+   "［返り点の例］"
+  ]
+ ],
+ "cstypotest": [
+  [
+   "Bad line breaks again",
+   "More bad breaks"
+  ],
+  [
+   "Better line breaks",
+   "Improved breaks"
+  ],
+  [
+   "Bad line breaks}",
+   "Poor breaks}"
+  ]
+ ]
+}
