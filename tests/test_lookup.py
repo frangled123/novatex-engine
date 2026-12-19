@@ -5,6 +5,18 @@ from tools import lookup_trials as trial
 
 
 class Lookup(unittest.TestCase):
+    def test_order_and_intervention(self):
+        study = trial.study
+        f = study.f
+        cases = f.read(f.DATA/"round25/audit25.json", "audit", False)["cases"]
+        for key, subjects in trial.SETS.items():
+            data = f.study.source.read(f.DATA/"round28"/(key+".json"), trial.PINS[key])
+            info = study.header(key, trial.DIRECT, trial.BINARY)
+            study.check(data, key, cases, info, subjects)
+            data["switches"]["lookup"] = data["switches"]["withdraw"]
+            with self.assertRaises(ValueError):
+                study.check(data, key, cases, info, subjects)
+
     def test_same_glyph_stream_and_every_slot_checked(self):
         source = trial.study.f.study.source
         folder = source.DATA/"round28"
