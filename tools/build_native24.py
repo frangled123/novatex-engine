@@ -111,6 +111,18 @@ def hooks(unit, code, audit):
             nv_unicode_end();
             nv_boot_finish();""")
     if unit == "tex/texfileio.c":
+        # This hint can suppress an attempt, never authorize a restore.
+        # Report only a physical, still open entry. No guessed byte counts.
+        code = replace(code, '#include "witness.inc"', (ROOT/"engine/witness.inc").read_text())
+        code = replace(code, '        snprintf(message, sizeof(message), "DENY %s", reason);', """
+        const char *hint = getenv("NOVATEX_ADAPTIVE");
+        off_t stop = -1;
+        if (hint && !strcmp(hint,"1") && in_open >= 1 && input_file_callback_id[1] <= 0 &&
+            input_file[1] && cp_regular(fileno(input_file[1]), cp_entry))
+            stop = ftello(input_file[1]);
+        if (stop > 0 && stop <= CP_BYTES)
+            snprintf(message, sizeof(message), "DENY %s@%ld", reason, (long)stop);
+        else snprintf(message, sizeof(message), "DENY %s", reason);""")
         code = replace(code, "void do_zundump(", '#define NV_LAYOUT_OWNER\n#include "layout.h"\nvoid do_zundump(')
         code = replace(code, "if (gz_fmtfile) nv_open_format(",
                        "if (gz_fmtfile && !nv_layout_open(fileno(*f), callbackid)) nv_open_format(")
