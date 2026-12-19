@@ -201,3 +201,10 @@ Recompute the [twelve-way arena deliveries](arena-evaluation.zh-CN.md) with
 Keep all previous histories, the extra independent repetition and the failed
 Chinese empty-cache receipt. Record restored console prefixes separately
 from new work. Run all timed arms serially after completing the audits.
+
+For the [native layout, Unicode, macro dispatch and adaptive checkpoint
+experiments](delivery24.zh-CN.md), verify the pinned Linux twins and the
+stock-only source screen before measuring a candidate. Keep the original
+ZL and ABZ controls. Each non-restoring pass must start a new process.
+Recheck the recorded histories and paired estimates with
+`python3 tools/results24.py benchmarks/general/delivery24.json`.
