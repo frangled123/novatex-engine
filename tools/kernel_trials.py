@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Run native kernel comparisons through the existing delivery protocol."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import platform
+from statistics import mean
+
+if __package__:
+    from . import final25 as f, verify_kernel as probe
+else:
+    import final25 as f
+    import verify_kernel as probe
+
+bench, need, build = f.bench, f.need, probe.build
+POLICIES = ("ABfixedNew", "ABautoNew")
+BINARY = "2145f436b68ba27f2f8e20866edc40a1b90d51f4d756022a4d6abb8d86940351"
+SETS = {"main": ("logbook", "tide", "lua-tinyyaml", "active", "test1"),
+        "repeat": ("logbook", "tide"), "empty": ("tide", "caption")}
+DIRECT = {"stock": {}, "off": {}, "ZL": f.study.flags("ZL"), "NL": f.study.flags("NL"),
+          "NLUF": f.study.flags("NLUF"), "bulk": bench.BULK, "withdraw": bench.BULK,
+          "pool": probe.POOL}
+
+
+class Fresh(bench.Fresh):
+    def __init__(self, flags):
+        self.flags, self.history = flags, []
+
+    def __call__(self, *args):
+        sample, raw, end = super().__call__(*args)
+        need(b"NVPOOL " not in raw and b"NovaTeX " not in raw, "Probe or engine fallback")
+        return sample, raw, end
+
+
+class Session(bench.audit.ENGINE):
+    native = {k: v for k, v in probe.POOL.items() if k != "NOVATEX_BOOT"}
+
+    def __call__(self, *args):
+        sample, raw, end = super().__call__(*args)
+        need(b"NovaTeX pool fallback" not in raw and (b"NVPOOL " in raw) ==
+             (self.audit and sample["candidate"]), "Unexpected slab path")
+        return sample, raw, end
+
+
+def header(label, direct=DIRECT, binary=BINARY):
+    _, version = f.registration()
+    info = f.header("empty" if label == "empty" else "repeat" if label == "repeat" else "main", version)
+    info["builds"]["kernel"] = binary
+    info.update(series=label, arms=[*direct, *POLICIES], switches=direct)
+    return info
+
+
+def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, extension=None):
+    twins, out = args.twins.resolve(), args.output.resolve()
+    engines = tuple(p.resolve() for p in (args.previous, args.checkpoint, args.bulk, args.kernel))
+    expected = header(args.series, direct, binary)
+    need(set(direct) == set(DIRECT) or extension, "Unregistered intervention")
+
+    def verify():
+        ids = bench.identities(twins, engines[:3])
+        current = build.verify(twins, engines[-1], extension)
+        need(not current["audit"] and ids["ledger"] == current["ledger"] and
+             ids["stock"] == current["erased"] and dict(ids, kernel=current["binary"]) == expected["builds"],
+             "Different engines")
+
+    def start(arm, stack, setup, engines):
+        if arm in direct:
+            pos = {"ZL": 0, "NL": 1, "NLUF": 1, "bulk": 2}.get(arm, 3)
+            return engines[pos], Fresh(direct[arm])
+        need(arm in POLICIES, "Unknown policy")
+        runner = session(engines[-1], setup["stock"], adapt=arm == POLICIES[1])
+        return engines[-1], stack.enter_context(runner)
+
+    verify()
+    out.mkdir(exist_ok=args.resume)
+    items = {r[0]: (i, r) for i, r in enumerate(bench.audit.versions(args))}
+    proof = f.read(f.DATA/"round25/audit25.json", "audit", False)
+    with bench.m.v.lab.lab(args, out) as (work, setup, trees):
+        need(build.native.sha(setup["stock"]) == expected["builds"]["stock"] and
+             expected["host"] == [platform.system(), platform.machine(), platform.release()] and
+             expected["trees"] == list(trees.indexes) and expected["format"] == setup["format"], "Host drift")
+        for key in sets[args.series]:
+            path = out/(key+".json")
+            if not path.exists():
+                f.study.measure(work, setup, trees, engines, items[key], expected, path, start, bench.capture)
+            case = proof["cases"][key]
+            group = f.pack(f.check.read(path), case, expected, direct)
+            need(group["id"] == key, "Different project")
+            f.validate_group(group, case, expected, direct, POLICIES)
+    verify()
+
+
+def check(data, label, cases, info, keys):
+    need({k: v for k, v in data.items() if k != "groups"} == info and info["series"] == label and
+         tuple(g["id"] for g in data["groups"]) == keys and len({g["raw"] for g in data["groups"]}) == len(keys),
+         "Wrong kernel, schedule or projects")
+    for g in data["groups"]:
+        f.validate_group(g, cases[g["id"]], info, info["switches"], POLICIES)
+
+
+def summarize(data, new="pool", comparisons=()):
+    groups, arms, direct = data["groups"], data["arms"], data["switches"]
+    cold = data["cold"]
+    costs = f.costs(groups, arms, direct, POLICIES)
+    cpu = {a: [] for a in direct}
+    for g in groups:
+        usage = iter(g["usage"])
+        for block in g["blocks"]:
+            sums = dict.fromkeys(direct, 0)
+            for step in block["steps"]:
+                for r in step:
+                    if r[0] in direct:
+                        sums[r[0]] += sum(x[0] for x in next(usage))
+            for a in sums:
+                cpu[a].append(sums[a])
+    out = dict(pairs=f.results.pairs(data), costs=costs, cpu_ms={a: mean(x)/1000 for a, x in cpu.items()},
+               deliveries=sum(len(g["rounds"]) for g in groups),
+               passes=sum(len(r[0]) for g in groups for r in g["rounds"]),
+               identical=sum(r[1] == "=" for g in groups for b in g["blocks"] for s in b["steps"] for r in s))
+    for name, phases in f.check.PHASES.items():
+        sample = [g for g in groups if name != "tail" or g["id"] in bench.TAIL]
+        if not sample or cold and name != "first":
+            continue
+        table = out[name] = f.comparison(sample, arms, "stock", arms, phases, cold)
+        for before, after in (("withdraw", new), ("bulk", new), POLICIES, *comparisons):
+            table[after+"-"+before] = f.comparison(sample, arms, before, [after], phases, cold)[after]
+    return out
+
+
+def review(folder, pins, source=None, *, direct=DIRECT, sets=SETS, binary=BINARY, **opts):
+    if source:
+        need(pins is None, "Export to a new trial folder")
+        folder.mkdir()
+    cases = f.read(f.DATA/"round25/audit25.json", "audit", False)["cases"]
+    seen, output = set(), {}
+    for label, keys in sets.items():
+        info = header(label, direct, binary)
+        path = folder/(label+".json")
+        if source:
+            base = source/label
+            need(sorted(p.stem for p in base.glob("*.json")) == sorted(keys), "Missing or extra shards")
+            groups = [f.pack(f.check.read(base/(k+".json")), cases[k], info, direct) for k in keys]
+            data = dict(info, groups=groups)
+            check(data, label, cases, info, keys)
+            f.results.save(path, data)
+        if pins is not None:
+            need(sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == pins[label], "Not frozen")
+        data = f.check.read(path)
+        check(data, label, cases, info, keys)
+        for g in data["groups"]:
+            need(g["raw"] not in seen, "Repeated timing")
+            seen.add(g["raw"])
+        output[label] = summarize(data, **opts)
+    print(json.dumps(output, separators=(",", ":")))
+
+
+def arguments(sets=SETS):
+    p = f.study.arguments()
+    p.add_argument("--bulk", type=Path, required=True)
+    p.add_argument("--kernel", type=Path, required=True)
+    p.add_argument("--series", choices=sets, required=True)
+    return p
+
+
+if __name__ == "__main__":
+    execute(arguments().parse_args())

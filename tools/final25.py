@@ -196,21 +196,21 @@ def header(series, engine):
                 format=controls["format"], trees=controls["trees"])
 
 
-def pack(raw, case, expected):
+def pack(raw, case, expected, direct=bench.DIRECT):
     need(raw["complete"] is True and all(raw[k] == v for k, v in expected.items()), "Wrong execution identity")
     group, = raw["groups"]
     arms = expected["arms"]
-    item = check.old.compact(group, case["audit"], expected["cold"], arms=arms, stateless=bench.DIRECT)
+    item = check.old.compact(group, case["audit"], expected["cold"], arms=arms, stateless=direct)
     item.pop("audit", None)
     rows = group["rows"]
     item.update(raw=proof.digest(raw), receipts=[proof.receipt(r) for r in rows if r["arm"] == "stock"],
                 rounds=[[[s[0] for s in r["passes_detail"]], r["dispatch"], r["published"]] for r in rows],
-                usage=[r["usage"] for r in rows if r["arm"] in bench.DIRECT],
+                usage=[r["usage"] for r in rows if r["arm"] in direct],
                 pdf_manifest=proof.digest([[r["revision"], r["arm"], r["pdf_sha256"]] for r in rows]))
     return item
 
 
-def validate_group(g, case, info):
+def validate_group(g, case, info, stateless=bench.DIRECT, policies=bench.POLICY):
     arms, cold = info["arms"], info["cold"]
     n = 1 if cold else 4
     count = n*2*len(arms)
@@ -229,7 +229,7 @@ def validate_group(g, case, info):
         need(len(block["costs"]) == len(arms) and len(block["steps"]) == n, "Missing session")
         for arm, (opened, closed) in zip(arms, block["costs"]):
             need(proof.natural(opened) and opened > 0 and proof.natural(closed) and
-                 (closed == 0 if arm in bench.DIRECT else closed > 0), "Missing disposal")
+                 (closed == 0 if arm in stateless else closed > 0), "Missing disposal")
         for i, rows in enumerate(block["steps"]):
             order = check.old.plan.schedule(g["index"], b, arms)[i]
             need([r[0] for r in rows] == order, "Wrong schedule")
@@ -246,13 +246,13 @@ def validate_group(g, case, info):
                      and tag == receipt[0][:16], "Missing PDF or pass")
                 proof.check_passes(arm, i == 0, timers, passes, paths, ns, rss, retained, guard, rerun, publish)
                 manifest.append([ref[0], arm, pdf])
-                if arm in bench.DIRECT:
+                if arm in stateless:
                     direct.append([timers, calls, pdf])
                 spent = 0
                 for path, duration, s in zip(paths, timers, calls):
                     mapped, prior = arm, old
-                    if arm in bench.POLICY:
-                        mapped = arm.removesuffix("25")
+                    if arm in policies:
+                        mapped = ("ABfixed", "ABauto")[policies.index(arm)]
                         need(len(s) == 16, "Missing extension receipt")
                         prior = hint.cause if mapped == "ABauto" else None
                         if mapped == "ABauto":
@@ -262,11 +262,11 @@ def validate_group(g, case, info):
                             need(extended is renewed is False and proof.natural(ns_extra) and ns_extra == 0,
                                  "Fixed policy extended")
                         s = s[:15]
-                    spent += check.validate_launch(path, s, mapped, bench.DIRECT, duration, prior)
+                    spent += check.validate_launch(path, s, mapped, stateless, duration, prior)
                     if arm == "ABauto":
                         old = s[5] if s[6] else None
                     need(path not in ("B", "I") or arm in live, "No previous checkpoint")
-                    if arm not in bench.DIRECT and path in ("B", "I", "F") and s[5] is None:
+                    if arm not in stateless and path in ("B", "I", "F") and s[5] is None:
                         live.add(arm)
                     else:
                         live.discard(arm)
@@ -297,7 +297,7 @@ def from_shards(folder, report, series, engine):
     return dict(info, groups=groups)
 
 
-def costs(groups, arms):
+def costs(groups, arms, stateless=bench.DIRECT, policies=bench.POLICY):
     result = {}
     for a in arms:
         records, closes, openings, waits, pending = [], [], [], [], Counter()
@@ -319,10 +319,10 @@ def costs(groups, arms):
                             pending["initial"] += path == "I"
                             pending["full"] += path not in ("B", "I")
                             pending[s[0]+"_loads"] += 1
-                            if a not in bench.DIRECT:
+                            if a not in stateless:
                                 pending["retired"] += bool(s[5])
                                 pending["skipped"] += path == "previous-denial"
-                                if a in bench.POLICY:
+                                if a in policies:
                                     extended, renewed, ns = s[15]
                                     pending["renewed"] += renewed
                                     pending["extra_skips"] += extended and s[3] == "full"
