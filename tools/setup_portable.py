@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "out" / "dependencies"
@@ -18,7 +19,40 @@ WINDOWS = sys.platform == "win32"
 MIRRORS = ("https://ctan.math.illinois.edu/systems/texlive/tlnet",
            "https://mirrors.rit.edu/CTAN/systems/texlive/tlnet")
 PACKAGES = ("collection-luatex", "collection-latexrecommended", "ctex", "luatexja", "zhnumber",
-            "fandol", "xits", "pgf", "unicode-math", "hyperref", "tex-gyre", "lm", "lm-math")
+            "xits", "pgf", "unicode-math", "hyperref", "tex-gyre", "lm", "lm-math")
+
+# TeX Live retired fandol. Preserve the exact fonts used by the existing
+# CJK and engine checks without installing anything outside this TeX tree.
+FANDOL = {
+    "FandolSong-Regular.otf": "a3820003227d4abe31fe28b493200d94a849ccfd078b50a019264f70353020b0",
+    "FandolSong-Bold.otf": "ffa76a70e128947a4dd22151d5ee829b23e24ce3cb6fe8ad49891cd1c2d9e9b9",
+    "FandolHei-Regular.otf": "4afa97aa8751e0118617df88272b58d43691b5cffb7ea024c4580496e9f34d28",
+    "FandolHei-Bold.otf": "42ca2de27b45e16a284768673b6205a5add9e17871ee0e7db9c0d03f061d96fd",
+    "FandolKai-Regular.otf": "ea7e7fb4f9b3ac694a68d43946e04d21deed6e8c29a7c2d3081e1a4138f2f827",
+    "FandolFang-Regular.otf": "d838ad32ce2244d8144f408c37fe71065aba6fbbc80759a4d2aa2033948d5bc9",
+    "README": "8932d78a54ec4da6a3ff6e85c132f923bd8d6a7066f1e0eb3b3d8dae29bfb75c",
+    "COPYING": "853b586f0d520493390e571431afaf36a5fbb27dcfd239338a7ee9b0505cb004",
+}
+
+
+def install_fandol(tex, archive):
+    # Check members, not ZIP timestamps. Never extract paths from the archive.
+    payload = {}
+    with zipfile.ZipFile(archive) as package:
+        for name, expected in FANDOL.items():
+            key = "fandol/" + name
+            if package.namelist().count(key) != 1 or package.getinfo(key).file_size > 8 << 20:
+                raise ValueError("Missing, duplicate or oversized member " + name)
+            content = package.read(key)
+            if hashlib.sha256(content).hexdigest() != expected:
+                raise ValueError("Fandol checksum mismatch for " + name)
+            payload[name] = content
+    for name, content in payload.items():
+        group = "fonts/opentype/public" if name.endswith(".otf") else "doc/fonts"
+        directory = tex / "texmf-local" / group / "fandol"
+        directory.mkdir(parents=True, exist_ok=True)
+        with (directory / name).open("xb") as stream:
+            stream.write(content)
 
 
 def fetch(url, target):
@@ -78,7 +112,15 @@ def install_tex():
     os.environ["PATH"] = str(binary) + os.pathsep + os.environ["PATH"]
     tlmgr = binary / ("tlmgr.bat" if WINDOWS else "tlmgr")
     subprocess.run([tlmgr, "--repository", mirror, "install", *PACKAGES], check=True, timeout=900)
+    archive = DEST / "fandol.zip"
+    fetch("https://ctan.math.illinois.edu/obsolete/fonts/fandol.zip", archive)
+    install_fandol(tex, archive)
     subprocess.run(["mktexlsr"], check=True)
+    for name, digest in FANDOL.items():
+        if name.endswith(".otf"):
+            found = Path(subprocess.check_output(["kpsewhich", name], text=True).strip())
+            if hashlib.sha256(found.read_bytes()).hexdigest() != digest:
+                raise RuntimeError("Unexpected Fandol identity for " + name)
     subprocess.run(["fmtutil-sys", "--byfmt", "lualatex"], check=True)
     return binary
 
