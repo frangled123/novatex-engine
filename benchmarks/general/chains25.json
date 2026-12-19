@@ -1,0 +1,404 @@
+{
+ "binary": "5b9f3447cd73e9958a58454987e23473ad55689a9b21967104db2ab9a10c4dde",
+ "stock": "a42d5f5f1aa57b538abbc7b9c24c64792fe7aae2c1f0a0eb16fbd2f2498f2a28",
+ "switches": {},
+ "layout": {
+  "trace_ns": 1375021880,
+  "transcode_ns": 251408297,
+  "image": "f00658295dd8749310ad5a7ae1cc544e15f6c6c2a637da6d6e8dc2a44e6f50b0",
+  "size": 21755167
+ },
+ "link_ns": 11083302726,
+ "cases": {
+  "initial": {
+   "stock": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 4516305494,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3694366097,
+    "layout": [
+     15385854,
+     243547,
+     137136632,
+     227390911
+    ],
+    "inflate": [],
+    "messages": []
+   },
+   "Z": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2279923669,
+    "layout": null,
+    "inflate": [
+     "NVINFLATE 5582697 15385854 1235926 9217136"
+    ],
+    "messages": []
+   },
+   "NZ": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2307284025,
+    "layout": [
+     15385854,
+     243547,
+     30644902,
+     127135532
+    ],
+    "inflate": [],
+    "messages": []
+   }
+  },
+  "header": {
+   "stock": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 4451911534,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3802333151,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source"
+    ]
+   },
+   "Z": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3204027534,
+    "layout": null,
+    "inflate": [
+     "NVINFLATE 5582697 15385854 1235926 9217136"
+    ],
+    "messages": []
+   },
+   "NZ": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2906465097,
+    "layout": null,
+    "inflate": [
+     "NVINFLATE 5582697 15385854 1235926 9217136"
+    ],
+    "messages": [
+     "NovaTeX layout fallback source"
+    ]
+   }
+  },
+  "transparent": {
+   "stock": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2345180077,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 1849465483,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source"
+    ]
+   },
+   "Z": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 1328474506,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX format fallback not-gzip"
+    ]
+   },
+   "NZ": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 1624536192,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source",
+     "NovaTeX format fallback not-gzip"
+    ]
+   }
+  },
+  "crc": {
+   "stock": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 1128850435,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 1422751035,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source"
+    ]
+   },
+   "Z": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 485211675,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX format rejected gzip-integrity"
+    ]
+   },
+   "NZ": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 869791007,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source",
+     "NovaTeX format rejected gzip-integrity"
+    ]
+   }
+  },
+  "lost-trailer": {
+   "stock": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3731494710,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2969038568,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source"
+    ]
+   },
+   "Z": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2834268173,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX format fallback decoded-size"
+    ]
+   },
+   "NZ": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3174332992,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source",
+     "NovaTeX format fallback decoded-size"
+    ]
+   }
+  },
+  "short-image": {
+   "stock": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 838915337,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 1246390924,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source"
+    ]
+   },
+   "Z": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 675536069,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX format rejected read-bounds"
+    ]
+   },
+   "NZ": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 267103641,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source",
+     "NovaTeX format rejected read-bounds"
+    ]
+   }
+  },
+  "extra-word": {
+   "stock": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3734313856,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2134971485,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source"
+    ]
+   },
+   "Z": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 289587663,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX format rejected unconsumed-data"
+    ]
+   },
+   "NZ": {
+    "exit": 1,
+    "pdf": null,
+    "ns": 708083842,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source",
+     "NovaTeX format rejected unconsumed-data"
+    ]
+   }
+  },
+  "extra-member": {
+   "stock": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3676401898,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 1813887523,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source"
+    ]
+   },
+   "Z": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 1558137085,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX format fallback insufficient-space"
+    ]
+   },
+   "NZ": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2315069894,
+    "layout": null,
+    "inflate": [],
+    "messages": [
+     "NovaTeX layout fallback source",
+     "NovaTeX format fallback insufficient-space"
+    ]
+   }
+  },
+  "restored": {
+   "stock": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 4099691352,
+    "layout": null,
+    "inflate": [],
+    "messages": []
+   },
+   "N": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3174966817,
+    "layout": [
+     15385854,
+     243547,
+     370974064,
+     206674540
+    ],
+    "inflate": [],
+    "messages": []
+   },
+   "Z": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 2360209533,
+    "layout": null,
+    "inflate": [
+     "NVINFLATE 5582697 15385854 1235926 9217136"
+    ],
+    "messages": []
+   },
+   "NZ": {
+    "exit": 0,
+    "pdf": "1804daf715f93a039cab1a1243004c5fdbb1397ae57d20827c3e6e794903bfd4",
+    "ns": 3591119506,
+    "layout": [
+     15385854,
+     243547,
+     63258376,
+     638890361
+    ],
+    "inflate": [],
+    "messages": []
+   }
+  }
+ },
+ "ordinary": {
+  "binary": "fa2ff7ebd7b063a6a4c62274d588d2f491c79cd29a312d89e4f8d086f467e1ff",
+  "layout": {
+   "trace_ns": 1554453569,
+   "transcode_ns": 314915513,
+   "image": "f00658295dd8749310ad5a7ae1cc544e15f6c6c2a637da6d6e8dc2a44e6f50b0",
+   "size": 21755167
+  },
+  "link_ns": 16515231762
+ }
+}
