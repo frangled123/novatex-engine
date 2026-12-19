@@ -261,12 +261,12 @@ def coverage(groups, arm):
                 retained_bytes=max(r[5] for r in rows))
 
 
-def compare(groups, phases, baseline="stock", targets=ARMS, *, cold=False):
+def compare(groups, phases, baseline="stock", targets=ARMS, *, cold=False, arms=ARMS):
     """Use only the requested contrasts but keep setup and final teardown."""
     rows = []
     for group in groups:
         for arm in dict.fromkeys((baseline, *targets)):
-            pos = ARMS.index(arm)
+            pos = arms.index(arm)
             for number, block in enumerate(group["blocks"]):
                 chosen = [next(row for row in block["steps"][i] if row[0] == arm) for i in phases]
                 start, stop = block["costs"][pos]

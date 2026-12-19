@@ -79,8 +79,12 @@ def request(group, block, phase, arm, root, setup, trees, entry, files, ref, run
         need(row["published"] == row["pdf_sha256"], "Publication mismatch")
         row["evidence"] = v.common.check.evidence(row)
         row["final_read"] = row["samples"][-1]["order"]
+        retain = arm == "stock" and setup.get("receipts", False)
+        if retain:
+            row["inventory"] = row["raw_resources"]
+            row["all_reads"] = [s["order"] for s in row["samples"]]
         if isinstance(trees, cache.EmptyCache):
-            record = trees.record(live, entry, row)
+            record = trees.record(live, entry, row, retain=retain)
             row["evidence"] = record["proof"]
             row["stamps"] = record["stamps"]
         row["outcome"] = "ok"
@@ -102,7 +106,8 @@ def request(group, block, phase, arm, root, setup, trees, entry, files, ref, run
     return {k: row[k] for k in ("key", "arm", "phase", "block", "revision", "outcome", "ns", "passes",
                 "bytes", "rss", "guard_ns", "repeat_ns", "passes_detail", "state", "idle", "publish_ns",
                 "pages", "evidence", "differences", "final_read", "write_order", "pdf_sha256",
-                "published", "stamps", "generated", "warnings", "outputs", "visual") if k in row}
+                "published", "stamps", "generated", "warnings", "outputs", "visual", "all_reads",
+                "inventory") if k in row}
 
 
 def references(work, setup, trees, entry, versions, group):

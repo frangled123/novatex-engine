@@ -1,0 +1,32 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+\documentclass[twocolumn]{article}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\title{Quantization of survey coordinates}
+\author{A worked example}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+Rounding the ends of a transect moves both coordinates.
+We give a worst case estimate for the error in its length.
+\end{abstract}
+\section{Measurement}
+Suppose we store two coordinates to the nearest multiple of $h$.
+The displacement of a rounded point has magnitude at most $h/\sqrt{2}$.
+A displacement parallel to the line has the largest first order effect.
+\section{An error bound}
+For endpoints $u,v$ and displacements $e,f$, the reverse triangle inequality gives
+\[
+ \bigl|\|u-v\|-\|u+e-v-f\|\bigr| \leq \|e\|+\|f\|.
+\]
+Thus the length error is at most $\sqrt{2}h$.
+For numerical error analysis see \cite{higham}. An independent source of
+error is floating point arithmetic \cite{goldberg}.
+\begin{thebibliography}{9}
+\bibitem{higham} N.~J. Higham. \emph{Accuracy and Stability of Numerical
+Algorithms}. Second edition, SIAM, 2002.
+\bibitem{goldberg} D.~Goldberg. What every computer scientist should know
+about floating-point arithmetic. \emph{ACM Computing Surveys}, 1991.
+\end{thebibliography}
+\end{document}

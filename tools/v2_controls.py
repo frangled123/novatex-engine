@@ -60,7 +60,7 @@ class EmptyCache:
                 key = (*key[:2], stamp["stable"])
         return key, original
 
-    def record(self, folder, entry, row):
+    def record(self, folder, entry, row, *, retain=False):
         inputs = g.bench.measurements.tex_inputs(folder, jobname=Path(entry).stem, all_recorded=True)
         inventory = [f for f in inputs["files"] if f["scope"] != "project"]
         need(g.digest(inventory) == row["raw_resources"], "Raw resource drift")
@@ -68,7 +68,10 @@ class EmptyCache:
             if f["sha256"] in self.stamps:
                 f["sha256"] = self.stamps[f["sha256"]]["stable"]
         # Both ordered inputs and the complete final inventory are checked.
-        proof = v.common.check.evidence(dict(row, raw_resources=g.digest(inventory)))
+        stable = g.digest(inventory)
+        proof = v.common.check.evidence(dict(row, raw_resources=stable))
+        if retain:
+            row["inventory"] = stable
         return dict(proof=proof, raw_inventory=row["raw_resources"], stamps=self.stamps)
 
 
