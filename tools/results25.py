@@ -15,6 +15,8 @@ prior, need = study.check, study.check.need
 FROZEN = {
     "baseline": "4dbbd798c3be537ec47d580655ee8ec0b5b93a8c61560589d004c2a7ed81b39a",
     "empty": "bcf07ff57271a2b7a96f4569fa6781a902ee0bc76768f8ae7c81b95f2f4f2c13",
+    "factors": "66d65881c9613b5fc7a0fec06e2641a16ca247046e002ab067bd47929d3ec6ee",
+    "repeat": "b1c3430d5c4985f1a4b5cbaa943c5844b957c14cd201f0fd529f9aea8f9d5103",
 }
 
 
