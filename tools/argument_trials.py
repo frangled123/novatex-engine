@@ -13,7 +13,11 @@ DIRECT = {k: v for k, v in study.DIRECT.items() if k != "pool"}
 DIRECT.update(fused=verify.FUSED, once=verify.ONCE, packet=verify.PACKET)
 SETS = dict(main=("logbook", "active", "lua-tinyyaml", "tide", "test-microtype"),
             repeat=("active", "lua-tinyyaml"), empty=("tide", "caption"))
-PINS = {}
+PINS = {
+    "empty": "2659261eb73e622e6b7474eea9da680715af87141f9f94d037ca341c068b4432",
+    "main": "47d1e34f3b05c127b0211c63f189f8ec191b19261514418db7b29cdba2d7d00b",
+    "repeat": "ec8cd06ee8eac738080c02f1f66d7745ea886b2bbd687cae3603f5c9ad9cdc08",
+}
 
 
 class Session(study.bench.audit.ENGINE):

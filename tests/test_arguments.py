@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools import verify_arguments as a
+from tools import argument_trials as study, verify_arguments as a
 
 
 PROBE = r"""
@@ -87,6 +87,44 @@ int main(void) {
 
 
 class Arguments(unittest.TestCase):
+    def test_complete_histories_and_modes(self):
+        f = a.trials.f
+        source = f.study.source
+        cases = f.read(f.DATA/"round25/audit25.json", "audit", False)["cases"]
+        for key, subjects in study.SETS.items():
+            data = source.read(f.DATA/"round27"/(key+".json"), study.PINS[key])
+            info = a.trials.header(key, study.DIRECT, study.BINARY)
+            a.trials.check(data, key, cases, info, subjects)
+            data["switches"]["once"] = data["switches"]["fused"]
+            with self.assertRaises(ValueError):
+                a.trials.check(data, key, cases, info, subjects)
+
+    def test_delivery_controls_and_retry_intervention(self):
+        source = a.trials.f.study.source
+        folder = source.DATA/"round27"
+        audit = source.read(folder/"audit.json", "d840e9563b7c2686d58e2cd407c438b26df0b3217e50546430d808973bfdce6d")
+        plain = source.read(folder/"ordinary.json", "2834ec91911964497908d485e803e106b411d263d4402072e0cf7c610c07c4e5")
+        self.assertTrue(audit["complete"] and plain["complete"])
+        self.assertEqual(audit["stock"], plain["stock"])
+        self.assertNotEqual(audit["binary"], plain["binary"])
+        self.assertEqual(audit["faults"], plain["faults"])
+        self.assertEqual(len(audit["faults"]), 3)
+        self.assertEqual(len(audit["tests"]), 8)
+        for key, case in audit["tests"].items():
+            control = plain["tests"][key]
+            self.assertEqual(case["marks"], control["marks"])
+            self.assertEqual(case["modes"].keys(), control["modes"].keys())
+            for mode, rows in case["modes"].items():
+                self.assertEqual(len(rows), case["passes"])
+                self.assertEqual(control["modes"][mode], [None]*control["passes"])
+                for single, group, sep, copied, refused, retry, direct in rows:
+                    if mode == "packet":
+                        self.assertTrue(single and group and copied >= single and refused)
+                        self.assertFalse(retry or direct)
+                    else:
+                        self.assertEqual((retry > 0, direct > 0), (mode == "fused", mode == "once"))
+                        self.assertFalse(single or group or sep or copied or refused)
+
     @unittest.skipUnless(platform.system() == "Linux" and shutil.which("gcc"), "Linux C control")
     def test_real_scanner_atomicity(self):
         with tempfile.TemporaryDirectory() as tmp:
