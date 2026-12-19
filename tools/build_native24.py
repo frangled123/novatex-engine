@@ -17,7 +17,8 @@ else:
 
 ROOT, need, replace, native = boot.ROOT, boot.need, boot.replace, boot.native
 recipe = boot.prior.arena.recipe
-FILES = ("tools/build_native24.py", "engine/layout_trace.c", "engine/layout.h", "engine/unicode24.h")
+FILES = ("tools/build_native24.py", "engine/layout_trace.c", "engine/layout.h",
+         "engine/unicode24.h", "engine/fused24.h")
 LUA = {"lpeg": boot.SOURCES["lpeg"], "ldo": boot.build_lua_trace.DIGESTS["ldo"],
        "lbaselib": "82859824326ca8e74dcabcca73003c18cde1cad3109c143a980fd7dbf4c56d68"}
 PIN = {
@@ -90,6 +91,21 @@ def layout(twins, work, env):
 
 def hooks(unit, code, audit):
     code = boot.hooks(unit, code, audit)
+    if unit == "tex/mainbody.c":
+        code = replace(code, "    nv_start();", """    nv_start();
+    extern void nv_start24(void);
+    nv_start24();""")
+    if unit == "tex/expand.c":
+        code = replace(code, '#include "arena_scan.h"', '#include "arena_scan.h"\n#include "fused24.h"')
+        code = replace(code, "    if (nv_live && nv_safe()) {", """    if (nv_fused) {
+        if (nv_immediate()) return;
+        NV_FUSE(nv_slow24++);
+    }
+    if (nv_live && nv_safe()) {""")
+        start = code.index("void get_x_token(void)\n{")
+        end = code.index("void x_token(void)", start)
+        code = code[:start]+replace(code[start:end], "    get_next();",
+                                    "    if (nv_fused && nv_chain24()) return;\n    get_next();")+code[end:]
     if unit == "tex/textoken.c":
         code = replace(code, "            nv_boot_finish();", """            extern void nv_unicode_end(void);
             nv_unicode_end();

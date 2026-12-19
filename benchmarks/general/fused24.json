@@ -1,0 +1,146 @@
+{
+ "audit": {
+  "binary": "4a94dd3bc06449295e031a01d0679f47f4a634a053219b23ecd8f387dd9e2fd3",
+  "inputs": {
+   "direct": [
+    "d8c1f19a35124db8c569cbc4255b964d1cba6f9e34a1ff3e5db4ef9901bdef03",
+    [
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     [
+      9088,
+      3143,
+      6224,
+      24248,
+      134585,
+      49132
+     ],
+     [
+      9084,
+      3145,
+      6226,
+      24250,
+      134597,
+      49155
+     ]
+    ]
+   ],
+   "trace": [
+    "f39d6f495a1a17f85668c9091f91cb54dd2ea0bf040483b51d3909cbe9be0945",
+    [
+     [
+      "FRAME-ID 361744",
+      "FRAME-ID 361767",
+      "FRAME-ID 361607"
+     ],
+     "16bd86237846d7fb9a45a9cf75c9dba1f683df2dbe0d1013211e097bcb3df4e8"
+    ],
+    [
+     [
+      7145,
+      62,
+      62,
+      22326,
+      106943,
+      24001
+     ],
+     [
+      7141,
+      64,
+      64,
+      22328,
+      106955,
+      23955
+     ]
+    ]
+   ],
+   "stress": [
+    "6216b63bfa85beeb80383d1a1aa79477e025f1d4c62e843fbf8b1e42e3487939",
+    [
+     [
+      "ARENA-ID 361723",
+      "ARENA-ID 361748"
+     ],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     [
+      27550,
+      62,
+      62,
+      38634,
+      307196,
+      147242
+     ],
+     [
+      27546,
+      64,
+      64,
+      38636,
+      307208,
+      147269
+     ]
+    ]
+   ]
+  },
+  "errors": [
+   "./main.tex:3: Paragraph ended before \\m was complete.\n<to be read again> \n                   \\par \nl.3 \\def\\m#1{#1}\\def\\f{\\m{start\\par stop}}\\f",
+   "./main.tex:3: Argument of \\m has an extra }.\n<inserted text> \n                \\par \nl.3 \\def\\m#1end{#1}\\def\\f{\\m{a}en}\\f}",
+   "./main.tex:3: Use of \\m doesn't match its definition.\n\\f ->\\m abd\n           {T}\nl.3 \\def\\m abc#1{#1}\\def\\f{\\m abd{T}}\\f"
+  ],
+  "cancel": -9
+ },
+ "ordinary": {
+  "binary": "f5e15ac059d3c1dd741f386be40fc93b47e7fa9f23e94291a755b13bdc448f28",
+  "inputs": {
+   "direct": [
+    "7ba872439d468d17a812ee9b089ac897cc551419918c0bc25828adcda54407f7",
+    [
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     null,
+     null
+    ]
+   ],
+   "trace": [
+    "ec5d1846957c129bca50861e3fff5d0a6b1fa31f54607aa0f6bdb241e731d946",
+    [
+     [
+      "FRAME-ID 361744",
+      "FRAME-ID 361767",
+      "FRAME-ID 361607"
+     ],
+     "16bd86237846d7fb9a45a9cf75c9dba1f683df2dbe0d1013211e097bcb3df4e8"
+    ],
+    [
+     null,
+     null
+    ]
+   ],
+   "stress": [
+    "61ad8d56761c66662d1819a7a789035360527ffa114fa9ffc8b1bd999bda7bc3",
+    [
+     [
+      "ARENA-ID 361723",
+      "ARENA-ID 361748"
+     ],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     null,
+     null
+    ]
+   ]
+  },
+  "errors": [
+   "./main.tex:3: Paragraph ended before \\m was complete.\n<to be read again> \n                   \\par \nl.3 \\def\\m#1{#1}\\def\\f{\\m{start\\par stop}}\\f",
+   "./main.tex:3: Argument of \\m has an extra }.\n<inserted text> \n                \\par \nl.3 \\def\\m#1end{#1}\\def\\f{\\m{a}en}\\f}",
+   "./main.tex:3: Use of \\m doesn't match its definition.\n\\f ->\\m abd\n           {T}\nl.3 \\def\\m abc#1{#1}\\def\\f{\\m abd{T}}\\f"
+  ],
+  "cancel": -9
+ }
+}
