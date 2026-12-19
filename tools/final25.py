@@ -100,7 +100,7 @@ def validate_case(key, c, spec):
              clean[6] == stock[6] and stock[0] == tag, "Bad control receipt")
         proof.check_receipt(clean, len(clean[2]), stock[4], pages)
         proof.check_receipt(stock, len(steps), stock[4], pages)
-        prior = ([pages, len(clean[2]), clean[4], revision] if kind == "holdout25"
+        prior = ([pages, len(clean[2]), clean[4], revision] if kind in ("holdout25", "independent29")
                  else [stable(clean), stable(stock)])
         need(prior == registered[i], "Original control changed")
         for j, (p, s) in enumerate(zip(rounds, steps)):

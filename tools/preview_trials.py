@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Separate window validation cost from engine changes on the #102 panels."""
+import argparse
+import json
 from pathlib import Path
 import sys
 
 if __package__:
-    from . import preview_engine, kernel_trials as study, kernel_results
+    from . import preview_engine, kernel_trials as study, kernel_results, holdouts29 as held
 else:
     import preview_engine
     import kernel_trials as study
     import kernel_results
+    import holdouts29 as held
 
 SOURCES = {
     "dependencies.py": "0b80060bf52d0550869d1509c08b93a57c8273fd4229c1f5fec6973a58ccbed4",
@@ -19,6 +22,60 @@ DIRECT = {k: v for k, v in study.DIRECT.items() if k not in ("withdraw", "pool")
 SETS = study.bench.SETS
 POLICIES = study.bench.POLICY + study.POLICIES
 PINS = {}
+AUDIT = "3a9038e51b72103afe06c87605981195a06319ef9ec14b9e7cf7a9389c9851f3"
+
+
+def compact(root):
+    f = study.f
+    result = f.gather(sorted(root.glob("proof*/proof.json")))
+    f.validate(result)
+    raw = f.check.read(root/"independent/history.json")
+    study.need(raw["complete"] is True and all(raw[k] == result[k] for k in ("binary", "trees", "format")),
+               "Other engines or distribution")
+    return dict(result, independent={k: f.reduce_case(c) for k, c in raw["cases"].items()})
+
+
+def validate(report):
+    f = study.f
+    f.validate(report)
+    stock = held.source.read(held.BASE/"stock.json", held.STOCK)
+    edits = held.source.read(held.BASE/"edits.json", held.EDITS)
+    added = report["independent"]
+    study.need(list(added) == list(edits) == [k for k, s in stock.items() if s[0]]
+               and not added.keys() & report["cases"].keys(), "Changed holdout membership")
+    for i, (key, c) in enumerate(added.items()):
+        rows = [[a[2], len(control[1][2]), control[1][4], a[1]]
+                for a, control in zip(c["audit"], c["controls"])]
+        study.need(len(rows) == 4 and rows[0] == stock[key] and
+                   all(len({r[j] for r in rows}) == 4 for j in (2, 3)), "Lost or invisible edits")
+        revisions = [["first" if not j else "revision-"+str(j), r[3], r[0]] for j, r in enumerate(rows)]
+        f.validate_case(key, c, (i, "independent29", None, revisions, rows))
+    data = {}
+    for group in ("cases", "independent"):
+        subjects = report[group].values()
+        stats = [s["validation"] for c in subjects for seq in c["launches"] for s in seq]
+        study.need(any(r.get("window_bytes") for r in stats) and all(
+            r.get("window_bytes", 0) <= r["compared_bytes"] for r in stats), "Window accounting")
+        data[group] = dict(f.tallies(subjects), **{
+            k: sum(r.get(k, 0) for r in stats) for k in ("window_bytes", "compared_bytes", "compare_ns")})
+    return data
+
+
+def audit():
+    p = argparse.ArgumentParser()
+    p.add_argument("path", type=Path)
+    p.add_argument("--source", type=Path, help="export the original shards to a new file")
+    args = p.parse_args()
+    if args.source:
+        report = compact(args.source)
+        validate(report)
+        with args.path.open("x") as output:
+            json.dump(report, output, separators=(",", ":"))
+            output.write("\n")
+        report = study.f.check.read(args.path)
+    else:
+        report = held.source.read(args.path, AUDIT)
+    print(json.dumps(validate(report)))
 
 
 def verify(twins, directory):
@@ -30,7 +87,10 @@ def verify(twins, directory):
 if __name__ == "__main__":
     cfg = dict(direct=DIRECT, sets=SETS, binary=preview_engine.BINARY, policies=POLICIES,
                profile=sys.modules[__name__])
-    if sys.argv[1:2] == ["review"]:
+    if sys.argv[1:2] == ["audit"]:
+        sys.argv.pop(1)
+        audit()
+    elif sys.argv[1:2] == ["review"]:
         sys.argv.pop(1)
         kernel_results.main(PINS, new=None, comparisons=(study.bench.POLICY,
                             *zip(study.bench.POLICY, study.POLICIES)), **cfg)
