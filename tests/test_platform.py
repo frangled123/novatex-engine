@@ -18,6 +18,25 @@ from tools import bench, build_twins, check_platform, measurements, session, set
 
 
 class PlatformControls(unittest.TestCase):
+    def test_font_transport_uses_working_installer_mirror_first(self):
+        first, second = setup_portable.MIRRORS
+        with patch.object(setup_portable, "fetch") as fetch, patch.object(setup_portable, "install_fandol") as install:
+            fetch.side_effect = [subprocess.CalledProcessError(28, "curl"), None]
+            setup_portable.provision_fandol(Path("tree"), second)
+            self.assertEqual([call.args[0] for call in fetch.call_args_list],
+                             [base.removesuffix("/systems/texlive/tlnet") + "/obsolete/fonts/fandol.zip"
+                              for base in (second, first)])
+            install.assert_called_once()
+            fetch.reset_mock()
+            fetch.side_effect = None
+            install.side_effect = ValueError("digest mismatch")
+            with self.assertRaisesRegex(ValueError, "digest"):
+                setup_portable.provision_fandol(Path("tree"), first)
+            fetch.assert_called_once()
+            fetch.side_effect = subprocess.CalledProcessError(28, "curl")
+            with self.assertRaisesRegex(RuntimeError, "reachable"):
+                setup_portable.provision_fandol(Path("tree"), first)
+
     def test_private_font_tree_uses_only_registered_files(self):
         self.assertNotIn("fandol", setup_portable.PACKAGES)
         self.assertEqual(sum(n.endswith(".otf") for n in setup_portable.FANDOL), 6)
