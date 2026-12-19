@@ -1,0 +1,83 @@
+{
+ "binary": "a3c1e14f0fe07bbf1ce0007d36e787e190eb937080f7f3a44d8d903428750d21",
+ "rows": {
+  "0-0": [
+   "7aac9a7b05b373e4ad48b992423fff8aadc97fbeda62d70b695e7e53e3287704",
+   2,
+   [
+    null,
+    null
+   ]
+  ],
+  "invalid-0": [
+   "7aac9a7b05b373e4ad48b992423fff8aadc97fbeda62d70b695e7e53e3287704",
+   2,
+   [
+    null,
+    null
+   ]
+  ],
+  "1-0": [
+   "7aac9a7b05b373e4ad48b992423fff8aadc97fbeda62d70b695e7e53e3287704",
+   2,
+   [
+    [
+     98718,
+     5251
+    ],
+    [
+     98718,
+     5251
+    ]
+   ]
+  ],
+  "1-1": [
+   "7aac9a7b05b373e4ad48b992423fff8aadc97fbeda62d70b695e7e53e3287704",
+   2,
+   [
+    [
+     98718,
+     5251
+    ],
+    [
+     98718,
+     5251
+    ]
+   ]
+  ]
+ },
+ "ordinary": [
+  [
+   false,
+   48830,
+   "Cp bebe position 29 Carg 77 strict"
+  ],
+  [
+   true,
+   0,
+   "Cp 0000 position 29 Carg 77 strict"
+  ],
+  [
+   true,
+   48830,
+   "Cp 0000 position 29 Carg 77 strict"
+  ]
+ ],
+ "asan": [
+  [
+   false,
+   48830,
+   "Cp bebe position 29 Carg 77 strict"
+  ],
+  [
+   true,
+   0,
+   "Cp 0000 position 29 Carg 77 strict"
+  ],
+  [
+   true,
+   48830,
+   "Cp 0000 position 29 Carg 77 strict"
+  ]
+ ]
+}
