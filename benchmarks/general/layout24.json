@@ -1,0 +1,148 @@
+{
+ "binary": "f9300bca08a1fca1123fc6a4b4727f1dfc040c2ad66583aca9fd4103cd4c0556",
+ "layout": {
+  "trace_ns": 1393118373,
+  "transcode_ns": 501878126,
+  "image": "f00658295dd8749310ad5a7ae1cc544e15f6c6c2a637da6d6e8dc2a44e6f50b0",
+  "size": 21755167
+ },
+ "link_ns": 12575912149,
+ "results": {
+  "core-0": [
+   "908aec3ef1a3d92a7feab9cbf40f0438543ae20bc621249cebfe05711d55f809",
+   2,
+   [
+    null,
+    null
+   ]
+  ],
+  "core-1": [
+   "908aec3ef1a3d92a7feab9cbf40f0438543ae20bc621249cebfe05711d55f809",
+   2,
+   [
+    [
+     15385854,
+     243547,
+     10078270,
+     31258101
+    ],
+    [
+     15385854,
+     243547,
+     10424612,
+     33031337
+    ]
+   ]
+  ],
+  "math-0": [
+   "98def5f59d6e63b4cfed9bbd6e875d422a5288e66a23d0f19da72545d7e7e933",
+   2,
+   [
+    null,
+    null
+   ]
+  ],
+  "math-1": [
+   "98def5f59d6e63b4cfed9bbd6e875d422a5288e66a23d0f19da72545d7e7e933",
+   2,
+   [
+    [
+     15385854,
+     243547,
+     15200713,
+     160839550
+    ],
+    [
+     15385854,
+     243547,
+     10139852,
+     38284500
+    ]
+   ]
+  ],
+  "lua-0": [
+   "6e0a69d78e75c0dc4abb175fbbb97db84da576f14baab82786d52516b6fe7a4b",
+   2,
+   [
+    null,
+    null
+   ]
+  ],
+  "lua-1": [
+   "6e0a69d78e75c0dc4abb175fbbb97db84da576f14baab82786d52516b6fe7a4b",
+   2,
+   [
+    [
+     15385854,
+     243547,
+     9797514,
+     49497643
+    ],
+    [
+     15385854,
+     243547,
+     10262913,
+     49831130
+    ]
+   ]
+  ]
+ },
+ "replace": {
+  "stock": [
+   0,
+   "46150ec68309626030923d8f8620673bef09454db7f4c9dd67daaa4dc9e356e5",
+   []
+  ],
+  "stamp": [
+   0,
+   "46150ec68309626030923d8f8620673bef09454db7f4c9dd67daaa4dc9e356e5",
+   [
+    "NovaTeX layout fallback source"
+   ]
+  ],
+  "bad-crc": [
+   1,
+   null,
+   [
+    "NovaTeX layout fallback source",
+    "NovaTeX format rejected gzip-integrity"
+   ]
+  ],
+  "truncated": [
+   1,
+   null,
+   [
+    "NovaTeX layout fallback source",
+    "NovaTeX format rejected read-bounds"
+   ]
+  ],
+  "suffix": [
+   1,
+   null,
+   [
+    "NovaTeX layout fallback source",
+    "NovaTeX format rejected unconsumed-data"
+   ]
+  ],
+  "transparent": [
+   0,
+   "46150ec68309626030923d8f8620673bef09454db7f4c9dd67daaa4dc9e356e5",
+   [
+    "NovaTeX layout fallback source",
+    "NovaTeX format fallback not-gzip"
+   ]
+  ],
+  "invalid-mode": [
+   0,
+   "46150ec68309626030923d8f8620673bef09454db7f4c9dd67daaa4dc9e356e5",
+   [
+    "NovaTeX layout fallback unsupported-mode"
+   ]
+  ],
+  "restored": [
+   0,
+   "46150ec68309626030923d8f8620673bef09454db7f4c9dd67daaa4dc9e356e5",
+   []
+  ]
+ }
+}
