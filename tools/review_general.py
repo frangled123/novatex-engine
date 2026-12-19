@@ -180,8 +180,16 @@ def changed_writes(reference, candidate):
                   if actual.get(k, 0)*passes != counts.get(k, 0)*candidate["passes"])
 
 
-def inspect(path, row, ref, mode):
-    proof = dict(bp.daily.check_pdf(path), **{k: row[k] for k in ("aux", "generated", "warnings")})
+def inspect(path, row, ref, mode, *, exact=False):
+    # Optional reduction in *offline* scoring cost. Only the current in-memory
+    # reference may supply the PDF fields, after literal whole-file equality.
+    # Even a trailer-only difference goes through every PDF reader as before.
+    if exact and ref is not None and path.read_bytes() == ref[1]:
+        require(sha(path) == ref[0]["pdf_sha256"], "Unbound PDF reference")
+        pdf = ref[0]
+    else:
+        pdf = bp.daily.check_pdf(path)
+    proof = dict(pdf, **{k: row[k] for k in ("aux", "generated", "warnings")})
     row.update(pdf_sha256=proof["pdf_sha256"], pages=len(proof["pages"]), proof=digest(proof),
                visual=digest([p["pixels"] for p in proof["pages"]]))
     if mode in ("on", "off"):
