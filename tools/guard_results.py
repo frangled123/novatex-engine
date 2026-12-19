@@ -26,6 +26,44 @@ def fingerprint(s):
     return isinstance(s, str) and re.fullmatch("[0-9a-f]{64}", s)
 
 
+def natural(n):
+    return type(n) is int and n >= 0
+
+
+def check_guard(item, name, strict):
+    idle, samples, rounds = item["idle"], item["guard"], item["passes_detail"]
+    need(isinstance(idle, dict) and idle.keys() == {"Rss", "Pss", "Private_Dirty"} and
+         all(map(natural, idle.values())) and idle["Private_Dirty"] <= idle["Pss"] <= idle["Rss"],
+         "Invalid idle memory")
+    need(isinstance(samples, list) and len(samples) == len(rounds) and
+         all(isinstance(s, list) and len(s) == 5 and natural(s[0]) for s in samples) and
+         item["guard_ns"] == sum(s[0] for s in samples), "Lost guard sample")
+    budget = 0
+    for (duration, path, why), (elapsed, counts, z, startup, _) in zip(rounds, samples):
+        need(elapsed <= duration and z == startup and
+             (z == "inherited" if path != "full" else z in ("fresh", "off")), "Invalid validation path")
+        # A worker without a boundary closes outside the observation timer.
+        limit = duration if why == "no-boundary" else elapsed
+        if name == "ABZL":
+            need(counts is None, "Unexpected observer data")
+            budget += limit
+            continue
+        fields = lab.dependencies.metrics().keys()
+        need(isinstance(counts, dict) and (counts.keys() == fields or
+             strict and counts.keys() == fields-{"idle_probes"}) and
+             all(map(natural, counts.values())) and counts["retained_bytes"] <= lab.dependencies.LIMIT,
+             "Invalid observer data")
+        # Hash/compare and event processing are nested in other measurements.
+        # Check disjoint intervals separately, without adding them twice.
+        outer = counts["bind_ns"] + counts["external_ns"]
+        reads = counts["hash_ns"] + counts["compare_ns"]
+        work = max(outer + counts["preflight_ns"], reads + counts["events_ns"]) + counts["directory_ns"]
+        need(reads <= outer and work <= elapsed and work + counts["reap_ns"] <= limit,
+             "Observer work exceeds pass budget")
+        budget += counts["reap_ns"]
+    return budget
+
+
 def summary(report, previous):
     need(report["complete"] and [p["id"] for p in report["cases"]] == list(lab.CASES), "Incomplete corpus")
     seen, answer = {}, {}
@@ -38,12 +76,17 @@ def summary(report, previous):
             need(index == group["index"] and len(group["blocks"]) == 2 and
                  len(group["references"]) == 4, "Lost control")
             for block, data in enumerate(group["blocks"]):
-                need(len(data["rows"]) == 4, "Missing edit")
+                need(len(data["rows"]) == 4 and isinstance(data.get("session"), dict) and
+                     data["session"].keys() == set(lab.ARMS)-{"stock"},
+                     "Missing edit or session")
                 t = 0
                 if name != "stock":
-                    start, end, reap = data["session"][name]
+                    session = data["session"][name]
+                    need(isinstance(session, list) and len(session) == 3 and all(map(natural, session)),
+                         "Invalid session cost")
+                    start, end, reap = session
                     t += start+end
-                    reaping.append(reap)
+                    reap_budget = end
                 for i, row in enumerate(data["rows"]):
                     arms = row["arms"]
                     order = lab.prior.plan.schedule(index, block, lab.ARMS)[i]
@@ -51,33 +94,29 @@ def summary(report, previous):
                     ref = group["references"][i]
                     source = control["references"][i]
                     need(order == [s["arm"] for s in arms] and visual == group["references"][i][3] and
-                         ref[:2] == source[:2] and visual == source[3] and ref[2] > 0 and fingerprint(ref[4]) and
+                         ref[:2] == source[:2] and visual == source[3] and natural(ref[2]) and ref[2] > 0 and
+                         fingerprint(ref[4]) and
                          fingerprint(digest) and len(read) == 5 and all(map(fingerprint, read[:2])) and
                          all(type(n) is int and n >= 0 for n in read[2:]) and read[2] >= max(1, *read[3:]) and
                          writes == control["receipts"][i][3] and
                          seen.setdefault((index, i), row["receipt"]) == row["receipt"], "Unpaired receipt")
                     item = arms[order.index(name)]
                     rounds = item["passes_detail"]
-                    need(rounds and len(rounds) == len(audited[i][5]) and
-                         all(p[0] > 0 and p[1] in ("initial", "body", "full") for p in rounds) and
+                    need(isinstance(rounds, list) and rounds and len(rounds) == len(audited[i][5]) and
+                         all(isinstance(p, list) and len(p) == 3 and natural(p[0]) and p[0] > 0 and
+                             p[1] in ("initial", "body", "full") for p in rounds) and
+                         all(natural(item[k]) for k in ("ns", "rss", "guard_ns", "publish_ns")) and
                          item["rss"] > 0 and item["publish_ns"] > 0 and
                          0 <= item["guard_ns"] <= sum(p[0] for p in rounds) <= item["ns"]-item["publish_ns"] and
                          item["bytes"] in ("identical", "xref-id-only"), "Unaccounted pass or wait")
                     t += item["ns"]
                     rss.append(item["rss"])
                     if name != "stock":
-                        need(len(rounds) == len(item["guard"]) and
-                             item["guard_ns"] == sum(p[0] for p in item["guard"]), "Lost guard sample")
+                        reap_budget += check_guard(item, name, group.get("strict", True))
                         idle.append(item["idle"]["Pss"])
-                        for p, (elapsed, counts, z, startup, _) in zip(rounds, item["guard"]):
-                            need(0 <= elapsed <= p[0] and z == startup and
-                                 (z == "inherited" if p[1] != "full" else z in ("fresh", "off")) and
-                                 (name == "ABZLD") == bool(counts), "Invalid validation path")
-                            if counts:
-                                need(all(type(v) is int and v >= 0 for v in counts.values()) and
-                                     counts["retained_bytes"] <= lab.dependencies.LIMIT, "Invalid observer data")
                     else:
-                        need(not item["guard_ns"] and all(p[1:] == ["full", None] for p in rounds),
+                        need(not item["guard_ns"] and "guard" not in item and "idle" not in item and
+                             all(p[1:] == ["full", None] for p in rounds),
                              "Reference used a holder")
                     if i:
                         reasons[rounds[0][2] or rounds[0][1]] += 1
@@ -85,6 +124,10 @@ def summary(report, previous):
                         guards.append(item["guard_ns"])
                         if name == "ABZLD":
                             calls.append(item["guard"])
+                if name != "stock":
+                    # Includes earlier retirements already charged to the requests.
+                    need(reap <= reap_budget, "Cumulative reaping exceeds session budget")
+                    reaping.append(reap)
                 sessions.append(t)
         stats = answer[name] = dict(edits=dict(reasons), wait_ms=pair(walls, 1e6), guard_ms=pair(guards, 1e6),
                                     session_ms=pair(sessions, 1e6), reap_ms=pair(reaping, 1e6),

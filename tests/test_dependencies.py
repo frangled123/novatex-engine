@@ -13,9 +13,59 @@ from tools import dependencies as guard, guard_results, review_general
 
 
 class ScoringTests(unittest.TestCase):
+    def archive(self):
+        return json.loads((Path(__file__).resolve().parents[1]/"benchmarks/general/guards.json").read_text())
+
+    def test_session_reaping_is_inclusive(self):
+        data = self.archive()
+        expected = guard_results.validate(data)
+        for policy in ("strict", "final"):
+            for name in ("ABZL", "ABZLD"):
+                sessions = [b["session"][name] for g in data[policy]["cases"] for b in g["blocks"]]
+                self.assertTrue(any(reap > end for _, end, reap in sessions))
+                for session in sessions:
+                    session[2] = 0
+                actual = guard_results.validate(data)[policy][name]
+                self.assertEqual(actual["session_ms"], expected[policy][name]["session_ms"])
+                self.assertEqual(actual["reap_ms"], [0, 0])
+
+    def test_reject_invalid_session_and_memory(self):
+        for policy, name in (("final", "ABZLD"), ("strict", "ABZL")):
+            for index, value in ((0, -1), (1, -10_000_000_000), (2, -1), (0, True), (1, 1.5), (2, 10**15)):
+                with self.subTest(policy=policy, index=index, value=value):
+                    data = self.archive()
+                    for group in data[policy]["cases"]:
+                        for block in group["blocks"]:
+                            block["session"][name][index] = value
+                    with self.assertRaises(ValueError):
+                        guard_results.validate(data)
+            for key, value in (("Rss", -1), ("Pss", True), ("Pss", 10**12), ("Private_Dirty", 10**12)):
+                with self.subTest(policy=policy, key=key):
+                    data = self.archive()
+                    arms = data[policy]["cases"][0]["blocks"][0]["rows"][0]["arms"]
+                    next(arm for arm in arms if arm["arm"] == name)["idle"][key] = value
+                    with self.assertRaises(ValueError):
+                        guard_results.validate(data)
+
+    def test_pass_and_observer_budgets(self):
+        for field in ("rss", "ns", "publish_ns", "pass", "bind_ns", "reap_ns", "events_ns", "hash_ns",
+                      "directory_ns", "retained_bytes", "physical_files"):
+            with self.subTest(field=field):
+                data = self.archive()
+                arms = data["final"]["cases"][0]["blocks"][0]["rows"][0]["arms"]
+                item = next(arm for arm in arms if arm["arm"] == "ABZLD")
+                if field == "pass":
+                    item["passes_detail"][0][0] += .25
+                elif field in item:
+                    item[field] = float(item[field])
+                else:
+                    elapsed, counts, *_ = item["guard"][0]
+                    counts[field] = -1 if field == "physical_files" else elapsed + guard.LIMIT
+                with self.assertRaises(ValueError):
+                    guard_results.validate(data)
+
     def test_each_observer_policy_keeps_its_own_rejections(self):
-        root = Path(__file__).resolve().parents[1]/"benchmarks/general"
-        data = json.loads((root/"guards.json").read_text())
+        data = self.archive()
         both = guard_results.validate(data)
         self.assertEqual(sum(both["strict"]["ABZLD"]["edits"].values()), 30)
         self.assertGreater(both["final"]["ABZLD"]["idle_probes"], 0)
