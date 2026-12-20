@@ -1,0 +1,1929 @@
+{
+ "binary": "861dbe93e204c4c1d458d05d54d204b8093e9b33cf9be9e8f63f0e10c385af7d",
+ "stock": "a42d5f5f1aa57b538abbc7b9c24c64792fe7aae2c1f0a0eb16fbd2f2498f2a28",
+ "layout": {
+  "trace_ns": 2905827228,
+  "transcode_ns": 730316057,
+  "image": "f00658295dd8749310ad5a7ae1cc544e15f6c6c2a637da6d6e8dc2a44e6f50b0",
+  "size": 21755167
+ },
+ "link_ns": 34675340298,
+ "options": {
+  "stock": {},
+  "off": {},
+  "disabled": {
+   "NOVATEX_BULK": "1"
+  },
+  "NL": {
+   "NOVATEX_BOOT": "1",
+   "NOVATEX_LAYOUT": "1"
+  },
+  "withdraw": {
+   "NOVATEX_BOOT": "1",
+   "NOVATEX_LAYOUT": "1",
+   "NOVATEX_BULK": "0"
+  },
+  "bulk": {
+   "NOVATEX_BOOT": "1",
+   "NOVATEX_LAYOUT": "1",
+   "NOVATEX_BULK": "1"
+  },
+  "invalid": {
+   "NOVATEX_BOOT": "1",
+   "NOVATEX_LAYOUT": "1",
+   "NOVATEX_BULK": "other"
+  }
+ },
+ "rows": [
+  [
+   "core",
+   0,
+   "stock",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     2550977597,
+     2546458,
+     104992,
+     null,
+     []
+    ],
+    [
+     2346133172,
+     2327543,
+     104720,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   0,
+   "off",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     3371747322,
+     3338055,
+     113688,
+     null,
+     []
+    ],
+    [
+     1991243110,
+     1980171,
+     105400,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   0,
+   "disabled",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     2589007307,
+     2588398,
+     105500,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ],
+    [
+     2947631134,
+     2933003,
+     113836,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ]
+   ]
+  ],
+  [
+   "core",
+   0,
+   "NL",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     2399877824,
+     2392645,
+     144464,
+     [
+      [
+       15385854,
+       243547,
+       37148035,
+       138673513
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     2518691112,
+     2474862,
+     144412,
+     [
+      [
+       15385854,
+       243547,
+       77577057,
+       368671576
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   0,
+   "withdraw",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     2822403135,
+     2809256,
+     144472,
+     [
+      [
+       15385854,
+       243547,
+       57907374,
+       202939549
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     1873512070,
+     1835076,
+     144404,
+     [
+      [
+       15385854,
+       243547,
+       22444919,
+       256781994
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   0,
+   "bulk",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     1937325628,
+     1877341,
+     124268,
+     [
+      [
+       15385854,
+       217195,
+       39876350,
+       98864028
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ],
+    [
+     1797734390,
+     1782297,
+     124280,
+     [
+      [
+       15385854,
+       217195,
+       60645893,
+       123562557
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   0,
+   "invalid",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     1860235061,
+     1848692,
+     140372,
+     [
+      [
+       15385854,
+       243547,
+       65860839,
+       175907421
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ],
+    [
+     1026780745,
+     1024194,
+     144488,
+     [
+      [
+       15385854,
+       243547,
+       22111025,
+       90574549
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ]
+   ]
+  ],
+  [
+   "core",
+   1,
+   "invalid",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     1125859610,
+     1123016,
+     144600,
+     [
+      [
+       15385854,
+       243547,
+       33942244,
+       105180344
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ],
+    [
+     1223726889,
+     1208135,
+     144544,
+     [
+      [
+       15385854,
+       243547,
+       38411928,
+       92659196
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ]
+   ]
+  ],
+  [
+   "core",
+   1,
+   "bulk",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     1613720784,
+     1595584,
+     127820,
+     [
+      [
+       15385854,
+       217195,
+       44770626,
+       98528544
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ],
+    [
+     1467556358,
+     1453379,
+     128100,
+     [
+      [
+       15385854,
+       217195,
+       32749588,
+       98668924
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   1,
+   "withdraw",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     2386621783,
+     2360817,
+     140376,
+     [
+      [
+       15385854,
+       243547,
+       29497009,
+       196293907
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     1300837518,
+     1295261,
+     140376,
+     [
+      [
+       15385854,
+       243547,
+       23191468,
+       127042727
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   1,
+   "NL",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     1483840323,
+     1467313,
+     144492,
+     [
+      [
+       15385854,
+       243547,
+       63861883,
+       365991452
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     2204667901,
+     2189726,
+     144176,
+     [
+      [
+       15385854,
+       243547,
+       55408704,
+       268312866
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   1,
+   "disabled",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     2817179871,
+     2803601,
+     112300,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ],
+    [
+     3876494653,
+     3844694,
+     105116,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ]
+   ]
+  ],
+  [
+   "core",
+   1,
+   "off",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     2586096436,
+     2578542,
+     114252,
+     null,
+     []
+    ],
+    [
+     3155252844,
+     3125267,
+     113984,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "core",
+   1,
+   "stock",
+   "332ad5650db99ec30b2ef844d68f359d7af3748c609e5852ef93fb144e990c8b",
+   "8ca1665cb42bc1cc3c732fd9b669a7fdf98c98209d0efb503aaecc485b378bfd",
+   [
+    [
+     3139640171,
+     3138189,
+     105004,
+     null,
+     []
+    ],
+    [
+     3152710759,
+     3147869,
+     111812,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   0,
+   "stock",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     5073479802,
+     5065233,
+     143764,
+     null,
+     []
+    ],
+    [
+     6161487071,
+     6157197,
+     143656,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   0,
+   "off",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     7011755658,
+     7000013,
+     163668,
+     null,
+     []
+    ],
+    [
+     6463299583,
+     6426483,
+     163652,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   0,
+   "disabled",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     7113136804,
+     6928874,
+     163388,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ],
+    [
+     8058840138,
+     8003895,
+     144124,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ]
+   ]
+  ],
+  [
+   "math",
+   0,
+   "NL",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     6398359209,
+     6304563,
+     173976,
+     [
+      [
+       15385854,
+       243547,
+       41241604,
+       328068704
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     6338510312,
+     6336400,
+     174188,
+     [
+      [
+       15385854,
+       243547,
+       40494843,
+       160987342
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   0,
+   "withdraw",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     7481914935,
+     7440897,
+     195980,
+     [
+      [
+       15385854,
+       243547,
+       38485280,
+       200832318
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     4491758335,
+     4475431,
+     195920,
+     [
+      [
+       15385854,
+       243547,
+       50704478,
+       173571542
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   0,
+   "bulk",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     5274412085,
+     5243777,
+     158284,
+     [
+      [
+       15385854,
+       217195,
+       41048970,
+       86016681
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ],
+    [
+     5270534780,
+     5268139,
+     180232,
+     [
+      [
+       15385854,
+       217195,
+       64278432,
+       145398396
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   0,
+   "invalid",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     7047738580,
+     7033004,
+     195884,
+     [
+      [
+       15385854,
+       243547,
+       72281711,
+       492687971
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ],
+    [
+     5680598420,
+     5611324,
+     173816,
+     [
+      [
+       15385854,
+       243547,
+       37994058,
+       132768011
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ]
+   ]
+  ],
+  [
+   "math",
+   1,
+   "invalid",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     6744430485,
+     6717080,
+     174020,
+     [
+      [
+       15385854,
+       243547,
+       83313804,
+       198844630
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ],
+    [
+     6694670800,
+     6668675,
+     174020,
+     [
+      [
+       15385854,
+       243547,
+       55954789,
+       153138621
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ]
+   ]
+  ],
+  [
+   "math",
+   1,
+   "bulk",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     4575554878,
+     4560490,
+     158592,
+     [
+      [
+       15385854,
+       217195,
+       54320049,
+       108875760
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ],
+    [
+     5516908455,
+     5479936,
+     180280,
+     [
+      [
+       15385854,
+       217195,
+       58831265,
+       107191333
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   1,
+   "withdraw",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     6337983863,
+     6294841,
+     174008,
+     [
+      [
+       15385854,
+       243547,
+       59568684,
+       404563995
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     3325131129,
+     3317427,
+     174168,
+     [
+      [
+       15385854,
+       243547,
+       45191845,
+       111797109
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   1,
+   "NL",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     4471792557,
+     4408253,
+     174140,
+     [
+      [
+       15385854,
+       243547,
+       81680584,
+       172689803
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     4709433320,
+     4663787,
+     174028,
+     [
+      [
+       15385854,
+       243547,
+       33041083,
+       421128124
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   1,
+   "disabled",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     4248951381,
+     4224394,
+     165504,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ],
+    [
+     3662101109,
+     3661331,
+     144316,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ]
+   ]
+  ],
+  [
+   "math",
+   1,
+   "off",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     2732621194,
+     2725155,
+     144016,
+     null,
+     []
+    ],
+    [
+     3227432337,
+     3212605,
+     143912,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "math",
+   1,
+   "stock",
+   "53eff8f00d5378407adea04f9e2e93b3585513fe90ff910ef5c853c8e0950809",
+   "b9579f0d1caba7b0a888bf635bfc4ccf085b72ba810b08bb02cd9824f64276d7",
+   [
+    [
+     3231966429,
+     3212205,
+     163236,
+     null,
+     []
+    ],
+    [
+     2675953612,
+     2672667,
+     165264,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   0,
+   "stock",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     980199296,
+     979878,
+     106244,
+     null,
+     []
+    ],
+    [
+     1309776513,
+     1304667,
+     108108,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   0,
+   "off",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     1176386261,
+     1168971,
+     108452,
+     null,
+     []
+    ],
+    [
+     916475235,
+     914642,
+     104864,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   0,
+   "disabled",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     1754929341,
+     1754598,
+     108396,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ],
+    [
+     1185877531,
+     1160291,
+     104748,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ]
+   ]
+  ],
+  [
+   "lua",
+   0,
+   "NL",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     699082115,
+     696488,
+     139104,
+     [
+      [
+       15385854,
+       243547,
+       25694209,
+       93674831
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     725055982,
+     721038,
+     140180,
+     [
+      [
+       15385854,
+       243547,
+       21970510,
+       67255029
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   0,
+   "withdraw",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     579126207,
+     578519,
+     139052,
+     [
+      [
+       15385854,
+       243547,
+       21737619,
+       69763198
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     1001213255,
+     998240,
+     140328,
+     [
+      [
+       15385854,
+       243547,
+       22157020,
+       153487494
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   0,
+   "bulk",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     565284151,
+     564108,
+     122972,
+     [
+      [
+       15385854,
+       217195,
+       20566902,
+       52100170
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ],
+    [
+     537489828,
+     537097,
+     122968,
+     [
+      [
+       15385854,
+       217195,
+       18359824,
+       46160416
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   0,
+   "invalid",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     1078293058,
+     1071654,
+     139132,
+     [
+      [
+       15385854,
+       243547,
+       23319289,
+       290374266
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ],
+    [
+     605265059,
+     604571,
+     139172,
+     [
+      [
+       15385854,
+       243547,
+       28333028,
+       79313411
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ]
+   ]
+  ],
+  [
+   "lua",
+   1,
+   "invalid",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     600047056,
+     599755,
+     139092,
+     [
+      [
+       15385854,
+       243547,
+       22338130,
+       66266719
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ],
+    [
+     963315856,
+     962855,
+     139132,
+     [
+      [
+       15385854,
+       243547,
+       34950486,
+       73431336
+      ],
+      null
+     ],
+     [
+      "NovaTeX bulk fallback unsupported-mode"
+     ]
+    ]
+   ]
+  ],
+  [
+   "lua",
+   1,
+   "bulk",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     667830836,
+     667404,
+     122768,
+     [
+      [
+       15385854,
+       217195,
+       49009806,
+       56843882
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ],
+    [
+     822328427,
+     821500,
+     124144,
+     [
+      [
+       15385854,
+       217195,
+       41120156,
+       68776589
+      ],
+      [
+       21,
+       1018752
+      ]
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   1,
+   "withdraw",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     697027895,
+     693910,
+     139216,
+     [
+      [
+       15385854,
+       243547,
+       53285787,
+       88120636
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     638294223,
+     636848,
+     139152,
+     [
+      [
+       15385854,
+       243547,
+       32262746,
+       73028393
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   1,
+   "NL",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     966730324,
+     954385,
+     140108,
+     [
+      [
+       15385854,
+       243547,
+       50498034,
+       220808943
+      ],
+      null
+     ],
+     []
+    ],
+    [
+     613400764,
+     612889,
+     140272,
+     [
+      [
+       15385854,
+       243547,
+       36082030,
+       73128082
+      ],
+      null
+     ],
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   1,
+   "disabled",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     1236513513,
+     1218901,
+     105096,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ],
+    [
+     1078814967,
+     1076372,
+     106832,
+     null,
+     [
+      "NovaTeX bulk fallback layout-disabled"
+     ]
+    ]
+   ]
+  ],
+  [
+   "lua",
+   1,
+   "off",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     955242523,
+     953112,
+     108836,
+     null,
+     []
+    ],
+    [
+     1191929178,
+     1182183,
+     105092,
+     null,
+     []
+    ]
+   ]
+  ],
+  [
+   "lua",
+   1,
+   "stock",
+   "91ca3a68ac0a924d7c07c0e7563376bc76f9e24a3e985e918bfb8b4a662c99eb",
+   "70942ed9b55efd8f9b26b4b5ae8222f66689ddb8aed27a69a48c1ccd787e162d",
+   [
+    [
+     915826469,
+     914934,
+     104672,
+     null,
+     []
+    ],
+    [
+     991639718,
+     987851,
+     106204,
+     null,
+     []
+    ]
+   ]
+  ]
+ ],
+ "complete": true,
+ "chains": {
+  "binary": "861dbe93e204c4c1d458d05d54d204b8093e9b33cf9be9e8f63f0e10c385af7d",
+  "stock": "a42d5f5f1aa57b538abbc7b9c24c64792fe7aae2c1f0a0eb16fbd2f2498f2a28",
+  "switches": {
+   "NOVATEX_BULK": "1"
+  },
+  "layout": {
+   "trace_ns": 2905827228,
+   "transcode_ns": 730316057,
+   "image": "f00658295dd8749310ad5a7ae1cc544e15f6c6c2a637da6d6e8dc2a44e6f50b0",
+   "size": 21755167
+  },
+  "link_ns": 34675340298,
+  "cases": {
+   "initial": {
+    "stock": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1959732431,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1367072532,
+     "layout": [
+      15385854,
+      217195,
+      139673773,
+      96486160
+     ],
+     "inflate": [],
+     "messages": []
+    },
+    "Z": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2657210592,
+     "layout": null,
+     "inflate": [
+      "NVINFLATE 5582697 15385854 1235926 9217136"
+     ],
+     "messages": []
+    },
+    "NZ": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1589077166,
+     "layout": [
+      15385854,
+      217195,
+      49897604,
+      89216872
+     ],
+     "inflate": [],
+     "messages": []
+    }
+   },
+   "header": {
+    "stock": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2161518548,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 3160423160,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source"
+     ]
+    },
+    "Z": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1702089261,
+     "layout": null,
+     "inflate": [
+      "NVINFLATE 5582697 15385854 1235926 9217136"
+     ],
+     "messages": []
+    },
+    "NZ": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2129639508,
+     "layout": null,
+     "inflate": [
+      "NVINFLATE 5582697 15385854 1235926 9217136"
+     ],
+     "messages": [
+      "NovaTeX layout fallback source"
+     ]
+    }
+   },
+   "transparent": {
+    "stock": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2152705073,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2430244511,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source"
+     ]
+    },
+    "Z": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1634227214,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX format fallback not-gzip"
+     ]
+    },
+    "NZ": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1599914930,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source",
+      "NovaTeX format fallback not-gzip"
+     ]
+    }
+   },
+   "crc": {
+    "stock": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 645640983,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 938027782,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source"
+     ]
+    },
+    "Z": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 564923012,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX format rejected gzip-integrity"
+     ]
+    },
+    "NZ": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 387589082,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source",
+      "NovaTeX format rejected gzip-integrity"
+     ]
+    }
+   },
+   "lost-trailer": {
+    "stock": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 3456023977,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2365219841,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source"
+     ]
+    },
+    "Z": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2977161162,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX format fallback decoded-size"
+     ]
+    },
+    "NZ": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2654873533,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source",
+      "NovaTeX format fallback decoded-size"
+     ]
+    }
+   },
+   "short-image": {
+    "stock": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 956111906,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 1280439885,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source"
+     ]
+    },
+    "Z": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 677707723,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX format rejected read-bounds"
+     ]
+    },
+    "NZ": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 318242349,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source",
+      "NovaTeX format rejected read-bounds"
+     ]
+    }
+   },
+   "extra-word": {
+    "stock": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2079910021,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1895410535,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source"
+     ]
+    },
+    "Z": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 289024284,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX format rejected unconsumed-data"
+     ]
+    },
+    "NZ": {
+     "exit": 1,
+     "pdf": null,
+     "ns": 385299450,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source",
+      "NovaTeX format rejected unconsumed-data"
+     ]
+    }
+   },
+   "extra-member": {
+    "stock": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2186505603,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1975563680,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source"
+     ]
+    },
+    "Z": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2143300371,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX format fallback insufficient-space"
+     ]
+    },
+    "NZ": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2664287148,
+     "layout": null,
+     "inflate": [],
+     "messages": [
+      "NovaTeX layout fallback source",
+      "NovaTeX format fallback insufficient-space"
+     ]
+    }
+   },
+   "restored": {
+    "stock": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 3218440440,
+     "layout": null,
+     "inflate": [],
+     "messages": []
+    },
+    "N": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 1575072792,
+     "layout": [
+      15385854,
+      217195,
+      64356186,
+      130784272
+     ],
+     "inflate": [],
+     "messages": []
+    },
+    "Z": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2061484524,
+     "layout": null,
+     "inflate": [
+      "NVINFLATE 5582697 15385854 1235926 9217136"
+     ],
+     "messages": []
+    },
+    "NZ": {
+     "exit": 0,
+     "pdf": "ede053c1093b72f86d21f0427db0d547ed5d97651ec384c5bca0ea37f1a2588b",
+     "ns": 2251005311,
+     "layout": [
+      15385854,
+      217195,
+      48662999,
+      434327941
+     ],
+     "inflate": [],
+     "messages": []
+    }
+   }
+  }
+ },
+ "ordinary": {
+  "binary": "53b3f1cb780b6f9628946c4ea2d18085e1acacd9ff281060e91b9a69220d2760",
+  "erased": "a42d5f5f1aa57b538abbc7b9c24c64792fe7aae2c1f0a0eb16fbd2f2498f2a28",
+  "ledger": "f11dfb3b840af559bb4bcefce953d033e24f262218f53fbdba0d3fea135a62a2",
+  "link_ns": 46178884368,
+  "layout": {
+   "trace_ns": 3104803757,
+   "transcode_ns": 1500985516,
+   "image": "f00658295dd8749310ad5a7ae1cc544e15f6c6c2a637da6d6e8dc2a44e6f50b0",
+   "size": 21755167
+  },
+  "generated": {
+   "tables": "f6272b5376c091d31e4b53211f808ada7c4bcc66e366c465ff219b0b981734cc",
+   "rules": [
+    [
+     104,
+     2175362,
+     2175778,
+     111923,
+     131072
+    ],
+    [
+     665,
+     3071162,
+     3073822,
+     155298,
+     262144
+    ],
+    [
+     411,
+     4316206,
+     4317850,
+     221152,
+     262144
+    ],
+    [
+     90,
+     6087066,
+     6087426,
+     683,
+     1024
+    ]
+   ],
+   "modules": {
+    "fontloader-reference.lua": "327459788bcf3c7e2be67794ce973670a726ca17399e088b7b2b7513abe852ca",
+    "fontloader-2023-12-28.lua": "62770ace0d1f853b0adaf425db132503ab192a3c0fe8810e0bd8241db2c7bdf5",
+    "lualibs-basic-merged.lua": "60a6e310d300147ea3185bed9624c79c038ea3532203165562f62ee7643e64f4",
+    "lualibs-extended-merged.lua": "44c2d93cf83dbc38c2d7d2ba06c76997f1ecb4fd58a944f4da1c8412f0d5e638",
+    "luaotfload-database.lua": "cabda44494e158704ce1c31a38f88b815e2ee98f74a3e5aeec22c3a248ec3af5",
+    "luaotfload-unicode.lua": "ff8a20b6e1ba549b71c9d1a5a7c844c5dbaea76a95965101c76e2891812bcb20",
+    "luaotfload-notdef.lua": "d9aa01727c654cf52a0bf89aaa751441fca0820aa7d93d7115ed30b5979dcc1c",
+    "lua-uni-normalize.lua": "64ed36e36668ac226b9632094ac1c8ab165fda473cbd9019f7dc45b44332328a"
+   },
+   "data": "68b3cccbd133dc7df3d49a9e538de6f18a31528a4242ca6b2b6f74d658aa0d79",
+   "size": 11638930,
+   "derive_ns": 9236262201,
+   "module_ns": 2137012462
+  }
+ }
+}
