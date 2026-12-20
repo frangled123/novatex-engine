@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from tools import stream_profile, stream_trials, verify_stream as stream
+from tools.native_controls import clean_controls
 
 CC = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
 
@@ -111,10 +112,11 @@ class Stream(unittest.TestCase):
 
     @unittest.skipUnless(CC, "C compiler unavailable")
     def test_native_continuations(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            binary = Path(tmp)/"stream.exe"
-            src = Path(__file__).with_name("stream_control.c")
-            for extra in ([], ["-DNVCP_AUDIT"]):
-                subprocess.run([CC, "-std=c11", "-O2", *extra, "-I", stream.build.ROOT/"engine",
-                                src, "-o", binary], check=True, timeout=60)
-                subprocess.run([binary], cwd=tmp, check=True, timeout=30)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(clean_controls, tmp)
+        src = Path(__file__).with_name("stream_control.c")
+        for mode, extra in (("plain", []), ("audit", ["-DNVCP_AUDIT"])):
+            binary = Path(tmp.name)/f"stream-{mode}.exe"
+            subprocess.run([CC, "-std=c11", "-O2", *extra, "-I", stream.build.ROOT/"engine",
+                            src, "-o", binary], check=True, timeout=60)
+            subprocess.run([binary], cwd=tmp.name, check=True, timeout=30)
