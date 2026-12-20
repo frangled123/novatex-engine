@@ -8,8 +8,9 @@ import json
 from pathlib import Path
 
 if __package__:
-    from . import measure25 as bench, results25 as results
+    from . import guard_results, measure25 as bench, results25 as results
 else:
+    import guard_results
     import measure25 as bench
     import results25 as results
 
@@ -80,7 +81,7 @@ def reduce_case(raw):
     return case
 
 
-def validate_case(key, c, spec):
+def validate_case(key, c, spec, *, window=None):
     index, kind, failed, revisions, registered = spec
     need(c["index"] == index and c["group"] == kind and c["failed"] == failed and
          [a[:3] for a in c["audit"]] == revisions and proof.sha(c["raw"]), "Different project "+key)
@@ -100,21 +101,23 @@ def validate_case(key, c, spec):
              clean[6] == stock[6] and stock[0] == tag, "Bad control receipt")
         proof.check_receipt(clean, len(clean[2]), stock[4], pages)
         proof.check_receipt(stock, len(steps), stock[4], pages)
-        prior = ([pages, len(clean[2]), clean[4], revision] if kind == "holdout25"
+        prior = ([pages, len(clean[2]), clean[4], revision] if kind in ("holdout25", "independent29")
                  else [stable(clean), stable(stock)])
         need(prior == registered[i], "Original control changed")
         for j, (p, s) in enumerate(zip(rounds, steps)):
             path, denied, live = p[0], p[6], p[0] in ("I", "B")
+            clock = s.get("validation")
+            work = guard_results.observer_work(clock, window=window)
+            check.budget(path, s.get("ns"), s.get("guard"), s.get("select_ns"), work, clock["reap_ns"], denied)
+            # Each retained file can be compared once before and once after execution.
+            # Retirement drops the buffered bytes before the sample is exported.
+            memory = clock["retained_bytes"]
+            active = path in ("B", "I", "F") and not denied
+            limit = memory if active else check.audit.adaptive24.dep.LIMIT
+            need((not memory or active) and clock["compared_bytes"] <= 2*limit, "Impossible validation counters")
             enabled = check.policy(path, s["choice"], s["cause"], denied, s["stop"], s["select_ns"],
                                    False, hint.cause)
             hint.step(s["extension"], s["select_ns"], s["choice"], s["cause"], denied, s["stop"])
-            clock = s["validation"]
-            memory = clock["retained_bytes"]
-            need(all(map(proof.natural, clock.values())) and memory <= check.audit.adaptive24.dep.LIMIT
-                 and (not memory or (path in ("B", "I", "F") and not denied)),
-                 "Impossible validation counters")
-            check.budget(path, s["ns"], s["guard"], s["select_ns"],
-                         clock["preflight_ns"], clock["reap_ns"], denied)
             need(s["candidate"] is enabled and s.get("retired") == denied and s["order"] == stock[2][j]
                  and s["layout"] == (("inherited" if live else "fresh") if enabled else "off")
                  and ("init" in s) == (enabled and not live) and ("dispatch" in s) == enabled
@@ -150,13 +153,13 @@ def gather(paths):
     return dict(identity, cases={k: cases[k] for k in subjects})
 
 
-def validate(report):
+def validate(report, *, window=None):
     subjects, engine = registration()
     need(report["binary"] == engine["binary"] and list(report["cases"]) == list(subjects) and
          len({c["raw"] for c in report["cases"].values()}) == len(subjects) and
          all(report[k] == check.frozen_record()[k] for k in ("trees", "format")), "Lost cohort or mixed engines")
     for k, c in report["cases"].items():
-        validate_case(k, c, subjects[k])
+        validate_case(k, c, subjects[k], window=window)
 
 
 def tallies(cases):
@@ -212,6 +215,7 @@ def pack(raw, case, expected, direct=bench.DIRECT):
 
 def validate_group(g, case, info, stateless=bench.DIRECT, policies=bench.POLICY):
     arms, cold = info["arms"], info["cold"]
+    need(len(policies) % 2 == 0 and len(set(policies)) == len(policies), "Expected fixed/adaptive pairs")
     n = 1 if cold else 4
     count = n*2*len(arms)
     need(g["group"] == case["group"] and g["index"] == case["index"]+int(info["repeat"]) and
@@ -225,7 +229,7 @@ def validate_group(g, case, info, stateless=bench.DIRECT, policies=bench.POLICY)
     controls = [c[2] for a, c in zip(case["audit"], case["controls"])
                 if a[0] not in ("unchanged", "undo", "redo")]
     for b, block in enumerate(g["blocks"]):
-        hint, old, live = Hint(), None, set()
+        hints, old, live = {name: Hint() for name in policies}, None, set()
         need(len(block["costs"]) == len(arms) and len(block["steps"]) == n, "Missing session")
         for arm, (opened, closed) in zip(arms, block["costs"]):
             need(proof.natural(opened) and opened > 0 and proof.natural(closed) and
@@ -252,7 +256,8 @@ def validate_group(g, case, info, stateless=bench.DIRECT, policies=bench.POLICY)
                 for path, duration, s in zip(paths, timers, calls):
                     mapped, prior = arm, old
                     if arm in policies:
-                        mapped = ("ABfixed", "ABauto")[policies.index(arm)]
+                        hint = hints[arm]
+                        mapped = ("ABfixed", "ABauto")[policies.index(arm) % 2]
                         need(len(s) == 16, "Missing extension receipt")
                         prior = hint.cause if mapped == "ABauto" else None
                         if mapped == "ABauto":

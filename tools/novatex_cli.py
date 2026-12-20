@@ -4,6 +4,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -212,13 +213,14 @@ def compare(bench, a, b):
                                       if a[k] != b[k]]
 
 
-def compile_entry(bench, args, runtime, root, output, session=None):
+def compile_entry(bench, args, runtime, root, output, session=None, *, expected_sources=None):
     start = time.monotonic()
     deadline = start + args.timeout
     installation = session.installation if session else None
     original = installation.launcher if installation else bench.executable("lualatex")
     job = args.entry.stem
     files = snapshot(root, job)
+    check(expected_sources is None or files == expected_sources, "Source revision changed during setup")
     check(Path(args.entry.name) in files, "Missing source")
     revision = bench.measurements.digest(sorted((p.as_posix(), h) for p, h in files.items()))
     calls = []
@@ -428,6 +430,16 @@ def main():
         return
     if not args.entry or not args.output or args.timeout <= 0 or args.entry.suffix != ".tex":
         cli.error("Supply a .tex entry, --output and a positive deadline")
+    with destination(args) as (root, output):
+        if args.stable_session:
+            serve(bench, args, root, output)
+        else:
+            print(json.dumps(compile_entry(bench, args, runtime, root, output)))
+
+
+@contextmanager
+def destination(args):
+    """Bind the output directory and writer lock to one source entry."""
     check(not args.entry.is_symlink() and args.entry.is_file(), "Expected regular document")
     check(not args.output.is_symlink(), "No symlink output directories")
     root = args.entry.resolve().parent
@@ -449,10 +461,7 @@ def main():
     with lock.open("x"):
         pass
     try:
-        if args.stable_session:
-            serve(bench, args, root, output)
-        else:
-            print(json.dumps(compile_entry(bench, args, runtime, root, output)))
+        yield root, output
     finally:
         lock.unlink()
 

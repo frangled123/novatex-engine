@@ -1,0 +1,182 @@
+{
+ "atbegshi-example1": {
+  "root": "guides",
+  "path": "atbegshi/atbegshi-example1.tex",
+  "entry": "atbegshi-example1.tex",
+  "staged": "review-atbegshi-example1.tex",
+  "package": "atbegshi",
+  "license": "LPPL-1.3c+ (source header)",
+  "members": {
+   "review-atbegshi-example1.tex": "4b401b1a77dca382aa94fbbd5520bcecd40ddd2b755087ecea0fd5616d955e3e"
+  }
+ },
+ "settobox-example": {
+  "root": "guides",
+  "path": "oberdiek/settobox-example.tex",
+  "entry": "settobox-example.tex",
+  "staged": "review-settobox-example.tex",
+  "package": "oberdiek",
+  "license": "LPPL-1.3c+ (source header)",
+  "members": {
+   "review-settobox-example.tex": "9c4851b5db22d231d160dfd78116315d58fbb2a1b9c031003c4bb08da5963e46"
+  }
+ },
+ "l3term-glossary": {
+  "root": "guides",
+  "path": "l3kernel/l3term-glossary.tex.gz",
+  "entry": "l3term-glossary.tex",
+  "staged": "review-l3term-glossary.tex",
+  "package": "l3kernel",
+  "license": "LPPL-1.3c+ (source header)",
+  "members": {
+   "review-l3term-glossary.tex": "0cdb6523ee5ce755913e4f584a4cd3b1fd5763a9603ed901c3f3c12627905d6a"
+  }
+ },
+ "fontspec-example": {
+  "root": "guides",
+  "path": "fontspec/fontspec-example.tex",
+  "entry": "fontspec-example.tex",
+  "staged": "review-fontspec-example.tex",
+  "package": "fontspec",
+  "license": "lppl1.3c",
+  "members": {
+   "review-fontspec-example.tex": "b15358cca5f662cb800f587db988d6dbacafbf5f632b2cbf40694f00977299bc"
+  }
+ },
+ "beamerexample-seminar": {
+  "root": "guides",
+  "path": "beamer/emulation-examples/beamerexample-seminar.tex.gz",
+  "entry": "beamerexample-seminar.tex",
+  "staged": "review-beamerexample-seminar.tex",
+  "package": "beamer",
+  "license": [
+   "gpl2+",
+   "fdl",
+   "lppl1.3c"
+  ],
+  "members": {
+   "review-beamerexample-seminar.tex": "2d1102547a04af413608e57dc78378797e773693db0bcd6df00b0d6ea5d54eed"
+  }
+ },
+ "eso-ex5": {
+  "root": "guides",
+  "path": "eso-pic/eso-ex5.tex",
+  "entry": "eso-ex5.tex",
+  "staged": "review-eso-ex5.tex",
+  "package": "eso-pic",
+  "license": "lppl1.2",
+  "members": {
+   "review-eso-ex5.tex": "c7f7febcdb779ca0dbd13c0378011a93f7c29b9caaa4cc7107238a2c3b5b98e4"
+  }
+ },
+ "setdeck": {
+  "root": "pictures",
+  "path": "latex/setdeck/setdeck.tex",
+  "entry": "setdeck.tex",
+  "staged": "review-setdeck.tex",
+  "package": "setdeck",
+  "license": "gpl3",
+  "members": {
+   "review-setdeck.tex": "3d6e9c91d15fcd98202af7d9771ce07a4164919c36d5b2a0f224acda70163368"
+  }
+ },
+ "syntaxdi": {
+  "root": "pictures",
+  "path": "latex/syntaxdi/syntaxdi.tex",
+  "entry": "syntaxdi.tex",
+  "staged": "review-syntaxdi.tex",
+  "package": "syntaxdi",
+  "license": "lppl1.3",
+  "members": {
+   "review-syntaxdi.tex": "e89af2c0646da18ee4bfde66582720e6448de93187cea76af92a031963cb752f"
+  }
+ },
+ "diagrams-examples": {
+  "root": "pictures",
+  "path": "latex/timing-diagrams/diagrams-examples.tex.gz",
+  "entry": "diagrams-examples.tex",
+  "staged": "review-diagrams-examples.tex",
+  "package": "timing-diagrams",
+  "license": "lppl1.3",
+  "members": {
+   "review-diagrams-examples.tex": "b7204c3406bb28c9431dfa96c3f9680a967d9bfc4271e91c6272df626039699f"
+  }
+ },
+ "simpleoptics": {
+  "root": "pictures",
+  "path": "latex/simpleoptics/simpleoptics.tex.gz",
+  "entry": "simpleoptics.tex",
+  "staged": "review-simpleoptics.tex",
+  "package": "simpleoptics",
+  "license": "lppl1.3c",
+  "members": {
+   "review-simpleoptics.tex": "c68b859fe806e61e2bc4676175315e44c20ca9f795ba8e77ab7ae1a00ed21a44"
+  }
+ },
+ "horizontal-coordinate": {
+  "root": "pictures",
+  "path": "latex/sunpath/horizontal-coordinate.tex.gz",
+  "entry": "horizontal-coordinate.tex",
+  "staged": "review-horizontal-coordinate.tex",
+  "package": "sunpath",
+  "license": "lppl1.3c",
+  "members": {
+   "review-horizontal-coordinate.tex": "fb4247bb80c4f0d17faaa06e89936527cb71df8b37fd31e61e91f70709a1d024"
+  }
+ },
+ "japanese": {
+  "root": "docs",
+  "path": "generic/babel-japanese/japanese.tex.gz",
+  "entry": "japanese.tex",
+  "staged": "review-japanese.tex",
+  "package": "babel-japanese",
+  "license": "lppl1.3",
+  "members": {
+   "review-japanese.tex": "35d57146d98a22e13f3029eaa1d8e39288ba5e030d269913915161931a7f012f"
+  }
+ },
+ "sample-bxjaprnind": {
+  "root": "docs",
+  "path": "latex/bxjaprnind/sample-bxjaprnind.tex.gz",
+  "entry": "sample-bxjaprnind.tex",
+  "staged": "review-sample-bxjaprnind.tex",
+  "package": "bxjaprnind",
+  "license": "mit",
+  "members": {
+   "review-sample-bxjaprnind.tex": "75f32b3986aaa90a1f2914a48aa8f6899b53a4caeedf0f314dcbee09c9026079"
+  }
+ },
+ "test-gckanbun": {
+  "root": "docs",
+  "path": "latex/gckanbun/test-gckanbun.tex.gz",
+  "entry": "test-gckanbun.tex",
+  "staged": "review-test-gckanbun.tex",
+  "package": "gckanbun",
+  "license": "mit",
+  "members": {
+   "review-test-gckanbun.tex": "5a06fb30777718d2558ec35596c129262cbb2a95fd2d76a717c7a1bf4a239fc2"
+  }
+ },
+ "bezierplot-doc": {
+  "root": "docs",
+  "path": "lualatex/bezierplot/bezierplot-doc.tex.gz",
+  "entry": "bezierplot-doc.tex",
+  "staged": "review-bezierplot-doc.tex",
+  "package": "bezierplot",
+  "license": "lppl1.3c",
+  "members": {
+   "review-bezierplot-doc.tex": "1039e2ef2b223a90ead5938d58135b6885759e3df962d3940c9af73cf1a68683"
+  }
+ },
+ "cstypotest": {
+  "root": "docs",
+  "path": "lualatex/cstypo/cstypotest.tex.gz",
+  "entry": "cstypotest.tex",
+  "staged": "review-cstypotest.tex",
+  "package": "cstypo",
+  "license": "mit",
+  "members": {
+   "review-cstypotest.tex": "96432b1b57f976b1c4e18ab70723eb6c9d6d353674ac5f0cf5f7ecf8198df1ca"
+  }
+ }
+}
