@@ -61,6 +61,12 @@ def negative_key(folder, env, command, files, stop, observed=None):
 
 class Adaptive(dep.Efficient):
     last_fonts = None
+    native = NATIVE
+
+    def counters(self, raw):
+        record = [verify_native24.layout_record(raw), verify_unicode24.conversions(raw)]
+        line, = [r for r in raw.splitlines() if r.startswith(b"NVFUSED ")]
+        return record, list(map(int, line.split()[1:]))
 
     def __init__(self, directory, stock, *, bodies=False, inflate=False, timeout=90, adapt=True):
         need(not bodies and not inflate, "Select legacy K/Z through the original control")
@@ -117,7 +123,7 @@ class Adaptive(dep.Efficient):
                                          "NOVATEX_CONVERGE", "NOVATEX_ADAPTIVE")), "Inherited holder")
         self.stop, self.selection, self.predictor = 0, 0, None
         self.command, self.choice = command, "try" if self.adapt else "fixed"
-        flags = dict(env, **NATIVE)
+        flags = dict(env, **self.native)
         if self.adapt:
             flags["NOVATEX_ADAPTIVE"] = "1"
         try:
@@ -142,13 +148,11 @@ class Adaptive(dep.Efficient):
                 need(not any(x in raw for x in (b"NovaTeX layout fallback", b"NovaTeX Unicode fallback",
                                                 b"NovaTeX fused fallback")), "Unexpected native fallback")
                 if self.audit:
-                    record = [verify_native24.layout_record(raw), verify_unicode24.conversions(raw)]
+                    record, sample["dispatch"] = self.counters(raw)
                     if sample["resume"]:
                         need(record == self.prefix, "Unowned startup record")
                     else:
                         self.prefix = sample["init"] = record
-                    line, = [r for r in raw.splitlines() if r.startswith(b"NVFUSED ")]
-                    sample["dispatch"] = list(map(int, line.split()[1:]))
             if not self.audit or not sample["candidate"]:
                 need(not any(x in raw for x in (b"NVLAYOUT ", b"NVUNICODE ", b"NVFUSED ")), "Stray probe")
             return sample, raw, end
