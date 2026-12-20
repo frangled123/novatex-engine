@@ -208,3 +208,11 @@ stock-only source screen before measuring a candidate. Keep the original
 ZL and ABZ controls. Each non-restoring pass must start a new process.
 Recheck the recorded histories and paired estimates with
 `python3 tools/results24.py benchmarks/general/delivery24.json`.
+
+## Verified development preview
+
+Run `python3 tools/develop.py --help` from the checkout. Use a trusted, self-contained project, the installed PDF readers, and a dedicated output path outside the input directory. The default and `--full` both use the installed LuaLaTeX. The optional `--profile` selects the [reviewed Linux experiment](delivery29.zh-CN.md) as a unit. No environment flag opts an installed user into recovery. Keep this command separate from the packaged draft preview.
+
+The platform suite exercises a real installed fallback on each host. Keep the Linux-only imports and process controls behind the capability check. Report the installed-engine result, process architecture and checkpoint support separately on every subsequent milestone. Session verification includes independent clean and retained builds. Measure the candidate alone only through serial paired delivery trials after auditing it. Compare within one host. Leave the established hosted runner and billing restrictions in effect.
+
+Recheck [round 25](delivery25.zh-CN.md), [round 26](delivery26.zh-CN.md), [round 27](delivery27.zh-CN.md), and [round 28](delivery28.zh-CN.md) before adopting an experimental module. Keep independently selected failures, all real edits, and the no-recovery controls. Only update the frozen checksums for a newly reviewed series.

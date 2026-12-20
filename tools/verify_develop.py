@@ -40,7 +40,8 @@ def run(args):
                 row = json.loads(worker.stdout.readline())
                 cli.check(row["seq"] == seq and row["verified"] is ok, str(row)[-500:])
                 if ok:
-                    cli.check(row["mode"] == "development" and row["sha256"] == cli.digest(pdf)
+                    cli.check(row["mode"] == "development" and row["policy"] == "ABauto25"
+                              and row["sha256"] == cli.digest(pdf)
                               and row["retained_passes"] == len(row["passes"]), str(row)[-500:])
                     save(name, row)
                 else:
@@ -63,7 +64,8 @@ def run(args):
             cancel.unlink()
             entry.write_bytes(files["main.tex"].replace(b"At dusk", br"\undefinedNovaCommand At dusk"))
             failure = request(i+2, "error", False)
-            cli.check("undefinedNovaCommand" in failure["error"], "Missing error context")
+            cli.check("undefinedNovaCommand" in failure["error"] and "main.tex:21:" in failure["error"],
+                      "Missing error context or line number")
             entry.write_bytes(files["main.tex"])
             request(i+3, "repaired", True)
             worker.stdin.close()

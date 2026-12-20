@@ -12,6 +12,8 @@ An optional [phase profiler](docs/profiling.md) builds a third executable to mea
 
 The [release review](docs/release.zh-CN.md) records reproducibility checks, local measurements, known differences and rollback steps. The [third-party inventory](docs/third-party.zh-CN.md) lists outstanding redistribution questions. No stable release has been approved.
 
+The [verified development preview](docs/delivery29.zh-CN.md) can build a trusted project with `python3 tools/develop.py benchmarks/edits/main.tex --output out/verified --full`. Create the `out` parent first. Only the explicitly selected Linux research profile can restore a live checkpoint. The command reports each fallback and leaves the system installation alone.
+
 ## Try the baseline
 
 Use Python 3.10+, LuaLaTeX from TeX Live and Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`). Install the [PDF reader dependencies](docs/development.md#start-here) in a virtual environment. Run from the checkout root.

@@ -5,6 +5,18 @@ from tools import preview_trials as study
 
 
 class PreviewReceipts(unittest.TestCase):
+    def test_paired_interventions_keep_independent_histories(self):
+        f = study.study.f
+        cases = f.read(f.DATA/"round25/audit25.json", "audit", False)["cases"]
+        for key, keys in study.SETS.items():
+            data = study.held.source.read(study.held.BASE/(key+".json"), study.PINS[key])
+            info = study.study.header(key, study.DIRECT, study.preview_engine.BINARY,
+                                      policies=study.POLICIES, profile=study)
+            study.study.check(data, key, cases, info, keys, study.POLICIES)
+            data["validation"]["dependencies.py"] = "unreviewed"
+            with self.assertRaises(ValueError):
+                study.study.check(data, key, cases, info, keys, study.POLICIES)
+
     def test_readbacks_include_rejections_and_mutable_bytes(self):
         folder = study.held.BASE
         report = study.held.source.read(folder/"audit.json", study.AUDIT)
@@ -22,6 +34,18 @@ class PreviewReceipts(unittest.TestCase):
         folder = study.held.BASE
         preview = study.held.source.read(folder/"preview.json",
             "966729ca9235375eaff8841e68bb134d6dec6d797524d3586b4e4f9b64097756")
+        selected = study.held.source.read(folder/"selected.json",
+            "e74282622e831aba408854fa16229305a648f32b81ebead5330a4c6c3abf3c54")
+        self.assertEqual(list(preview), list(selected))
+        for key, previous in preview.items():
+            current = selected[key]
+            if previous.get("mode") == "development":
+                self.assertEqual(current["policy"], "ABauto25")
+                for field in ("revision", "mode", "reference", "candidate", "pages", "clean_passes",
+                              "retained_passes", "verified", "bytes", "warnings"):
+                    self.assertEqual(current[field], previous[field])
+                self.assertEqual([s["path"] for s in previous["passes"]], [s["path"] for s in current["passes"]])
+        preview = selected
         for k in ("stale", "cancel", "error"):
             self.assertEqual(preview[k], {"status": "failed", "preserved": preview["external"]["sha256"]})
         for r in preview.values():

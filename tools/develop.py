@@ -72,7 +72,8 @@ class Preview:
         env = self.trees.arms["B"]
         check((env.get("SOURCE_DATE_EPOCH"), env.get("FORCE_SOURCE_DATE"), env.get("TZ")) ==
               ("1735689600", "1", "UTC"), "Missing deterministic profile clock")
-        self.session = self.stack.enter_context(engine.Candidate(self.args.profile, self.setup["stock"]))
+        # Keep the unproven windowed monitor in the paired trials only.
+        self.session = self.stack.enter_context(engine.adaptive25.Bounded(self.args.profile, self.setup["stock"]))
         self.names = names
 
     def native(self, snapshot, deadline):
@@ -114,7 +115,7 @@ class Preview:
               cli.digest(self.setup["stock"]) == self.engine.STOCK, "Engine changed")
         pdf = current/(stem+".pdf")
         check(not pdf.is_symlink() and cli.digest(pdf) == row["pdf_sha256"], "PDF changed")
-        note = dict(mode="development", verified=True, status="verified", revision=row["revision"],
+        note = dict(mode="development", policy="ABauto25", verified=True, status="verified", revision=row["revision"],
                     output=pdf.name, pages=row["pages"], sha256=row["pdf_sha256"], bytes=row["bytes"],
                     reference=self.engine.STOCK, candidate=self.engine.BINARY, epoch=1735689600,
                     clean_passes=original["passes"], retained_passes=stock["passes"],
@@ -130,8 +131,8 @@ class Preview:
         deadline = time.monotonic()+args.timeout
         cli.check_request(deadline, args.cancel_file)
         why = None
+        snapshot = inputs(self.root, args.entry)
         if args.profile:
-            snapshot = inputs(self.root, args.entry)
             try:
                 return self.native(snapshot, deadline)
             except PROFILE_ERRORS as exc:
@@ -148,7 +149,7 @@ class Preview:
             cli.check_request(deadline, args.cancel_file)
             options = argparse.Namespace(**vars(args))
             options.timeout = deadline-time.monotonic()
-            result = cli.compile_entry(bench, options, runtime, self.root, self.output)
+            result = cli.compile_entry(bench, options, runtime, self.root, self.output, expected_sources=snapshot)
         finally:
             bench.ENV.clear()
             bench.ENV.update(previous)

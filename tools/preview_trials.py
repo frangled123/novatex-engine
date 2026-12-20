@@ -21,7 +21,12 @@ SOURCES = {
 DIRECT = {k: v for k, v in study.DIRECT.items() if k not in ("withdraw", "pool")}
 SETS = study.bench.SETS
 POLICIES = study.bench.POLICY + study.POLICIES
-PINS = {}
+PINS = {
+    "empty": "5fd04590ace98cfc507f621bbf27cf0398f9fbef2806b01f881bc77a01d1c523",
+    "held": "826cf1608a48dea4670b63b574d0bc01eebdf814aaf32f5e047e9712f564668e",
+    "main": "bd942d5afa80eb8ae25397bfb988c9c37b888f3dfaf2edc2baa8d0cd20fb51b7",
+    "repeat": "195b1f1a591fb5a2fe70add631361a62847849214615c21076cb46df67f800d8",
+}
 AUDIT = "3a9038e51b72103afe06c87605981195a06319ef9ec14b9e7cf7a9389c9851f3"
 
 

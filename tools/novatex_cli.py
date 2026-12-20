@@ -213,13 +213,14 @@ def compare(bench, a, b):
                                       if a[k] != b[k]]
 
 
-def compile_entry(bench, args, runtime, root, output, session=None):
+def compile_entry(bench, args, runtime, root, output, session=None, *, expected_sources=None):
     start = time.monotonic()
     deadline = start + args.timeout
     installation = session.installation if session else None
     original = installation.launcher if installation else bench.executable("lualatex")
     job = args.entry.stem
     files = snapshot(root, job)
+    check(expected_sources is None or files == expected_sources, "Source revision changed during setup")
     check(Path(args.entry.name) in files, "Missing source")
     revision = bench.measurements.digest(sorted((p.as_posix(), h) for p, h in files.items()))
     calls = []

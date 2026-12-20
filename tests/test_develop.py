@@ -66,6 +66,19 @@ class Development(unittest.TestCase):
                 self.preview.build()
             fallback.assert_not_called()
 
+    def test_edit_during_runtime_probe_cannot_retarget_fallback(self):
+        def probe(bench):
+            self.entry.write_bytes(b"edit during setup")
+            return {}
+
+        with patch.object(dev, "supported", return_value=False), redirect_stderr(StringIO()), \
+                patch.object(dev.cli, "check_runtime", side_effect=probe), \
+                patch.object(dev.bench, "executable", return_value="lualatex"), \
+                patch.object(dev.cli, "build") as build:
+            with self.assertRaisesRegex(RuntimeError, "revision changed during setup"):
+                self.preview.build()
+            build.assert_not_called()
+
     def test_cancel_during_native_attempt_cannot_publish_fallback(self):
         self.args.cancel_file = self.root.parent/"cancel"
 
