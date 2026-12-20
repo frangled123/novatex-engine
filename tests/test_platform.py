@@ -11,12 +11,39 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from tools import bench, build_twins, check_platform, measurements, session, setup_portable, windows_twins
 
 
 class PlatformControls(unittest.TestCase):
+    def test_private_font_tree_uses_only_registered_files(self):
+        self.assertNotIn("fandol", setup_portable.PACKAGES)
+        self.assertEqual(sum(n.endswith(".otf") for n in setup_portable.FANDOL), 6)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "test.zip"
+            valid = b"font fixture"
+            keys = {"Song.otf": hashlib.sha256(valid).hexdigest(), "COPYING": hashlib.sha256(b"GPL").hexdigest()}
+            with patch.object(setup_portable, "FANDOL", keys):
+                for data in (None, b"changed", b"GPL"):
+                    with zipfile.ZipFile(archive, "w") as z:
+                        z.writestr("fandol/Song.otf", valid)
+                        z.writestr("fandol/../../unexpected", b"extra")
+                        if data:
+                            z.writestr("fandol/COPYING", data)
+                    if data != b"GPL":
+                        with self.assertRaises(ValueError):
+                            setup_portable.install_fandol(root / "tex", archive)
+                        self.assertFalse((root / "tex").exists())
+                    else:
+                        setup_portable.install_fandol(root / "tex", archive)
+            local = root / "tex/texmf-local"
+            self.assertEqual((local / "fonts/opentype/public/fandol/Song.otf").read_bytes(), valid)
+            self.assertEqual((local / "doc/fonts/fandol/COPYING").read_bytes(), b"GPL")
+            self.assertFalse((root / "unexpected").exists())
+
     def test_snapshot_catalog_distinguishes_missing_metadata_from_a_real_entry(self):
         data = (b"name 00texlive.config\n\nname tenkana.x86_64-linux\nrevision 20\n"
                 b" bin/x86_64-linux/tenkana\n\nname unrelated\nrevision 99\n")
