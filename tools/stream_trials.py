@@ -17,7 +17,11 @@ SETS = {k: study.bench.SETS[k] for k in ("main", "repeat", "empty")}
 OPTIONS = dict(binary=BINARY, direct=DIRECT, policies=study.bench.POLICY, account_wall=True)
 PAIRS = (("bulk", "withdraw"), ("withdraw", "stream"), ("bulk", "stream"),
          ("bulk", "ABauto25"), ("ABauto25", "stream"))
-PINS = {}
+PINS = {
+    "main": "76a1c3c301e9cf573eeb08067821bcb5ce836fc2665729a48eae1c96d6568204",
+    "repeat": "8fa77d749a0b96e8d633019a874cf93a4ffb9d0d7d6e5486df8c3e6f169ec941",
+    "empty": "14715e07c859716f80ad0a379d38cd6c3a7079bccef2fe9fdb4195a83168bea6",
+}
 
 
 if __name__ == "__main__":
