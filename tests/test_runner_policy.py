@@ -27,8 +27,11 @@ class HostedPolicy(unittest.TestCase):
             self.assertNotRegex(text, r"(?im): write *$|upload-artifact|actions/cache|secrets\.")
             jobs = re.split(r"(?m)^  [\w-]+:\n", text.split("\njobs:\n", 1)[1])[1:]
             self.assertTrue(jobs)
-            for job in jobs:
-                self.assertEqual(re.findall(r"(?m)^    if: (.*)$", job), [GUARD])
+            names = re.findall(r"(?m)^  ([\w-]+):\n", text.split("\njobs:\n", 1)[1])
+            for name, job in zip(names, jobs, strict=True):
+                gate = file.name == "reference.yml" and name == "pdf"
+                expected = ("always() && " if gate else "") + GUARD
+                self.assertEqual(re.findall(r"(?m)^    if: (.*)$", job), [expected])
                 self.assertRegex(job, r"(?m)^    timeout-minutes: \d+$")
                 target, = re.findall(r"(?m)^    runs-on: (.*)$", job)
                 if target == "${{ matrix.label }}":
@@ -50,6 +53,23 @@ class HostedPolicy(unittest.TestCase):
                     self.assertRegex(action, r"^actions/checkout@[0-9a-f]{40}$")
                 self.assertEqual(job.count("actions/checkout@"), job.count("persist-credentials: false"))
         self.assertEqual(labels, ALLOWED)
+
+    def test_pdf_requires_native_experiments_and_browser_even_after_failure(self):
+        text = (ROOT / ".github/workflows/reference.yml").read_text()
+        jobs = dict(re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)", text.split("\njobs:\n", 1)[1]))
+        self.assertEqual(set(jobs), {"native", "experiments", "browser", "pdf"})
+        self.assertIn("tools/check_rolling.py", jobs["native"])
+        self.assertIn("tools/check_canopy.py", jobs["experiments"])
+        self.assertIn("tools/check_wasm.py", jobs["browser"])
+        self.assertIn("tools/bench_workers.py", jobs["browser"])
+        gate = jobs["pdf"]
+        self.assertIn("    needs: [native, experiments, browser]\n", gate)
+        self.assertNotIn("continue-on-error", text)
+        for job in ("native", "experiments", "browser"):
+            self.assertIn("tools/build_twins.py", jobs[job])
+            self.assertIn(job.upper()+": ${{ needs."+job+".result }}", gate)
+        self.assertTrue(gate.strip().endswith(
+            'test "$NATIVE" = success && test "$EXPERIMENTS" = success && test "$BROWSER" = success'))
 
     def test_excerpts_do_not_evaluate_embedded_script_or_follow_off_site_redirects(self):
         reader = runner_policy.Excerpts()
