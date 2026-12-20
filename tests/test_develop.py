@@ -56,6 +56,26 @@ class Development(unittest.TestCase):
                 self.assertIn("unavailable", row["reason"])
                 self.assertEqual(build.call_count, 1)
 
+    def test_profile_resolution_failure_reaches_verified_fallback(self):
+        resolve = Path.resolve
+
+        def restricted(path, *args, **kwargs):
+            if path == self.args.profile:
+                raise PermissionError("profile inaccessible")
+            return resolve(path, *args, **kwargs)
+
+        argv = ["develop.py", str(self.entry), "--output", str(self.output), "--profile", str(self.args.profile)]
+        with patch.object(dev.sys, "argv", argv), patch.object(Path, "resolve", restricted), \
+                patch.object(dev, "supported", return_value=True), redirect_stdout(StringIO()) as out, \
+                redirect_stderr(StringIO()), patch.object(dev.cli, "check_runtime", return_value={}), \
+                patch.object(dev.cli, "compile_entry", return_value={"verified": True}) as full:
+            self.assertEqual(dev.main(), 0)
+        row = json.loads(out.getvalue())
+        self.assertEqual(row["mode"], "full-fallback")
+        self.assertIn("profile inaccessible", row["reason"])
+        self.assertEqual(full.call_args.kwargs["expected_sources"], dev.inputs(self.root, self.entry))
+        self.assertFalse((self.output/".busy").exists())
+
     def test_source_drift_never_retargets_a_rejected_request(self):
         def drift(*args):
             self.entry.write_bytes(b"after")

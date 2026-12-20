@@ -56,6 +56,9 @@ class Preview:
 
     def start(self, names):
         check(supported(), "Native checkpoint profile unavailable on this host")
+        # Path lookup can itself fail. Keep it inside the per-request fallback boundary.
+        args = self.args
+        args.profile, args.twins, args.probe = (p.resolve(strict=True) for p in (args.profile, args.twins, args.probe))
         if __package__:
             from . import preview_engine as engine
         else:
@@ -199,8 +202,6 @@ def main():
     args = p.parse_args()
     if args.entry.suffix != ".tex" or args.timeout <= 0:
         p.error("Expected a .tex entry and a positive timeout")
-    if args.profile:
-        args.twins, args.probe, args.profile = (x.resolve() for x in (args.twins, args.probe, args.profile))
     return serve(args, sys.stdin if args.session else ["1"])
 
 

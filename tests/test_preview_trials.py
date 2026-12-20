@@ -25,10 +25,19 @@ class PreviewReceipts(unittest.TestCase):
         self.assertEqual(summary["independent"]["revisions"], 28)
         for row in summary.values():
             self.assertEqual(row["identical_clean"], row["revisions"])
-        first = next(iter(report["independent"].values()))["launches"][0][0]
-        first["validation"]["window_bytes"] = first["validation"]["compared_bytes"]+1
-        with self.assertRaisesRegex(ValueError, "Window accounting"):
-            study.validate(report)
+
+    def test_launch_counters_after_digest_check(self):
+        # Mutate the decoded launch, without reading the frozen file again.
+        report = study.held.source.read(study.held.BASE/"audit.json", study.AUDIT)
+        launch = next(s for c in report["independent"].values() for seq in c["launches"]
+                      for s in seq if s["validation"].get("window_bytes", 0) > 0)
+        original = launch["validation"]
+        for field, value, reason in (("window_bytes", 1, "Window accounting"),
+                                     ("window_bytes", original["compared_bytes"]+1, "Window accounting"),
+                                     ("compare_ns", 10**13, "observer read clocks")):
+            launch["validation"] = {**original, field: value}
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, reason):
+                study.validate(report)
 
     def test_output_survives_rejected_requests(self):
         folder = study.held.BASE

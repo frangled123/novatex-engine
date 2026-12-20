@@ -30,6 +30,27 @@ def natural(n):
     return type(n) is int and n >= 0
 
 
+def observer_work(counts, *, legacy=False, window=None):
+    """Lower bound on guard time, excluding selection and process disposal."""
+    fields = lab.dependencies.metrics().keys()
+    need(isinstance(counts, dict) and all(map(natural, counts.values())), "Invalid observer data")
+    if window is not None and "window_bytes" in counts:
+        # Window.compare records entire files, not buffer-sized multiples.
+        fields = fields | {"window_bytes"}
+        need(window <= counts["window_bytes"] <= counts.get("compared_bytes", 0), "Window accounting")
+    need((counts.keys() == fields or legacy and counts.keys() == fields-{"idle_probes"})
+         and counts["retained_bytes"] <= lab.dependencies.LIMIT, "Invalid observer fields or memory")
+    # Only external checks compare prior contents. Hashing can also happen
+    # during initial binding. Drains overlap preflight, binding or checks,
+    # but never file reads. Directory scans are outside all of these.
+    outer = counts["bind_ns"] + counts["external_ns"]
+    reads = counts["hash_ns"] + counts["compare_ns"]
+    need(counts["compare_ns"] <= counts["external_ns"] and reads <= outer and
+         (not counts["compared_bytes"] or counts["compare_ns"]) and
+         (not counts["hashed_bytes"] or counts["hash_ns"]), "Invalid observer read clocks")
+    return max(outer + counts["preflight_ns"], reads + counts["events_ns"]) + counts["directory_ns"]
+
+
 def check_guard(item, name, strict):
     idle, samples, rounds = item["idle"], item["guard"], item["passes_detail"]
     need(isinstance(idle, dict) and idle.keys() == {"Rss", "Pss", "Private_Dirty"} and
@@ -48,17 +69,8 @@ def check_guard(item, name, strict):
             need(counts is None, "Unexpected observer data")
             budget += limit
             continue
-        fields = lab.dependencies.metrics().keys()
-        need(isinstance(counts, dict) and (counts.keys() == fields or
-             strict and counts.keys() == fields-{"idle_probes"}) and
-             all(map(natural, counts.values())) and counts["retained_bytes"] <= lab.dependencies.LIMIT,
-             "Invalid observer data")
-        # Hash/compare and event processing are nested in other measurements.
-        # Check disjoint intervals separately, without adding them twice.
-        outer = counts["bind_ns"] + counts["external_ns"]
-        reads = counts["hash_ns"] + counts["compare_ns"]
-        work = max(outer + counts["preflight_ns"], reads + counts["events_ns"]) + counts["directory_ns"]
-        need(reads <= outer and work <= elapsed and work + counts["reap_ns"] <= limit,
+        work = observer_work(counts, legacy=strict)
+        need(work <= elapsed and work + counts["reap_ns"] <= limit,
              "Observer work exceeds pass budget")
         budget += counts["reap_ns"]
     return budget

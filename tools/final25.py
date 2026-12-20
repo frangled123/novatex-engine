@@ -8,8 +8,9 @@ import json
 from pathlib import Path
 
 if __package__:
-    from . import measure25 as bench, results25 as results
+    from . import guard_results, measure25 as bench, results25 as results
 else:
+    import guard_results
     import measure25 as bench
     import results25 as results
 
@@ -80,7 +81,7 @@ def reduce_case(raw):
     return case
 
 
-def validate_case(key, c, spec):
+def validate_case(key, c, spec, *, window=None):
     index, kind, failed, revisions, registered = spec
     need(c["index"] == index and c["group"] == kind and c["failed"] == failed and
          [a[:3] for a in c["audit"]] == revisions and proof.sha(c["raw"]), "Different project "+key)
@@ -105,16 +106,18 @@ def validate_case(key, c, spec):
         need(prior == registered[i], "Original control changed")
         for j, (p, s) in enumerate(zip(rounds, steps)):
             path, denied, live = p[0], p[6], p[0] in ("I", "B")
+            clock = s.get("validation")
+            work = guard_results.observer_work(clock, window=window)
+            check.budget(path, s.get("ns"), s.get("guard"), s.get("select_ns"), work, clock["reap_ns"], denied)
+            # Each retained file can be compared once before and once after execution.
+            # Retirement drops the buffered bytes before the sample is exported.
+            memory = clock["retained_bytes"]
+            active = path in ("B", "I", "F") and not denied
+            limit = memory if active else check.audit.adaptive24.dep.LIMIT
+            need((not memory or active) and clock["compared_bytes"] <= 2*limit, "Impossible validation counters")
             enabled = check.policy(path, s["choice"], s["cause"], denied, s["stop"], s["select_ns"],
                                    False, hint.cause)
             hint.step(s["extension"], s["select_ns"], s["choice"], s["cause"], denied, s["stop"])
-            clock = s["validation"]
-            memory = clock["retained_bytes"]
-            need(all(map(proof.natural, clock.values())) and memory <= check.audit.adaptive24.dep.LIMIT
-                 and (not memory or (path in ("B", "I", "F") and not denied)),
-                 "Impossible validation counters")
-            check.budget(path, s["ns"], s["guard"], s["select_ns"],
-                         clock["preflight_ns"], clock["reap_ns"], denied)
             need(s["candidate"] is enabled and s.get("retired") == denied and s["order"] == stock[2][j]
                  and s["layout"] == (("inherited" if live else "fresh") if enabled else "off")
                  and ("init" in s) == (enabled and not live) and ("dispatch" in s) == enabled
@@ -150,13 +153,13 @@ def gather(paths):
     return dict(identity, cases={k: cases[k] for k in subjects})
 
 
-def validate(report):
+def validate(report, *, window=None):
     subjects, engine = registration()
     need(report["binary"] == engine["binary"] and list(report["cases"]) == list(subjects) and
          len({c["raw"] for c in report["cases"].values()}) == len(subjects) and
          all(report[k] == check.frozen_record()[k] for k in ("trees", "format")), "Lost cohort or mixed engines")
     for k, c in report["cases"].items():
-        validate_case(k, c, subjects[k])
+        validate_case(k, c, subjects[k], window=window)
 
 
 def tallies(cases):

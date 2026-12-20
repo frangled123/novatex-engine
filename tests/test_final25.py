@@ -103,6 +103,34 @@ class Delivery(unittest.TestCase):
                     c["audit"][3][5][0][0] = "B"
                 f.validate_case("routes", c, self.subjects["routes"])
 
+    def test_observer_fields_and_nested_clocks_without_window(self):
+        c = deepcopy(self.cases["logbook"])
+        step = c["launches"][0][0]
+        counters = step["validation"]
+        self.assertNotIn("window_bytes", counters)
+        self.assertGreater(sum(v for k, v in counters.items() if k.endswith("_ns")), step["guard"])
+        f.validate_case("logbook", c, self.subjects["logbook"])
+        for field in counters:
+            for value in (None, -1, True, 0.5):
+                step["validation"] = counters.copy()
+                if value is None:
+                    del step["validation"][field]
+                else:
+                    step["validation"][field] = value
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    f.validate_case("logbook", c, self.subjects["logbook"])
+        reads = counters["bind_ns"] + counters["external_ns"]
+        for field, value in (("compare_ns", counters["external_ns"]+1),
+                             ("hash_ns", reads-counters["compare_ns"]+1),
+                             ("compare_ns", 0), ("hash_ns", 0),
+                             ("compared_bytes", 2*counters["retained_bytes"]+1),
+                             ("events_ns", step["guard"]), ("directory_ns", step["guard"]),
+                             ("external_ns", step["guard"]), ("bind_ns", step["guard"]),
+                             ("preflight_ns", step["guard"]), ("reap_ns", step["guard"])):
+            step["validation"] = {**counters, field: value}
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                f.validate_case("logbook", c, self.subjects["logbook"])
+
     def test_blocks_and_receipts(self):
         for name in ("pdf", "paths", "pass", "repeat", "cpu", "order", "state", "fixed", "close"):
             with self.subTest(name=name), self.assertRaises(ValueError):

@@ -33,16 +33,17 @@ AUDIT = "3a9038e51b72103afe06c87605981195a06319ef9ec14b9e7cf7a9389c9851f3"
 def compact(root):
     f = study.f
     result = f.gather(sorted(root.glob("proof*/proof.json")))
-    f.validate(result)
     raw = f.check.read(root/"independent/history.json")
     study.need(raw["complete"] is True and all(raw[k] == result[k] for k in ("binary", "trees", "format")),
                "Other engines or distribution")
-    return dict(result, independent={k: f.reduce_case(c) for k, c in raw["cases"].items()})
+    report = dict(result, independent={k: f.reduce_case(c) for k, c in raw["cases"].items()})
+    validate(report)
+    return report
 
 
 def validate(report):
     f = study.f
-    f.validate(report)
+    f.validate(report, window=preview_engine.WINDOW)
     stock = held.source.read(held.BASE/"stock.json", held.STOCK)
     edits = held.source.read(held.BASE/"edits.json", held.EDITS)
     added = report["independent"]
@@ -54,15 +55,16 @@ def validate(report):
         study.need(len(rows) == 4 and rows[0] == stock[key] and
                    all(len({r[j] for r in rows}) == 4 for j in (2, 3)), "Lost or invisible edits")
         revisions = [["first" if not j else "revision-"+str(j), r[3], r[0]] for j, r in enumerate(rows)]
-        f.validate_case(key, c, (i, "independent29", None, revisions, rows))
+        f.validate_case(key, c, (i, "independent29", None, revisions, rows), window=preview_engine.WINDOW)
     data = {}
     for group in ("cases", "independent"):
         subjects = report[group].values()
         stats = [s["validation"] for c in subjects for seq in c["launches"] for s in seq]
-        study.need(any(r.get("window_bytes") for r in stats) and all(
-            r.get("window_bytes", 0) <= r["compared_bytes"] for r in stats), "Window accounting")
-        data[group] = dict(f.tallies(subjects), **{
-            k: sum(r.get(k, 0) for r in stats) for k in ("window_bytes", "compared_bytes", "compare_ns")})
+        window = sum(r.get("window_bytes", 0) for r in stats)
+        study.need(window > 0, "Window accounting")
+        data[group] = dict(f.tallies(subjects), window_bytes=window,
+                           compared_bytes=sum(r["compared_bytes"] for r in stats),
+                           compare_ns=sum(r["compare_ns"] for r in stats))
     return data
 
 
@@ -73,7 +75,6 @@ def audit():
     args = p.parse_args()
     if args.source:
         report = compact(args.source)
-        validate(report)
         with args.path.open("x") as output:
             json.dump(report, output, separators=(",", ":"))
             output.write("\n")
