@@ -66,7 +66,13 @@ class HostedPolicy(unittest.TestCase):
         self.assertIn("    needs: [native, experiments, browser]\n", gate)
         self.assertNotIn("continue-on-error", text)
         for job in ("native", "experiments", "browser"):
-            self.assertIn("tools/build_twins.py", jobs[job])
+            # The first LuaLaTeX invocation populates the job-private font cache.
+            # Every subsequent read-order comparison needs a primed pair.
+            job_text = jobs[job]
+            self.assertLess(job_text.index("tools/build_twins.py"), job_text.index("tools/check_twins.py"))
+            for probe in ("tools/check_tokens.py", "tools/check_wasm.py"):
+                if probe in job_text:
+                    self.assertLess(job_text.index("tools/check_twins.py"), job_text.index(probe))
             self.assertIn(job.upper()+": ${{ needs."+job+".result }}", gate)
         self.assertTrue(gate.strip().endswith(
             'test "$NATIVE" = success && test "$EXPERIMENTS" = success && test "$BROWSER" = success'))
