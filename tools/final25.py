@@ -206,6 +206,8 @@ def pack(raw, case, expected, direct=bench.DIRECT):
     item = check.old.compact(group, case["audit"], expected["cold"], arms=arms, stateless=direct)
     item.pop("audit", None)
     rows = group["rows"]
+    if expected.get("account_wall"):
+        item["request_ns"] = [r["request_ns"] for r in rows]
     item.update(raw=proof.digest(raw), receipts=[proof.receipt(r) for r in rows if r["arm"] == "stock"],
                 rounds=[[[s[0] for s in r["passes_detail"]], r["dispatch"], r["published"]] for r in rows],
                 usage=[r["usage"] for r in rows if r["arm"] in direct],
@@ -223,6 +225,11 @@ def validate_group(g, case, info, stateless=bench.DIRECT, policies=bench.POLICY)
          len(g["receipts"]) == n*2 and g["receipts"][:n] == g["receipts"][n:] and
          len(g["rounds"]) == count and proof.sha(g["raw"]), "Wrong series or block")
     check.old.revisions(g, case["audit"], cold)
+    if info.get("account_wall"):
+        walls = g.get("request_ns", [])
+        flat = [row for block in g["blocks"] for step in block["steps"] for row in step]
+        need(len(walls) == len(flat) == count and all(type(t) is int and t >= r[2]
+             for t, r in zip(walls, flat)), "Missing request time or shorter than delivery")
     receipts = iter(g["receipts"])
     process = iter(g["rounds"])
     direct, manifest = [], []
