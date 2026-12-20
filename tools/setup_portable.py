@@ -60,6 +60,20 @@ def fetch(url, target):
                     "--retry", "2", "--max-time", "120", "-o", target, url], check=True)
 
 
+def provision_fandol(tex, selected):
+    archive = DEST / "fandol.zip"
+    for mirror in dict.fromkeys((selected, *MIRRORS)):
+        base = mirror.removesuffix("/systems/texlive/tlnet")
+        try:
+            fetch(base + "/obsolete/fonts/fandol.zip", archive)
+        except subprocess.CalledProcessError:
+            continue
+        # Never retry a content or integrity failure as a transport issue.
+        install_fandol(tex, archive)
+        return
+    raise RuntimeError("No reachable Fandol archive")
+
+
 def download_installer():
     name = "install-tl.zip" if WINDOWS else "install-tl-unx.tar.gz"
     installer = DEST / name
@@ -112,9 +126,7 @@ def install_tex():
     os.environ["PATH"] = str(binary) + os.pathsep + os.environ["PATH"]
     tlmgr = binary / ("tlmgr.bat" if WINDOWS else "tlmgr")
     subprocess.run([tlmgr, "--repository", mirror, "install", *PACKAGES], check=True, timeout=900)
-    archive = DEST / "fandol.zip"
-    fetch("https://ctan.math.illinois.edu/obsolete/fonts/fandol.zip", archive)
-    install_fandol(tex, archive)
+    provision_fandol(tex, mirror)
     subprocess.run(["mktexlsr"], check=True)
     for name, digest in FANDOL.items():
         if name.endswith(".otf"):

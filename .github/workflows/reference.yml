@@ -10,7 +10,7 @@ concurrency:
   group: reference-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  pdf:
+  native:
     if: github.repository == 'frangled123/novatex-engine' && github.event.repository.id == 1494887121 && github.event.repository.visibility == 'public' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 55
@@ -124,6 +124,41 @@ jobs:
           python3 tools/bench_font_index.py --twins out/twins --smoke --file-only --output out/index
           python3 tools/bench_experiment.py format --suite-jobs 2 --output out/format-controls
           python3 tools/bench_experiment.py format --case math --output out/format-smoke
+      - name: Show native build diagnostics on failure
+        if: failure()
+        run: |
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes,dispatch,readahead,argument,slots}/candidate/build.log; do
+            if test -f "$file"; then tail -n 25 "$file"; fi
+          done
+
+  experiments:
+    if: github.repository == 'frangled123/novatex-engine' && github.event.repository.id == 1494887121 && github.event.repository.visibility == 'public' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PIP_NO_CACHE_DIR: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Record public runner and billing policy for review
+        timeout-minutes: 2
+        run: python3 tools/runner_policy.py
+      - name: Provision TeX Live and Poppler
+        run: sudo sh tools/setup-linux.sh
+      - name: Install PDF readers in the job workspace
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: -r requirements-pdf.txt
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+      - name: Build pinned LuaHBTeX and the independently named candidate
+        run: |
+          mkdir -p out
+          commit=$(python3 -c 'import json; print(json.load(open("upstream.json"))["commit"])')
+          curl -fsSL --proto '=https' --retry 3 -o out/texlive-source.tar.gz \
+            "https://codeload.github.com/TeX-Live/texlive-source/tar.gz/$commit"
+          python3 tools/build_twins.py --archive out/texlive-source.tar.gz --jobs 4
       - name: Verify macro token spans, scanner order and diagnostic context
         run: |
           gcc -std=c11 -O2 -Wall -Wextra -Werror tests/token_control.c -o out/token-control
@@ -171,6 +206,41 @@ jobs:
           wait "$canopy" || status=1
           cat out/canopy.log
           test "$status" = 0
+      - name: Show native build diagnostics on failure
+        if: failure()
+        run: |
+          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes,dispatch,readahead,argument,slots}/candidate/build.log; do
+            if test -f "$file"; then tail -n 25 "$file"; fi
+          done
+
+  browser:
+    if: github.repository == 'frangled123/novatex-engine' && github.event.repository.id == 1494887121 && github.event.repository.visibility == 'public' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PIP_NO_CACHE_DIR: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Record public runner and billing policy for review
+        timeout-minutes: 2
+        run: python3 tools/runner_policy.py
+      - name: Provision TeX Live and Poppler
+        run: sudo sh tools/setup-linux.sh
+      - name: Install PDF readers in the job workspace
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: -r requirements-pdf.txt
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+      - name: Build pinned LuaHBTeX and the independently named candidate
+        run: |
+          mkdir -p out
+          commit=$(python3 -c 'import json; print(json.load(open("upstream.json"))["commit"])')
+          curl -fsSL --proto '=https' --retry 3 -o out/texlive-source.tar.gz \
+            "https://codeload.github.com/TeX-Live/texlive-source/tar.gz/$commit"
+          python3 tools/build_twins.py --archive out/texlive-source.tar.gz --jobs 4
       - name: Cross-compile the pinned source and check disposable browser profiles
         timeout-minutes: 22
         run: |
@@ -192,12 +262,9 @@ jobs:
           wait "$control" || status=1
           cat out/control-session.log
           test "$status" = 0
-      - name: Show native build diagnostics on failure
+      - name: Show browser build diagnostics on failure
         if: failure()
         run: |
-          for file in out/twins/{reference/build,formats/init,candidate/build}.log out/{profile,session,format,tokens,nodes,dispatch,readahead,argument,slots}/candidate/build.log; do
-            if test -f "$file"; then tail -n 25 "$file"; fi
-          done
           if test -f out/wasm/build.log; then
             grep -E 'error:|not found|undefined symbol|\*\*\*' out/wasm/build.log | tail -n 12 || true
             tail -n 12 out/wasm/build.log
@@ -205,3 +272,18 @@ jobs:
           for file in out/browser/*/*/*/browser.log; do
             if test -f "$file"; then tail -n 12 "$file"; fi
           done
+
+  pdf:
+    needs: [native, experiments, browser]
+    if: always() && github.repository == 'frangled123/novatex-engine' && github.event.repository.id == 1494887121 && github.event.repository.visibility == 'public' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require all three suites to succeed
+        env:
+          NATIVE: ${{ needs.native.result }}
+          EXPERIMENTS: ${{ needs.experiments.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          printf 'native=%s experiments=%s browser=%s\n' "$NATIVE" "$EXPERIMENTS" "$BROWSER"
+          test "$NATIVE" = success && test "$EXPERIMENTS" = success && test "$BROWSER" = success
