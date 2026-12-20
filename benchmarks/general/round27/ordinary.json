@@ -1,0 +1,174 @@
+{
+ "binary": "a5d93d273af415abb64a16b35c82cadeeddf1b908ca999ea5eac84f36b927e66",
+ "stock": "a42d5f5f1aa57b538abbc7b9c24c64792fe7aae2c1f0a0eb16fbd2f2498f2a28",
+ "tests": {
+  "edge": {
+   "pdf": "91ac5b08d298ad90041e9b52c91476a7b162ce9796b53b32073f437346535be8",
+   "proof": "39496381852e1dc390025dbbd121b8ccb289ecf15e6ac1d49dc376076ff61575",
+   "marks": [
+    [
+     "ARENA-ID 361719",
+     "ARENA-ID 361730"
+    ],
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "passes": 2,
+   "modes": {
+    "packet": [
+     null,
+     null
+    ],
+    "fused": [
+     null,
+     null
+    ],
+    "once": [
+     null,
+     null
+    ]
+   }
+  },
+  "direct": {
+   "pdf": "32ddbb74cb5eda2d1c5c3e8dc23fc8520ab7a5ff8883c6d9e6d4178396883f21",
+   "proof": "f75129f09f02c270a5e8fa89f35f703ef607fed9de45262b2e8e60ba5cabdc35",
+   "marks": [
+    [],
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "passes": 2,
+   "modes": {
+    "packet": [
+     null,
+     null
+    ],
+    "fused": [
+     null,
+     null
+    ],
+    "once": [
+     null,
+     null
+    ]
+   }
+  },
+  "stress": {
+   "pdf": "5f0dbab181ed98b2a468e6f8f6b5ca4bb0b71c080d8f6182fe0fe15dea80096a",
+   "proof": "ac35d4ffabe6ca3057d83ebf9cacbdece8002fdfcdf955eaf18276eadaf98267",
+   "marks": [
+    [
+     "ARENA-ID 361723",
+     "ARENA-ID 361748"
+    ],
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "passes": 2,
+   "modes": {
+    "packet": [
+     null,
+     null
+    ],
+    "fused": [
+     null,
+     null
+    ],
+    "once": [
+     null,
+     null
+    ]
+   }
+  },
+  "trace": {
+   "pdf": "e772f860c3a441e8ca2a2b6c34987c25ec1e865c98519230738ffa41f579de0a",
+   "proof": "a98b570c92724acc749f2d7447811751828ef23a1d6b4b24949a1a1814db3c47",
+   "marks": [
+    [
+     "FRAME-ID 361744",
+     "FRAME-ID 361767",
+     "FRAME-ID 361607"
+    ],
+    "16bd86237846d7fb9a45a9cf75c9dba1f683df2dbe0d1013211e097bcb3df4e8"
+   ],
+   "passes": 2,
+   "modes": {
+    "packet": [
+     null,
+     null
+    ]
+   }
+  },
+  "math": {
+   "pdf": "32b5179cb30e81729a373361dc17d82a8b62971cf35412a81d34edfcad366ace",
+   "proof": "d1d67f0f1fac1f60b49ac6e481e3f28ce452fdf364a103f939068a4455aded7a",
+   "marks": [
+    [],
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "passes": 2,
+   "modes": {
+    "packet": [
+     null,
+     null
+    ]
+   }
+  },
+  "lua": {
+   "pdf": "20645a9bcfeb63a82359b568cf9077a2b192f24999b5d973db097155f33162f5",
+   "proof": "c515ddbbe8dffcf2146861f572160b487d5f9d64d8bb9c73b6a96b1f18c71ee2",
+   "marks": [
+    [],
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "passes": 2,
+   "modes": {
+    "packet": [
+     null,
+     null
+    ]
+   }
+  },
+  "drawing": {
+   "pdf": "348f292890b6377de947d7699cd3622640b25c879efa748ee9e7235b2f9fd12d",
+   "proof": "1f924d0872c12c619a058f134425cf199f48f97e9506a22ea2b36001e0d6d6c0",
+   "marks": [
+    [],
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "passes": 2,
+   "modes": {
+    "packet": [
+     null,
+     null
+    ],
+    "fused": [
+     null,
+     null
+    ],
+    "once": [
+     null,
+     null
+    ]
+   }
+  },
+  "cjk": {
+   "pdf": "545a63e5a122839e48e1f60d021b049645ac91c197e592dc3b98e6e70bddc1ee",
+   "proof": "ed4974abcd888f350451e23a3326178a8552e016e75d236164d0a835fff32766",
+   "marks": [
+    [],
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "passes": 2,
+   "modes": {
+    "packet": [
+     null,
+     null
+    ]
+   }
+  }
+ },
+ "faults": [
+  "./main.tex:3: Paragraph ended before \\m was complete.\n<to be read again> \n                   \\par \nl.3 \\def\\m#1{#1}\\def\\f{\\m{start\\par stop}}\\f",
+  "./main.tex:3: Argument of \\m has an extra }.\n<inserted text> \n                \\par \nl.3 \\def\\m#1end{#1}\\def\\f{\\m{a}en}\\f}",
+  "./main.tex:3: Use of \\m doesn't match its definition.\n\\f ->\\m abd\n           {T}\nl.3 \\def\\m abc#1{#1}\\def\\f{\\m abd{T}}\\f"
+ ],
+ "complete": true
+}
