@@ -29,7 +29,8 @@ class Fresh(bench.Fresh):
 
     def __call__(self, *args):
         sample, raw, end = super().__call__(*args)
-        need(b"NVPOOL " not in raw and b"NovaTeX " not in raw, "Probe or engine fallback")
+        need(b"NVPOOL " not in raw and b"NVSTREAM " not in raw and b"NovaTeX " not in raw,
+             "Probe or engine fallback")
         return sample, raw, end
 
 
@@ -43,21 +44,23 @@ class Session(bench.audit.ENGINE):
         return sample, raw, end
 
 
-def header(label, direct=DIRECT, binary=BINARY, *, policies=POLICIES, profile=None):
+def header(label, direct=DIRECT, binary=BINARY, *, policies=POLICIES, profile=None, account_wall=False):
     _, version = f.registration()
     info = f.header("empty" if label == "empty" else "repeat" if label == "repeat" else "main", version)
     info["builds"]["kernel"] = binary
     info.update(series=label, arms=[*direct, *policies], switches=direct)
     if profile:
         info.update(validation=profile.SOURCES)
+    if account_wall:
+        info.update(account_wall=True)
     return info
 
 
 def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, extension=None,
-            policies=POLICIES, profile=None):
+            policies=POLICIES, profile=None, account_wall=False):
     twins, out = args.twins.resolve(), args.output.resolve()
     engines = tuple(p.resolve() for p in (args.previous, args.checkpoint, args.bulk, args.kernel))
-    expected = header(args.series, direct, binary, policies=policies, profile=profile)
+    expected = header(args.series, direct, binary, policies=policies, profile=profile, account_wall=account_wall)
     need(set(direct) == set(DIRECT) or extension or profile, "Unregistered intervention")
 
     def verify():
@@ -76,7 +79,7 @@ def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, e
         if arm in direct:
             pos = {"ZL": 0, "NL": 1, "NLUF": 1, "bulk": 2}.get(arm, 3)
             return engines[pos], Fresh(direct[arm])
-        if arm in bench.POLICY and profile:
+        if arm in bench.POLICY:
             return bench.start(arm, stack, setup, engines)
         need(arm in POLICIES, "Unknown policy")
         runner = session(engines[-1], setup["stock"], adapt=arm == POLICIES[1])
@@ -87,6 +90,7 @@ def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, e
     items = {r[0]: (i, r) for i, r in enumerate(bench.audit.versions(args))}
     proof = f.read(f.DATA/"round25/audit25.json", "audit", False)
     with bench.m.v.lab.lab(args, out) as (work, setup, trees):
+        setup = dict(setup, account_wall=account_wall)
         need(build.native.sha(setup["stock"]) == expected["builds"]["stock"] and
              expected["host"] == [platform.system(), platform.machine(), platform.release()] and
              expected["trees"] == list(trees.indexes) and expected["format"] == setup["format"], "Host drift")
@@ -109,6 +113,28 @@ def check(data, label, cases, info, keys, policies=POLICIES):
         f.validate_group(g, cases[g["id"]], info, info["switches"], policies)
 
 
+def budgets(data):
+    """Partition request time. Guards are already in launches. Setup and close are per session."""
+    out = {arm: dict(open_close=0, launches=0, publish=0, other_delivery=0, verification_and_driver=0)
+           for arm in data["arms"]}
+    for g in data["groups"]:
+        receipts = iter(zip(g["rounds"], g["request_ns"], strict=True))
+        for block in g["blocks"]:
+            for arm, times in zip(data["arms"], block["costs"], strict=True):
+                out[arm]["open_close"] += sum(times)
+            for step in block["steps"]:
+                for row in step:
+                    (timers, _, _), elapsed = next(receipts)
+                    arm, _, duration = row[:3]
+                    launched = sum(timers)
+                    need(launched + row[8] <= duration <= elapsed, "Overlapping clocks")
+                    out[arm]["launches"] += launched
+                    out[arm]["publish"] += row[8]
+                    out[arm]["other_delivery"] += duration-launched-row[8]
+                    out[arm]["verification_and_driver"] += elapsed-duration
+    return out
+
+
 def summarize(data, new="pool", comparisons=(), policies=POLICIES):
     groups, arms, direct = data["groups"], data["arms"], data["switches"]
     cold = data["cold"]
@@ -128,26 +154,28 @@ def summarize(data, new="pool", comparisons=(), policies=POLICIES):
                deliveries=sum(len(g["rounds"]) for g in groups),
                passes=sum(len(r[0]) for g in groups for r in g["rounds"]),
                identical=sum(r[1] == "=" for g in groups for b in g["blocks"] for s in b["steps"] for r in s))
+    if data.get("account_wall"):
+        out["budget_ns"] = budgets(data)
     for name, phases in f.check.PHASES.items():
         sample = [g for g in groups if name != "tail" or g["id"] in bench.TAIL]
         if not sample or cold and name != "first":
             continue
         table = out[name] = f.comparison(sample, arms, "stock", arms, phases, cold)
         controls = (("withdraw", new), ("bulk", new)) if new else ()
-        for before, after in (*controls, POLICIES, *comparisons):
+        for before, after in (*controls, policies[-2:], *comparisons):
             table[after+"-"+before] = f.comparison(sample, arms, before, [after], phases, cold)[after]
     return out
 
 
 def review(folder, pins, source=None, *, direct=DIRECT, sets=SETS, binary=BINARY,
-           policies=POLICIES, profile=None, **opts):
+           policies=POLICIES, profile=None, account_wall=False, **opts):
     if source:
         need(pins is None, "Export to a new trial folder")
         folder.mkdir()
     cases = f.read(f.DATA/"round25/audit25.json", "audit", False)["cases"]
     seen, output = set(), {}
     for label, keys in sets.items():
-        info = header(label, direct, binary, policies=policies, profile=profile)
+        info = header(label, direct, binary, policies=policies, profile=profile, account_wall=account_wall)
         path = folder/(label+".json")
         if source:
             base = source/label
@@ -164,14 +192,14 @@ def review(folder, pins, source=None, *, direct=DIRECT, sets=SETS, binary=BINARY
             need(g["raw"] not in seen, "Repeated timing")
             seen.add(g["raw"])
         output[label] = summarize(data, policies=policies, **opts)
-        if profile and label == "main":
+        if (profile or account_wall) and label == "main":
             for flag in (False, True):
                 sample = [g for g in data["groups"] if flag == any(
                     p[0] == "B" for step in cases[g["id"]]["audit"] for p in step[5])]
                 output[label]["with_body" if flag else "without_body"] = dict(
                     keys=[g["id"] for g in sample], costs=f.costs(sample, info["arms"], direct, policies),
                     **{a+"-"+b: f.comparison(sample, info["arms"], b, [a], f.check.PHASES["session"], False)[a]
-                       for b, a in (*opts["comparisons"], POLICIES)})
+                       for b, a in (*opts["comparisons"], policies[-2:])})
     print(json.dumps(output, separators=(",", ":")))
 
 

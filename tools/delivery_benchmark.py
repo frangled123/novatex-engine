@@ -103,7 +103,9 @@ def request(group, block, phase, arm, root, setup, trees, entry, files, ref, run
                                s.get("reason") or s.get("retired") if not s.get("resume") else None]
                               for s in samples],
                repeat_ns=sum(s["ns"] for s in samples[1:]))
-    return {k: row[k] for k in ("key", "arm", "phase", "block", "revision", "outcome", "ns", "passes",
+    if setup.get("account_wall"):
+        row["request_ns"] = clock()-before
+    return {k: row[k] for k in ("key", "arm", "phase", "block", "revision", "outcome", "ns", "passes", "request_ns",
                 "bytes", "rss", "guard_ns", "repeat_ns", "passes_detail", "state", "idle", "publish_ns",
                 "pages", "evidence", "differences", "final_read", "write_order", "pdf_sha256",
                 "published", "stamps", "generated", "warnings", "outputs", "visual", "all_reads",
