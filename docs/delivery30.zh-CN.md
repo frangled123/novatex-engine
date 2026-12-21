@@ -145,6 +145,10 @@ python3 tools/bench.py --case all --candidate lualatex
 python3 tools/bench_edits.py --output out/edits-review30.json
 ```
 
+`stream_profile.py review` 默认校验已审查的 profile.json 文件摘要。新采样用 `review 文件路径 --trial`，只放开文件摘要。两种复算都用既有原版构建、格式与树、采样器和 Lua 诊断器核对身份，按第二十五轮的首修订和干净构建核对工程、页数及轮数。目录变化会影响 PDF 尾标识，新采样仍需在采集现场与同目录原版逐字节比较。离线复算无法从摘要重建 PDF。
+
+首次输出页面之前的样本是该轮全部 PC 样本的子集。格式、查找和字体的计时区间可能重叠。只有 Lua 的互斥阶段累加到该次启动总量，重叠视图及目录计数另行验证。两种诊断来自不同进程。复算和续跑都拒绝重复记录，若某条诊断与冻结记录完全相同，还会核对它所属的工程和轮次。全新采样的时钟和直方图无须匹配旧值。
+
 重做需按[第二十五轮](delivery25.zh-CN.md)准备同一批原材料、双引擎、启动探针及三套历史对照，使用[第二十九轮](delivery29.zh-CN.md)相同的文档与发行目录。以下 Bash 示例使用工作区内的相对路径。DOCS 指向 texlive-doc，DIST 指向含 sample2e.tex 的 texmf-dist。更换工具链或内核会触发身份检查。不要把机器间的结果混合。
 
 ```bash
@@ -167,7 +171,7 @@ gcc -std=c11 -Wall -Wextra -Werror -O2 -fsanitize=address,undefined -no-pie \
     -Iengine tests/stream_control.c -o "$r/stream-asan"
 UBSAN_OPTIONS=halt_on_error=1 "$r/stream-asan"
 python3 tools/stream_profile.py "${sources[@]}" --output "$r/profile"
-python3 tools/stream_profile.py review "$r/profile/profile.json"
+python3 tools/stream_profile.py review "$r/profile/profile.json" --trial
 python3 tools/stream_profile.py preview "$r/preview"
 for label in main repeat empty; do
   python3 tools/stream_trials.py "${sources[@]}" "${engines[@]}" \
@@ -177,4 +181,11 @@ python3 tools/stream_trials.py review "$r/compact" --trial --source "$r"
 python3 tools/stream_trials.py review "$r/compact" --trial
 ```
 
-采样器现默认先做准备轮。中断后可给 stream_profile.py 增加 --prefix 指向同一次试验已完整写出的 profile.json，输出到新的空目录。计时只续用已通过完整检查的工程分片。中断在正反配对之间时，应将未完成的分片单独保留，重跑该工程。新试验用 --trial，不能覆盖已冻结证据。
+采样器现默认先做准备轮。中断后可从同一次试验最后一次完整保存的工程继续，使用尚不存在的输出目录。以下命令沿用上面的 Bash 变量。
+
+```bash
+python3 tools/stream_profile.py "${sources[@]}" --prefix "$r/profile/profile.json" --output "$r/resumed"
+python3 tools/stream_profile.py review "$r/resumed/profile.json" --trial
+```
+
+`--prefix` 要求从首个工程开始、依次完成的非空记录。前六份历史记录可以没有 `warmup_changes`。续跑前逐项核对已完成工程和两种诊断，重新核对现场源码及构建身份。完整报告要等十二份工程和资源树全部通过检查后才写出。计时只续用已通过完整检查的工程分片。中断在正反配对之间时，应将未完成的分片单独保留，重跑该工程。新试验不能覆盖已冻结证据。
