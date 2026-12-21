@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Recompute round 32 from compact public observations, without a TeX installation."""
+import argparse
+from collections import Counter, defaultdict
+from hashlib import sha256
+import json
+import math
+from pathlib import Path
+import random
+from statistics import mean, median
+
+DATA = Path(__file__).resolve().parents[1]/"benchmarks/general/round32"
+FIELDS = ("pages pdf size_pt text positions pixels fonts font_resources font_runs mapping geometry "
+          "links label bookmarks structure images gid files warnings").split()
+RELAXED = {"files", "warnings", "font_resources"}
+BODY = {"text", "mapping", "links", "bookmarks", "structure", "label", "images"}
+ARMS = "stock retex texres auto tenkana bulk withdraw store run".split()
+HISTORY = "clean stock retex texres auto tenkana run withdraw store bulk".split()
+PANEL = "tide logbook node-callback parabola pgfplotsexample etb-exam etb-report news25 bibliography".split()
+
+
+def require(value, why):
+    if not value:
+        raise ValueError(why)
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def publish(source, target):
+    """Intern repeated SHA-256 values per project. Raw command output never leaves out/."""
+    target.mkdir(exist_ok=True)
+    items = read(source/"lab/inputs.json")
+    for phase in ("screen3", "timed", "probes"):
+        groups = {}
+        for file in sorted((source/phase).glob("*.json")):
+            raw, table = read(file), {}
+
+            def compact(x):
+                if isinstance(x, list):
+                    return [compact(a) for a in x]
+                if not isinstance(x, dict):
+                    return x
+                obj = {k: compact(v) for k, v in x.items() if k not in ("raw", "local", "fields", "restored")}
+                if "local" in x and x["local"] in ("Dependency changed during restore", "Stale prefix",
+                                                  "missing-log", "no-pdf", "input-changed"):
+                    obj["diagnosis"] = x["local"]
+                for name in ("fields", "restored"):
+                    if x.get(name):
+                        f = x[name]
+                        obj[name] = [f[k] if k == "pages" else table.setdefault(f[k], len(table))
+                                     for k in FIELDS if k in f]
+                return obj
+
+            group = dict(jobs=compact(raw), hashes=list(table))
+            if phase == "screen3":
+                if file.stem in items:
+                    kind, entry, why, rows = items[file.stem]
+                    revisions = [r[:2] for r in rows]
+                else:
+                    kind, entry, why = "arxiv", "main.tex", None
+                    revisions = [["first", raw[0]["rows"][0]["revision"]]]
+                group.update(group=kind, prior=why, entry=entry, revisions=revisions)
+            groups[file.stem] = group
+        out = target/("screen.json" if phase == "screen3" else phase+".json")
+        lines = [json.dumps(k)+":"+json.dumps(v, separators=(",", ":")) for k, v in groups.items()]
+        with out.open("x", encoding="ascii", newline="\n") as f:
+            f.write("{\n"+",\n".join(lines)+"\n}\n")
+
+
+def compare(ref, row, hashes):
+    """Recheck the recorded decision independently of the runner."""
+    require(ref["revision"] == row["revision"] and ref["edit"] == row["edit"], "revision mismatch")
+    if "fields" not in row:
+        require(row.get("error"), "missing proof")
+        return
+    a, b = ref["fields"], row["fields"]
+    require(len(a) == len(b) == len(FIELDS) and min(a[0], b[0]) > 0, "incomplete PDF profile")
+    require(all(0 <= i < len(hashes) for i in a[1:]+b[1:]), "invalid digest")
+    diff = [k for k, x, y in zip(FIELDS, a, b) if k not in ("gid", "pdf") and x != y]
+    require(row["diff"] == diff and (row["bytes"] == "identical") == (a[1] == b[1]), "wrong differences")
+    require(row["ns"] > 0 and row["audit"] >= 0 and all(p[0] > 0 for p in row["proc"]), "invalid clocks")
+
+
+def grade(row):
+    if row.get("error") or "fields" not in row:
+        return "failure"
+    d = set(row["diff"])
+    if d & BODY:
+        return "content"
+    if d-RELAXED:
+        return "layout"
+    if d:
+        return "surface"
+    return "strict"
+
+
+def fallback(row):
+    return any(m in {"plain", "fallback"} for m in row.get("modes", []))
+
+
+def comparable(row, relaxed=False, policy=False):
+    if not policy and fallback(row):
+        return False
+    return (grade(row) == "strict" or relaxed and grade(row) == "surface") and (
+        row["passes"] > 0 or row["edit"] == "unchanged")
+
+
+def screen(groups):
+    counts, rejects = defaultdict(Counter), {}
+    for key, group in groups.items():
+        jobs, revisions = group["jobs"], group["revisions"]
+        require([a["arm"] for a in jobs] == HISTORY[:len(jobs)], "screen order")
+        refs = jobs[0]["rows"]
+        for r in jobs:
+            for i, row in enumerate(r["rows"]):
+                require(revisions[i] == [row["edit"], row["revision"]], "different input")
+                compare(refs[i], row, group["hashes"])
+        if len(jobs) < len(HISTORY):
+            last = jobs[-1]["rows"][-1]
+            require(len(jobs) <= 2 and (group["prior"] or grade(last) != "strict"), "lost arm")
+            rejects[key] = [group["prior"], jobs[-1]["arm"], last.get("error"), last.get("diagnosis"),
+                            last.get("line"), last.get("diff")]
+            continue
+        require(not group["prior"] and len(refs) == len(revisions) == len(jobs[1]["rows"])
+                and all(grade(x) == "strict" for job in jobs[:2] for x in job["rows"]), "unqualified stock")
+        for job in jobs:
+            c, rows = counts[job["arm"]], job["rows"]
+            c["projects"] += 1
+            c["planned"] += len(refs)
+            c["missing"] += len(refs)-len(rows)
+            c["complete"] += len(rows) == len(refs) and all(comparable(r) for r in rows)
+            c["surface_complete"] += len(rows) == len(refs) and all(comparable(r, True) for r in rows)
+            for r in rows:
+                c["fallback" if fallback(r) and grade(r) in {"surface", "strict"} else grade(r)] += 1
+                c[r.get("bytes", "no-proof")] += 1
+                c["passes"] += r.get("passes") or 0
+                c["zero"] += r.get("passes") == 0
+                c["changed_hit"] += r.get("passes") == 0 and r["edit"] != "unchanged"
+                c.update("mode:"+m for m in r.get("modes", []))
+                if r is not rows[0] and r["edit"] != "unchanged" and r.get("modes"):
+                    c["resumed_edit"] += r["modes"][0] in {"body", "preamble", "chapter", "line"}
+    return {k: dict(v) for k, v in counts.items()}, rejects
+
+
+def interval(values):
+    if len(values) < 2:
+        return None
+    rng = random.Random(3204)
+    samples = sorted(sum(rng.choices(values, k=len(values)))/len(values) for _ in range(10000))
+    return [round(samples[i], 4) for i in (249, 9749)]
+
+
+def paired(groups, arm, base="stock", phase="full", stage="session", relaxed=False, audit=False, policy=False):
+    ratios, raw, left, right, slow, keys = [], [], 0, 0, [], []
+    for group in groups.values():
+        g = group["jobs"]
+        if g["series"] != phase or not g["runs"]:
+            continue
+        key, n = g["key"], len(g["baseline"])
+        series = {}
+        for run in g["runs"]:
+            name = run["arm"]
+            if name not in (base, arm):
+                continue
+            rows = run["rows"]
+            if stage == "session":
+                part = rows if len(rows) == n else []
+            elif stage == "first":
+                part = rows[:1]
+            elif stage == "edits":
+                part = [r for r in rows[1:] if r["edit"] != "unchanged"] if len(rows) == n else []
+            elif stage == "export":
+                run = run["export"]
+                part = run["rows"]
+            else:
+                part = [r for r in rows if r["edit"] == stage]
+            if not part or not all(comparable(r, relaxed, policy) for r in part):
+                continue
+            costs = [r["ns"]+(r["audit"] if audit else 0) for r in part]
+            if stage in ("session", "export"):
+                costs = [sum(costs)+run["open"]+run["close"]]
+            series.setdefault(name, []).append(costs)
+        if any(len(series.get(name, [])) != 2 for name in (base, arm)):
+            continue
+        x, y = (sum(series[name], []) for name in (base, arm))
+        require(len(x) == len(y), "different paired workload")
+        keys.append(key)
+        ratios.append(sum(x)/sum(y))
+        left += sum(x)
+        right += sum(y)
+        raw.extend(y)
+        if sum(y) > sum(x):
+            slow.append(key)
+    if not ratios:
+        return None
+    return dict(n=len(ratios), observations=len(raw), mean=round(mean(ratios), 4), ci=interval(ratios),
+                seconds=[round(t/1e9, 3) for t in (left, right)], p50_ms=round(median(raw)/1e6, 2),
+                p95_ms=round(sorted(raw)[math.ceil(.95*len(raw))-1]/1e6, 2), slower=slow, matched=keys)
+
+
+def validate_times(groups):
+    for group in groups.values():
+        g = group["jobs"]
+        key, phase, refs = g["key"], g["series"], g["baseline"]
+        if not g["runs"]:
+            require(refs[-1].get("error"), "missing timed block")
+            continue
+        arms = [a for a in ARMS if phase != "single" or a != "auto"]
+        i = PANEL.index(key) % len(arms)
+        order = arms[i:]+arms[:i]
+        require([r["arm"] for r in g["runs"]] == order+order[::-1], "unpaired order")
+        for run in g["runs"]:
+            rows = run["rows"]
+            require(len(rows) == len(refs) or rows[-1].get("error"), "unexplained gap")
+            for i, row in enumerate(rows):
+                compare(refs[i], row, group["hashes"])
+            if phase == "full":
+                compare(refs[-1], run["export"]["rows"][0], group["hashes"])
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("data", type=Path, nargs="?", default=DATA)
+    p.add_argument("--pack", type=Path)
+    p.add_argument("--phase", choices=("full", "empty", "single"), default="full")
+    p.add_argument("--stage", default="session")
+    p.add_argument("--base", default="stock")
+    p.add_argument("--surface", action="store_true")
+    p.add_argument("--audit", action="store_true")
+    p.add_argument("--policy", action="store_true", help="include verified fallback latency")
+    args = p.parse_args()
+    if args.pack:
+        publish(args.pack, args.data)
+    history, times = (read(args.data/(s+".json")) for s in ("screen", "timed"))
+    stats, rejects = screen(history)
+    validate_times(times)
+    timed = {arm: paired(times, arm, args.base, args.phase, args.stage, args.surface, args.audit, args.policy)
+             for arm in ARMS}
+    print(json.dumps(dict(screen=stats, rejected=rejects, timed=timed), indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -100,11 +100,13 @@ def prepare():
     for name in ("guides", "pictures", "ams", "manuals"):
         p.add_argument("--"+name, type=Path, required=True)
     args = p.parse_args(sys.argv[2:])
+    check(args.output.resolve() == OUT, "Keep results in the private lab")
     lab = OUT/"lab"
     lab.mkdir()
     env, setup = h.v.study.runtime(args, lab)
     trees = h.v.lab.Indexed(env, lab)
     env = trees.arms["B"]
+    check(g.sha(BULK/"ledger.so") == "f11dfb3b840af559bb4bcefce953d033e24f262218f53fbdba0d3fea135a62a2", "ledger")
     (lab/"bin").mkdir()
     (lab/"bin/lualatex").symlink_to(setup["stock"])
     check(setup["format"] == "0d1844a12fce624215be08201ddf1d5984113282999a8aeda39cd07a4208c520",
@@ -156,11 +158,11 @@ def environment(work, arm, cold=False):
     cache = work/"fonts" if cold else WARM
     cache.mkdir(exist_ok=True)
     xd = work/"xdg" if arm in ("retex", "texres", "tenkana", "plain") else cache
-    if arm == "retex" and not cold and (WARM/"retex").exists():
-        shutil.copytree(WARM/"retex", xd/"retex")
+    if arm == "retex" and not cold:
+        shutil.copytree(OUT/"smoke/cache/retex", xd/"retex")
     return dict(ENV, HOME=str(work/"home"), TMPDIR=str(work/"tmp"), XDG_CACHE_HOME=str(xd),
                 TEXMFCACHE=str(cache), TEXMFVAR=str(cache), RETEX_OFFLINE="1",
-                TEXMF=ENV["TEXMF"].replace(str(WARM), str(cache)),
+                TEXMF=ENV["TEXMF"].replace(ENV["TEXMFVAR"], str(cache)),
                 NO_COLOR="1", TENKANA_TTL="300", TENKANA_SAVE_LIMIT="0")
 
 
@@ -266,11 +268,14 @@ def external(arm, single, entry):
     if arm == "texres":
         return [TR, *(["lualatex", "-interaction=nonstopmode", "-halt-on-error", "-file-line-error"]
                       if single else ["-lualatex"]), "-no-shell-escape", entry]
-    return [TEN, "-v", *(["--single", "--no-snapshots"] if single else []), *g.base.TEX[:-1], entry]
+    return [TEN, "-v", *(["--single"] if single else []),
+            *(["--no-snapshots"] if single or arm == "plain" else []), *g.base.TEX[:-1], entry]
 
 
 def ext_result(arm, folder, env, entry, single, row):
     stem = Path(entry).stem
+    if arm == "retex" and single:
+        env = dict(env, RETEX_NO_SNAPSHOT="1")
     rc, raw, rec = invoke(external(arm, single, entry), folder, env, stem)
     row["proc"].append(rec)
     row["rc"] = rc
@@ -369,6 +374,9 @@ def one(work, arm, entry, steps, refs, cache, *, single=False, cold=False, witne
     folder = work/"live"
     folder.mkdir()
     env = environment(work, arm, cold)
+    if witness == "shadow":
+        (work/"gauge.tex").write_bytes(br"\def\marking{Lower}")
+        env["TEXINPUTS"] = ".:"+str(work)+":"
     stem = Path(entry).stem
     rows = []
     runner = None
@@ -395,18 +403,30 @@ def one(work, arm, entry, steps, refs, cache, *, single=False, cold=False, witne
                 logpath = aux/(stem+".log")
                 log = logpath.read_text(errors="replace") if logpath.exists() else ""
                 if row.get("error") or not log:
+                    row["location"] = re.findall(r"(?:control|fault)\.tex:(\d+)|^l\.(\d+)",
+                                                 row.get("raw", "")+"\n"+log, re.M)[:3]
                     raise RuntimeError(row.get("error", "missing-log"))
                 pdf = folder/(stem+".pdf")
                 check(pdf.is_file(), "no-pdf")
                 shutil.copyfile(pdf, work/"release.tmp")
                 os.replace(work/"release.tmp", work/"release.pdf")
                 row["ns"] = now()-start
+                if arm in ("tenkana", "plain"):
+                    points = g.base.observe(None, folder, STOCK)
+                    if points:
+                        row["resident"] = points
                 if runner:
                     row["pss"] = runner.resident()["Pss"]
                 fields, data = proof(folder, stem, aux, log, files, cache, single, row)
                 row["fields"] = fields
+                if witness and stem == "control":
+                    with bench.pdf_semantics.pymupdf.open(pdf) as doc:
+                        row["resources"] = bench.pdf_semantics.font_resources(
+                            doc[0], set(bench.pdf_semantics.font_name(f[3]) for f in doc[0].get_fonts()))
                 if arm == "clean" or (single and arm == "stock" and i not in refs):
                     refs[i] = (fields, data)
+                if not row["passes"] and i and steps[i-1][1] != files:
+                    row["hitAfterChange"] = True
                 if i in refs:
                     ref, orig = refs[i]
                     row["bytes"] = g.base.layout.byte_difference(orig, data)
@@ -463,7 +483,10 @@ def setup():
     ENV, stock = load(OUT/"lab/env.json")
     STOCK = Path(stock)
     check(g.sha(STOCK) == "a42d5f5f1aa57b538abbc7b9c24c64792fe7aae2c1f0a0eb16fbd2f2498f2a28", "stock")
-    ITEMS = load(OUT/"lab/inputs.json")
+    raw = (OUT/"lab/inputs.json").read_bytes()
+    check(digest(raw) == "619130cd8f7e77f98b1849f882208d035b22febe3ffa4578bb7d8ec87154c058",
+          "Different input set")
+    ITEMS = json.loads(raw)
     WARM = OUT/"lab/cache"
     for tag, pin in [("0711.2834v1", "d64a50bfe84861fbd13b0d38075a2d1c1f73c8241a3457504b376b1156640e8a"),
                      ("0801.1731v1", "e0be6f5c6f4cf5ada85ebb49eff9b7dec26e791c175ecefbf06db360feb28185")]:
@@ -477,9 +500,53 @@ def setup():
                           [["first", rev, {"main.tex": base64.b64encode(source).decode()}]]]
 
 
+def complete(work, key, series):
+    entry, all_steps = history(key)
+    single, cold = series == "single", series == "empty"
+    steps = all_steps[:1] if single or cold else all_steps
+    result = {"key": key, "series": series, "runs": [], "baseline": []}
+    refs = {}
+    for i, step in enumerate(steps):
+        ref = {}
+        session = one(work, "clean", entry, [step], ref, {}, single=single, cold=cold)
+        result["baseline"].append(session["rows"][0])
+        if session["rows"][0].get("error"):
+            return result
+        refs[i] = ref[0]
+    arms = [a for a in ARMS if not (single and a == "auto")]
+    offset = PANEL.index(key) % len(arms)
+    order = arms[offset:]+arms[:offset]
+    for turn, sequence in enumerate((order, order[::-1])):
+        for arm in sequence:
+            run = one(work, arm, entry, steps, refs, {}, single=single, cold=cold)
+            if series == "full":
+                run["export"] = one(work, arm, entry, steps[-1:], {0: refs[len(steps)-1]}, {})
+            result["runs"].append(run)
+            print(key, series, turn, arm, len(run["rows"]), run["rows"][-1].get("error"), flush=True)
+            write(work.parent/(series+"-"+key+"-"+str(turn)+"-"+arm+".partial"), run)
+    return result
+
+
+def timed(out):
+    for series in ("full", "single", "empty"):
+        for key in (PANEL if series != "empty" else ("tide", "parabola")):
+            path = out/(series+"-"+key+".json")
+            if path.exists():
+                continue
+            with tempfile.TemporaryDirectory(dir=out) as tmp:
+                loadavg = os.getloadavg()
+                r = complete(Path(tmp), key, series)
+                r["load"] = [loadavg, os.getloadavg()]
+                write(path, r)
+
+
 def shard(keys, out):
+    global WARM
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         work = Path(tmp)
+        # The AB monitor owns this entire namespace. Even a transient font
+        # writability check in a different process would invalidate a restore.
+        WARM = shutil.copytree(STOCK.parent.parent/"cache", work/"warm")
         for key in keys:
             if (out/(key+".json")).exists():
                 continue
@@ -496,17 +563,18 @@ if __name__ == "__main__":
         prepare()
         sys.exit()
     setup()
+    check(sys.argv[1] in ("timed", "screen3"), "Choose prepare, screen3 or timed")
     out = OUT/sys.argv[1]
     out.mkdir(exist_ok=True)
-    if sys.argv[1].startswith("cache-check"):
+    if sys.argv[1] == "timed":
+        check(all((OUT/"screen3"/(k+".json")).exists() for k in ITEMS), "Screen first")
         with tempfile.TemporaryDirectory(dir=out) as tmp:
-            a = one(Path(tmp), "auto", *history("tide"), {}, {})
-            write(out/"cache.json", a)
-            for r in a["rows"]:
-                print(r.get("modes"), r.get("guard"), r.get("local"))
-    elif sys.argv[1].startswith("screen"):
+            WARM = shutil.copytree(STOCK.parent.parent/"cache", Path(tmp)/"warm")
+            timed(out)
+    else:
         keys = list(ITEMS)
         n = int(sys.argv[2])
+        check(1 <= n <= 4, "One to four correctness shards")
         children = []
         for i in range(n):
             pid = os.fork()
@@ -515,5 +583,3 @@ if __name__ == "__main__":
                 sys.exit(0)
             children.append(pid)
         check(not any([os.waitpid(pid, 0)[1] for pid in children]), "Incomplete shard")
-    else:
-        shard(sys.argv[2:], out)

@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Black-box state witnesses. Only the generated disposable documents below are executed."""
+import json
+import os
+from pathlib import Path
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+from time import monotonic_ns as now, sleep
+
+import decision_lab as lab
+
+
+def controls():
+    import review_corpus
+    for project, pair in review_corpus.risks():
+        yield project["id"], pair
+    source = br"""\documentclass{article}
+\usepackage{ifthen}
+\begin{document}
+\ifdefined\BranchProof Upper\else Lower\fi
+\end{document}
+"""
+    a = {"control.tex": source}
+    yield "package", [a, dict(a, **{"ifthen.sty": br"\ProvidesPackage{ifthen}\def\BranchProof{Here}"})]
+    late = (br"""\documentclass{article}
+\begin{document}
+One.\newpage
+\directlua{reading="North"}
+""" + b"Still.\\newpage\n"*8 + br"""End \directlua{tex.sprint(reading)}.
+\end{document}
+""")
+    yield "later", [{"control.tex": late.replace(b"North", mark)} for mark in (b"North", b"South")]
+    valid = b"\\documentclass{article}\n\\begin{document}\nReady.\n\\end{document}\n"
+    yield "repair", [{"control.tex": valid.replace(b"Ready.", mark)}
+                     for mark in (b"Ready.", br"\UnknownHarbour")]
+
+
+def stop(p):
+    if p.poll() is None:
+        os.killpg(p.pid, signal.SIGINT)
+        try:
+            p.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+    return p.returncode
+
+
+def cancel(work, arm, source):
+    folder = work/"live"
+    env = lab.environment(work, arm)
+    main = "control.tex"
+    cmd = (lab.external(arm, False, main) if arm != "stock" else
+           [lab.STOCK, "--progname=lualatex", "--fmt=lualatex", *lab.g.base.TEX[1:-1], main])
+    lab.g.stage(folder, source, False)
+    first, _, _ = lab.invoke(cmd, folder, env, "control")
+    pdf = folder/"control.pdf"
+    before = lab.g.sha(pdf) if pdf.exists() else None
+    trigger = br"""\directlua{local f=assert(io.open("inflight.nv","w")) f:write("B") f:close()}
+\loop\iftrue\repeat"""
+    (folder/main).write_bytes(source[main].replace(b"Ready.", trigger))
+    with subprocess.Popen(cmd, env=env, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, start_new_session=True) as p:
+        deadline = now()+40_000_000_000
+        seen = False
+        while p.poll() is None and now() < deadline:
+            if any(work.rglob("inflight.nv")):
+                seen = True
+                break
+            sleep(.05)
+        status = stop(p)
+    during = lab.g.sha(pdf) if pdf.exists() else None
+    lab.g.stage(folder, source, False)
+    final, _, _ = lab.invoke(cmd, folder, env, "control")
+    after = lab.g.sha(pdf) if pdf.exists() else None
+    if arm == "tenkana":
+        lab.invoke([lab.TEN, "--clean", "lualatex", main], folder, env, "control")
+    return dict(arm=arm, entered=seen, status=[first, status, final], pdf=[before, during, after],
+                restored=(lab.fingerprint(pdf, {})[0] if after else None))
+
+
+def watch(work, steps, refs):
+    """Observe whole-file replacements separately from the documented finished event."""
+    env = dict(lab.environment(work, "retex"), RETEX_CHECKPOINT_MS="1")
+    folder = work/"live"
+    pdf, rows = folder/"control.pdf", []
+    lab.g.stage(folder, steps[0][1], False)
+    cmd = [lab.RX, "--offline", "-no-shell-escape", "--message-format=json", "--watch", "control.tex"]
+    raw = b""
+    last = None
+    with subprocess.Popen(cmd, env=env, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, start_new_session=True) as p:
+        try:
+            for i, (label, files) in enumerate(steps):
+                start = now()
+                if i:
+                    lab.g.stage(folder, files, False)
+                row = dict(edit=label, seen=[])
+                rows.append(row)
+                while p.poll() is None and now()-start < 120_000_000_000:
+                    if select.select([p.stdout], [], [], .005)[0]:
+                        raw += os.read(p.stdout.fileno(), 65536)
+                    if pdf.exists():
+                        stat = pdf.stat()
+                        sig = stat.st_mtime_ns, stat.st_size, stat.st_ino
+                        if sig != last:
+                            data = pdf.read_bytes()
+                            if b"%%EOF" in data[-128:]:
+                                row["seen"].append([now()-start, lab.digest(data)])
+                                last = sig
+                    while b"\n" in raw:
+                        line, raw = raw.split(b"\n", 1)
+                        with (work/"watch.log").open("ab") as log:
+                            log.write(line+b"\n")
+                        if line.startswith(b"{"):
+                            event = json.loads(line)
+                            if "finished" in event.values() or "finished" in event:
+                                row.update(finished=now()-start, passes=event.get("passes"),
+                                           status=event.get("status"))
+                    if row.get("finished"):
+                        break
+                if not row.get("finished"):
+                    break
+                fields, _ = lab.fingerprint(pdf, {})
+                row.update(pdf=fields["pdf"], diff=[k for k in fields if fields[k] != refs[i][0][k]
+                                                    and k not in ("gid", "pdf")])
+                with lab.bench.pdf_semantics.pymupdf.open(pdf) as doc:
+                    row["last"] = doc[-1].get_text().strip()
+        finally:
+            rc = stop(p)
+    return {"rows": rows, "exit": rc}
+
+
+def main(out, only):
+    out.mkdir(exist_ok=True)
+    for key, pair in controls():
+        if only and key not in only:
+            continue
+        target = out/(key+".json")
+        if target.exists():
+            continue
+        steps = list(zip(("first", "edit", "undo"), [*pair, pair[0]]))
+        refs, cache, result = {}, {}, {}
+        for arm in ["clean", "stock", "retex", "texres", "plain", "tenkana", "auto", "run"]:
+            with tempfile.TemporaryDirectory(dir=out) as tmp:
+                w = Path(tmp)
+                if arm == "clean":
+                    records = []
+                    for i, step in enumerate(steps):
+                        ref = {}
+                        job = lab.one(w, arm, "control.tex", [step], ref, cache, witness=key)
+                        if ref:
+                            refs[i] = ref[0]
+                        records.extend(job["rows"])
+                else:
+                    job = lab.one(w, arm, "control.tex", steps, refs, cache, witness=key)
+                    records = job["rows"]
+                result[arm] = records
+                print(key, arm, [(r.get("error") or r.get("passes"), r.get("events"),
+                                  r.get("text", [""])[-1][:12]) for r in records], flush=True)
+        lab.write(target, result)
+        if key == "later":
+            w = out/"live-watch"
+            w.mkdir()
+            lab.write(out/"watch.json", watch(w, steps, refs))
+        if key == "repair":
+            rows = []
+            for arm in ("stock", "retex", "texres", "tenkana"):
+                with tempfile.TemporaryDirectory(dir=out) as tmp:
+                    rows.append(cancel(Path(tmp), arm, pair[0]))
+            lab.write(out/"cancel.json", rows)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--emit"]:
+        dest = lab.OUT/"examples"
+        dest.mkdir(parents=True)
+        for key, pair in controls():
+            for label, files in zip(("A", "B"), pair):
+                path = dest/key/label
+                path.mkdir(parents=True)
+                for name, payload in files.items():
+                    (path/name).write_bytes(payload)
+        sys.exit()
+    lab.bootstrap()
+    lab.setup()
+    main(lab.OUT/"probes", sys.argv[1:])

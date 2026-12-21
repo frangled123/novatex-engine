@@ -1,0 +1,176 @@
+{
+  "os": "Debian GNU/Linux 13 (trixie)",
+  "kernel": "6.18.64",
+  "arch": "x86_64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "limits": [
+    "400000 100000",
+    "17179869184"
+  ],
+  "env": {
+    "LC_ALL": "C.UTF-8",
+    "LANG": "C.UTF-8",
+    "TZ": "UTC",
+    "SOURCE_DATE_EPOCH": "1735689600",
+    "FORCE_SOURCE_DATE": "1"
+  },
+  "python": "3.12.14",
+  "pdf": [
+    "1.26.6",
+    "1.26.11",
+    "6.21.4"
+  ],
+  "texmf": {
+    "latex.ltx": "8420904f06764a8cc2ec81e13215c22fec8e599c269160dcc02ad84507851f32",
+    "lualatex.ini": "7da6bdc9d9411937b1ca738b394a1bea5ab26af39482fb46fc1490bfffc1e8bb",
+    "article.cls": "44171ebeb4bbfd734a0fff29351073a0b51ed7407cd09dbd7a4530c669d3f833",
+    "book.cls": "53d9f87705424867adcb8d6e65c2b278df26a052b72adedb444b59acc9c9402d",
+    "beamer.cls": "189abaf8955b840a37cfad68cbe97a0bd8f022a46869ca32cf63b9bef2c9ee8f",
+    "luaotfload-main.lua": "a288ce8b68e2acbbc18bb67c2f8bdefd6a4dbf692fb68f756f2b4db56c3d0ab2",
+    "luatexbase.sty": "74e7c1b13c51319dbb93a9593067084cf0552e10a6cdf7a4f3c345879664c25c",
+    "babel.sty": "4163681d3827a236a213e677bb3ba15b6a645c0dccff56809e4fc89cff776b1b",
+    "amsmath.sty": "bcb034eb1b9ba90d62b9c33bb3d20ce3c906d00ae74a9f9baef81ddf14168458",
+    "unicode-math.sty": "91388a2e1332388bcf8393d79a9fb67f4bd197f982503297dbf971f5f7cec111",
+    "fontspec.sty": "6aba297fb68d994b2a92644e0391e99c9bd95645680282c72dce3ad164b22ed0",
+    "hyperref.sty": "cc2605545116df536759dc2fba3ce8bbe9ae02d08ebf4789a970e1ec2ae3b082",
+    "graphicx.sty": "054ee1ff8f09c98c43d4d7198ef167b0d42331e10e9d3f9668bec99280fd99c8",
+    "pgfplots.sty": "cb353b58769449f756c5c16f9d355c90c0714d1da1228bf912c3a5b208b4890b",
+    "tikz.sty": "6e39ff4fdf9f126aff28880a7dd59fccc0e6735409d92ca455cdd2a4f2b4db53",
+    "ctexart.cls": "822d4a8c15e964c068c28be77c026ab891c4ab5b224503546c2994ac077efd93",
+    "luatexja.sty": "c811f0a79e2a91333c7b43e5828cb66363a93864deb4bbabf6de52ac5b14d21f",
+    "lmroman10-regular.otf": "1aa18cfefa58132c52ce5de70db1fd1154201c19cd2b2cdaffba4906a33e6852",
+    "latinmodern-math.otf": "6075562b771f8b82f0c179e363389684f2dd09de30038269e2628e504bd7be0f",
+    "XITSMath-Regular.otf": "3025792adb0b7072ace08bf5726d341de32f2254612ddec6dd98271a8dd29689",
+    "FandolSong-Regular.otf": "a3820003227d4abe31fe28b493200d94a849ccfd078b50a019264f70353020b0",
+    "plain.bst": "19f2cf88686b86aaa8e65d5f0313a92499815761e04b42e84ea2c3dc3685ada9"
+  },
+  "tools": {
+    "gcc": "gcc (Debian 14.2.0-19) 14.2.0",
+    "kpsewhich": "kpathsea version 6.4.0/dev",
+    "bibtex": "BibTeX 0.99d (TeX Live 2025/dev/Debian)",
+    "pdftoppm": "pdftoppm version 25.03.0",
+    "pdfinfo": "pdfinfo version 25.03.0",
+    "pdftotext": "pdftotext version 25.03.0"
+  },
+  "indexes": [
+    "b018f3b497fed92fbfeac5276edd922788f394df1575d3aa2251f9416caf4527",
+    "6524350c97d47cbd7cfbc09ff13c6c41a656c21fb09c4551e1bc34c8675ecf0e",
+    "621c06ac02e404edb50cc3a63289db8aad2697cc3f0fe36a12b4de289d04716e"
+  ],
+  "warm": [
+    145,
+    "de1e946df377c8441fb40f68a94d8fe6c94ed0d9c0ac8c5d66fd96a3cff58859"
+  ],
+  "retex": "6152731b0b5aac206c64822b71c00281641893915eddeb9217f37c35eeb9341f",
+  "recorded": {
+    "manifest": "654e1167f8b327144b2d879a414f7ba8348f55991072e04a301e8e3f4b3b2ab8",
+    "catalog": "57a989ddc1bd3c28ff2280b539443735483b881005f9d4375b54ed19b8ed5a94",
+    "retex.tgz": "e174d48ee11854c22e8b77aec30e203b16a0892b17ae58c5a5a62b4621d3e292",
+    "retex": "9d4d7daeaf5568ec864f796366ef6a06083f902446db0ba321894f1f457ebdd1",
+    "txci": "99246c8ea43e72bc7033ca881fe390e634e090a477aaed1c69886518ecfbcba9",
+    "txdocs": "c46fa48a27a1c2a39b29cd093267a9f1caa1a5dbfb317a83a869676f2c4e60a3",
+    "billed": "d41cf9e5512404f64ae77c8734d14db76ada593bc6831eae9f6c11ef95e505cf",
+    "labels": "502f2967c9fed83562d807c286b590d02fd402e9b84081db7ba5b7426947099b",
+    "testing-map": "b995db609fea3cadc2329cb0eaca095e2430d4cc0f34675ec31039cf7a051049",
+    "watching": "627dab037d21a582aa171e6c66af79be3cf9f597c930d9bffb131bb31b5fc2e2"
+  },
+  "stock": [
+    [
+      "../source/configure",
+      "--without-x",
+      "--disable-shared",
+      "--disable-all-pkgs",
+      "--enable-luahbtex",
+      "--disable-xetex",
+      "--enable-missing",
+      "-C",
+      "CFLAGS=-O2",
+      "CXXFLAGS=-O2"
+    ],
+    [
+      "make",
+      "recurse",
+      "CONF_SUBDIRS=texk/kpathsea"
+    ],
+    [
+      "make",
+      "-C",
+      "libs",
+      "recurse",
+      "CONF_SUBDIRS=zlib lua53 libpng zziplib graphite2 harfbuzz pplib"
+    ],
+    [
+      "make",
+      "-C",
+      "texk",
+      "recurse",
+      "CONF_SUBDIRS=web2c"
+    ],
+    [
+      "make",
+      "-j4",
+      "-C",
+      "libs/zlib",
+      "all"
+    ],
+    [
+      "make",
+      "-j4",
+      "-C",
+      "libs/lua53",
+      "all"
+    ],
+    [
+      "make",
+      "-j4",
+      "-C",
+      "libs/libpng",
+      "all"
+    ],
+    [
+      "make",
+      "-j4",
+      "-C",
+      "libs/zziplib",
+      "all"
+    ],
+    [
+      "make",
+      "-j4",
+      "-C",
+      "libs/graphite2",
+      "all"
+    ],
+    [
+      "make",
+      "-j4",
+      "-C",
+      "libs/harfbuzz",
+      "all"
+    ],
+    [
+      "make",
+      "-j4",
+      "-C",
+      "libs/pplib",
+      "all"
+    ],
+    [
+      "make",
+      "-j4",
+      "-C",
+      "texk/web2c",
+      "luahbtex"
+    ]
+  ],
+  "configs": [
+    "3443c7e22fbb4585732473f7e95d3cbf3e8657100f9117e711e2af5b0db85a40",
+    "a4eb49fa3d2e312dd08daf8289d90229f2dd0e3a6a9068b8be8965b50d1f280c",
+    "a4eb49fa3d2e312dd08daf8289d90229f2dd0e3a6a9068b8be8965b50d1f280c"
+  ],
+  "engine": {
+    "25": "a7515ce7193e64d62094e21806426cbdd61b99d19ffdf3facfcca1609a140a78",
+    "31": "7ef917b954852b3020115f9277a18eba370f71da02ce50983aadaed1339749fb"
+  },
+  "ledger": "f11dfb3b840af559bb4bcefce953d033e24f262218f53fbdba0d3fea135a62a2"
+}
