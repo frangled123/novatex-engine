@@ -1,0 +1,430 @@
+% SPDX-License-Identifier: GPL-2.0-or-later
+%% project contraction
+\documentclass{amsart}
+\usepackage{amsmath,amssymb}
+\newtheorem{lemma}{Lemma}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\title{[[A discrete estimate|An estimate for relaxation]]}
+\author{Methods seminar}
+\date{}
+\begin{document}
+\maketitle
+\begin{lemma}\label{step}
+If $\norm{T x}\le q\norm{x}$ for $0<q<1$, then
+$\norm{T^n x}\le q^n\norm{x}$ for $n\in\mathbb N$.
+\end{lemma}
+\begin{proof}
+The claim at $n=0$ is an equality. Apply the hypothesis to $T^n x$ and multiply the previous bound by $q$.
+\end{proof}
+Taking $q=1/[[2|3]]$ in Lemma~\ref{step} gives a geometric bound.
+After [[six|eight]] steps the remaining norm is below two percent.
+\end{document}
+%% project rainfall
+\documentclass{scrreprt}
+\usepackage{booktabs}
+\newcommand\Station{[[Willow|Birch]]}
+\begin{document}
+\chapter{Gauge inspection}
+The record at \Station\ spans two storms. The first event ended before the collector was replaced.
+\input{rain.tex}
+\chapter{Limitations}
+Only the second event used the new funnel.
+The volume in Table~\ref{rain} excludes [[snowfall|all frozen precipitation]].
+\end{document}
+%% file rain.tex
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrr}\toprule
+Event & Duration (h) & Water (mm)\\\midrule
+I & 5 & 12.4\\
+II & 3 & [[4.1|4.3]]\\\bottomrule
+\end{tabular}
+\caption{Collector readings at \Station}\label{rain}
+\end{table}
+%% project woodcuts
+\documentclass[11pt]{memoir}
+\begin{document}
+\chapter*{Printer's proofs}
+\begin{verse}
+The [[birch|alder]] block remembers rain,\\
+A narrow channel saves the grain.\\[6pt]
+A roller crosses twice at night,\\
+The uncut ridges take the [[light|white]].
+\end{verse}
+\begin{flushright}\itshape Proof sheet [[VII|VIII]]\end{flushright}
+\section*{Note on the impression}
+The two passes use the same registration marks.\footnote{The lower mark falls outside the trimmed page.}
+The upper corner shows a thin uninked rim.
+\end{document}
+%% project loan-letter
+\documentclass{letter}
+\signature{Collections desk}
+\address{Workshop archive\\North gallery}
+\date{[[12|14]] March}
+\begin{document}
+\begin{letter}{Education office\\City museum}
+\opening{Dear exhibition team,}
+We can lend the [[survey wheel|brass divider]] for the spring workshop.
+Please keep its accession tag in the tray and use the replica for the handling session.
+\begin{itemize}
+\item Collect the case from the north entrance after ten.
+\item Return the case by [[Monday|Tuesday]] with its packing list.
+\end{itemize}
+\closing{With thanks,}
+\encl{Condition sheet and packing diagram}
+\end{letter}
+\end{document}
+%% project workshop
+\documentclass{article}
+\usepackage{tabularx,booktabs,array}
+\newcolumntype{P}{>{\raggedright\arraybackslash}X}
+\begin{document}
+\section*{Bench [[12|13]] commissioning record}
+\begin{tabularx}{\linewidth}{@{}lPr@{}}
+\toprule Tool & Inspection and corrective action & Quantity\\
+\midrule
+Square & Check both edges against the plate. Record the larger gap. & 2\\
+Clamp & Replace the pad if the jaw marks the [[maple|oak]] test piece. & 4\\
+Gauge & Seal and return to the standards room after use. & [[6|8]]\\
+\bottomrule
+\end{tabularx}
+\paragraph{Release}
+Two operators sign the paper copy after the reference plate reaches room temperature.
+\end{document}
+%% project catalogue
+\documentclass{article}
+\usepackage{longtable}
+\newcount\plate
+\def\row#1{\noexpand\relax #1 & C--#1 & Tray \number\numexpr(#1+4)/10\relax\\}
+\begin{document}
+\begin{longtable}{rll}
+\caption{[[Copper|Zinc]] plate register}\label{register}\\
+No. & Call sign & Storage\\\hline\endfirsthead
+No. & Call sign & Storage (continued)\\\hline\endhead
+\hline\multicolumn{3}{r}{Checked by [[desk A|desk B]]}\\\endfoot
+\directlua{for i=1,[[108|117]] do tex.sprint(string.char(92).."row{"..i.."}") end}
+\end{longtable}
+The repeated heading in Table~\ref{register} belongs to the same shelf survey.
+\end{document}
+%% project orbit-talk
+\documentclass[aspectratio=169]{beamer}
+\setbeamertemplate{navigation symbols}{}
+\title{[[Orbit|Phase]] sketches}
+\author{Evening class}
+\date{}
+\begin{document}
+\frame{\titlepage}
+\begin{frame}{An observation protocol}
+\begin{enumerate}
+\item Plot the reference axis.
+\item<2-> Rotate through $\pi/[[3|4]]$.
+\item<3-> Mark the projected height.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Discussion}
+\begin{block}{Compare the signs}
+Which coordinate changes sign after reflection in the [[vertical|horizontal]] axis?
+\end{block}
+\end{frame}
+\end{document}
+%% project decay
+\documentclass{article}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\begin{document}
+\section*{[[Reservoir|Tank]] depletion}
+\begin{tikzpicture}
+\begin{axis}[width=9cm,height=5.5cm,xlabel={Time (h)},ylabel={Fraction remaining},
+ xmin=0,xmax=4,ymin=0,ymax=1,grid=major]
+\addplot[domain=0:4,samples=32,thick,[[blue|red]]] {exp(-[[0.5|0.7]]*x)};
+\addplot[only marks] coordinates {(0,1) (1,.61) (3,.21)};
+\end{axis}
+\end{tikzpicture}
+
+The dots are observations. The line gives the predicted water fraction under constant fractional loss.
+\end{document}
+%% project switchyard
+\documentclass{article}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\begin{document}
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[station/.style={draw,rounded corners,minimum width=18mm},node distance=12mm]
+\node[station] (a) {Intake};
+\node[station,right=of a] (b) {[[Grade|Sort]]};
+\node[station,above right=of b] (c) {Pack};
+\node[station,below right=of b] (d) {Return};
+\draw[-{Stealth}] (a)--(b);
+\draw[-{Stealth},[[thick|very thick]]] (b)--(c);
+\draw[dashed,->] (b)--(d);
+\draw[->] (d)-|(a);
+\end{tikzpicture}
+\caption{[[Morning|Evening]] routing}\label{routes}
+\end{figure}
+In Figure~\ref{routes}, a dashed connection carries the pieces that failed inspection.
+\end{document}
+%% project dispatch-list
+\documentclass{article}
+\ExplSyntaxOn
+\seq_new:N \l_dispatch_seq
+\NewDocumentCommand \manifest {m}
+ {
+  \seq_set_split:Nnn \l_dispatch_seq { / } {#1}
+  \seq_sort:Nn \l_dispatch_seq
+   { \int_compare:nNnTF {##1} > {##2} {\sort_return_swapped:} {\sort_return_same:} }
+  \begin{enumerate}
+  \seq_map_inline:Nn \l_dispatch_seq { \item Bin~##1,~tag~\int_eval:n{##1*[[7|9]]+2}. }
+  \end{enumerate}
+ }
+\ExplSyntaxOff
+\begin{document}
+\section*{[[Sorted|Checked]] loading list}
+\manifest{12/3/4/[[17|6]]/8}
+Bin numbers set the order of loading. Keep the printed tag with each pallet.
+\end{document}
+%% project tide-clock
+\documentclass{article}
+\newcommand\direction{ebb}
+\begin{document}
+\section*{Clock corrections}
+\directlua{
+ local ticks={53,51,[[49|48]],50,52}
+ local sum=0
+ for i,x in ipairs(ticks) do
+   sum=sum+x
+   tex.sprint("Reading "..i.." differs by "..(x-50).." ticks."..string.char(92).."par ")
+ end
+ token.set_macro("meanreading",tostring(sum/5),"global")
+ token.set_macro("direction","[[flood|slack]]","global")
+}
+\begin{quote}
+The mean reading is \meanreading\ ticks.
+The [[lower|upper]] gauge was checked at \direction\ tide.
+\end{quote}
+\end{document}
+%% project seal-notes
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{hyperref}
+\begin{document}
+\section{印谱校记}\label{seal}
+[[松风|山泉]]一印见于两张拓片。第一张的边框完整，第二张的左上角缺墨。两张纸的水印方向不同。
+\begin{description}
+\item[甲本] 纵三十二毫米，横[[二十八|二十九]]毫米。边栏内有细线。
+\item[乙本] 印文稍淡，纸背可见装订孔。
+\end{description}
+\section{编目建议}
+按第\ref{seal}节的观察结果，两张拓片分列为甲、乙两条记录。检索词加上“[[边款|朱文]]”。
+\end{document}
+%% project angular-spectrum
+\documentclass{article}
+\usepackage{unicode-math}
+\setmathfont{Latin Modern Math}
+\begin{document}
+\section*{Angular spectrum of a [[ring|loop]]}
+For a periodic amplitude $u(θ)$, write
+\[
+ a_k=\frac{1}{2π}\int_0^{2π} u(θ)\,\mathrm{e}^{-{\mathrm i}kθ}\,\mathrm dθ,
+ \qquad k\in\mathbb{Z}.
+\]
+A single mode $u(θ)=\cos([[3|5]]θ)$ contributes two nonzero coefficients.
+\[
+  \symbf{a}_{\mathrm{crop}}=(a_{-N},\ldots,a_N),\qquad N=[[8|12]].
+\]
+\end{document}
+%% project type-specimen
+\documentclass{article}
+\usepackage{fontspec}
+\setmainfont{Latin Modern Roman}
+\newfontfamily\sample{Latin Modern Sans}
+\begin{document}
+\section*{[[Letterpress|Lithography]] proof}
+\noindent\begin{minipage}{.46\linewidth}
+\raggedright\addfontfeatures{Ligatures=Common}
+office, affine, final, flight.\\
+A difficult [[finish|fixture]].
+\end{minipage}\hfill
+\begin{minipage}{.46\linewidth}
+\raggedright\sample\addfontfeatures{Ligatures=NoCommon}
+office, affine, final, flight.\\
+Identical stems and counters.
+\end{minipage}
+\bigskip
+\par\noindent\itshape
+Check the join between the last two letters at [[actual size|double size]].
+\end{document}
+%% project stencil-code
+\documentclass{article}
+\usepackage{listings,xcolor}
+\lstset{language=C,numbers=left,basicstyle=\ttfamily\small,keywordstyle=\color{[[blue|red]]},frame=single}
+\begin{document}
+\section*{One pass over a row}
+\lstinputlisting[caption={Interior points only},label={alg}]{stencil.c}
+Listing~\ref{alg} leaves the [[first and last|two boundary]] samples untouched.
+Input and output occupy separate arrays.
+\end{document}
+%% file stencil.c
+void smooth(double *y, const double *x, int n)
+{
+    const double w = [[0.25|0.20]];
+    for (int i = 1; i+1 < n; ++i)
+        y[i] = w*(x[i-1]+x[i+1]) + (1-2*w)*x[i];
+}
+%% project drill
+\documentclass{article}
+\usepackage{multicol}
+\newcounter{exercise}
+\newcommand{\ask}[2]{\refstepcounter{exercise}\par\medskip
+  \noindent\textbf{\theexercise.} $#1\times #2=$\ \rule{1cm}{0.3pt}\par}
+\begin{document}
+\section*{Practice set [[C|D]]}
+\begin{multicols}{2}
+\ask{9}{[[8|7]]}\label{check}\ask{13}{2}\ask{7}{6}
+\columnbreak
+\ask{11}{11}\ask{23}{4}\ask{6}{15}
+\end{multicols}
+\noindent Explain question~\ref{check} using a [[rectangle|number line]].
+\par\bigskip\hrule\bigskip\hrule
+\end{document}
+%% project geology
+\documentclass[openany]{book}
+\usepackage{hyperref}
+\newcommand{\stratum}[2]{\section{#1}#2\par
+  The scale bar runs east to west. Each mark on the sketch represents a tenth of a metre.
+  The observer recorded colour on a fresh surface and checked the lower contact with a hand lens.
+  \begin{description}
+  \item[Sample] Bagged separately from the weathered surface.
+  \item[Map] See the location in Chapter~\ref{location}.
+  \end{description}}
+\begin{document}
+\frontmatter
+\chapter{Reader's guide}
+The sequence records successive exposures on the [[north|south]] cut. Distances follow the footpath.
+\tableofcontents
+\mainmatter
+\include{ridge}
+\include{core}
+\backmatter
+\chapter{Errata}
+The last measured bed lies [[above|below]] the survey pin.
+\end{document}
+%% file ridge.tex
+\chapter{Location}\label{location}
+At the fork, follow the exposed bedding planes past the fence. Station zero lies at the bend.
+\stratum{Sandstone}{Rounded grains with dark mica flakes form an inclined bed.}
+\stratum{Shale}{A thin layer of clay marks a pause in deposition.}
+%% file core.tex
+\chapter{Core descriptions}
+\newcount\slice
+\slice=1
+\loop
+\stratum{Interval \the\slice}{At depth \the\slice\ metres the core shows
+\ifodd\slice pale bands and angular clasts\else [[fine silt|laminated clay]] with isolated pebbles\fi.
+The two descriptions alternate along the face.}
+\advance\slice1
+\ifnum\slice<31\repeat
+%% project archive-index
+\documentclass{article}
+\usepackage{hyperref}
+\begin{document}
+\title{[[Paths|Trails]] in the park archive}
+\author{Map room}
+\date{}
+\maketitle
+Survey sheets~\cite{grid,bridge} trace a single bend from both banks.
+The marginal date in the register~\cite[p.~[[12|14]]]{notes} is later than the bridge revision.
+\begin{thebibliography}{9}
+\bibitem{notes} Field office. \emph{Level register}. Bound notebook, 1911.
+\bibitem{grid} Park survey. \emph{North grid}. Plan, 1908.
+\bibitem{bridge} Works office. \emph{[[Footbridge|Crossing]] repairs}. Detail, 1909.
+\end{thebibliography}
+\end{document}
+%% project pulley
+\documentclass{article}
+\setlength{\unitlength}{1mm}
+\begin{document}
+\begin{center}
+\begin{picture}(90,54)
+\put(10,50){\line(1,0){60}}
+\put(40,50){\line(0,-1){12}}
+\put(40,38){\circle{12}}
+\put(34,38){\line(0,-1){20}}
+\put(46,38){\vector(0,-1){[[18|24]]}}
+\put(26,8){\framebox(16,10){$m$}}
+\put(49,19){\makebox(0,0)[l]{$[[F|T]]$}}
+\end{picture}
+\end{center}
+\paragraph{Fixed pulley}
+Mark the force on the [[free end|right side]] and sketch the displacement of the load.
+\end{document}
+%% project arrivals
+\documentclass{article}
+\newcommand\platform{[[West|East]]}
+\def\parse#1::#2/#3;{#1\hfil&\quad #2\hfil&\quad #3\hfil\cr}
+\def\service#1{\parse #1::}
+\def\lineup{\service{08:12}Hilltop/[[2|3]];\service{09:05}Docks/1;}
+\begin{document}
+\section*{\platform\ hall arrivals}
+\halign{\strut#&#&#\cr
+\bfseries Time&\quad\bfseries From&\quad\bfseries Track\cr
+\noalign{\hrule}
+\lineup
+\service{10:40}[[Quarry|Orchard]]/4;}
+\begingroup\def\platform{South}
+\noindent Buses leave from the \platform\ hall.\par\endgroup
+\noindent All trains terminate at the \platform\ hall.
+\end{document}
+%% project tensile
+\documentclass[twocolumn]{report}
+\usepackage{amsmath}
+\begin{document}
+\chapter{[[Ribbon|Strip]] tests}
+\begin{table*}[t]
+\centering
+\begin{tabular*}{.8\textwidth}{@{\extracolsep{\fill}}lrrr}
+Batch & Width (mm) & Load (N) & Extension (mm)\\\hline
+A & 12 & [[81|83]] & 0.4\\
+B & 10 & 72 & 0.3
+\end{tabular*}
+\caption{Readings after loading}\label{batch}
+\end{table*}
+\section{Procedure}
+Apply the load slowly. Record the width with the specimen held flat. The full set appears in Table~\ref{batch}.
+\begin{equation}\label{strain}
+ \epsilon = \frac{\ell-\ell_0}{\ell_0}.
+\end{equation}
+\appendix
+\chapter{Calibration}
+In \eqref{strain} take the initial length to be [[90|95]] millimetres. Reset the indicator between trials.
+\end{document}
+%% project glossary
+\documentclass{article}
+\usepackage{multicol}
+\newenvironment{terms}{\begin{multicols}{2}\raggedright\begin{description}}{\end{description}\end{multicols}}
+\newcommand{\term}[3]{\item[#1] \emph{#2.} #3}
+\begin{document}
+\section*{[[Binding|Bookbinding]] vocabulary}
+\begin{terms}
+\term{Board}{noun}{A stiff support for the cover.}
+\term{Case}{noun}{Covers joined by [[cloth|paper]].}
+\term{Fold}{verb}{Bring the two edges together.}
+\term{Square}{noun}{The edge projecting beyond the trimmed sheet.}
+\end{terms}
+\paragraph{Reading practice}
+Locate the [[fold|board]] in a sewn gathering.
+\end{document}
+%% project colour-wheel
+\documentclass{article}
+\usepackage[table]{xcolor}
+\definecolor{base}{rgb}{0.15,[[0.4|0.6]],0.7}
+\begin{document}
+\section*{[[Ink|Dye]] dilutions}
+\rowcolors{2}{base!8}{white}
+\begin{tabular}{lll}
+\rowcolor{base!25} Batch & Ratio & Target\\
+A & 1:4 & \colorbox{base!20}{\strut pale}\\
+B & 1:1 & \colorbox{base!50}{\strut middle}\\
+C & 4:1 & \colorbox{base!80}{\strut deep}
+\end{tabular}
+\par\medskip Place each patch against a [[white|neutral]] card before comparing it with the dry swatch.
+\end{document}

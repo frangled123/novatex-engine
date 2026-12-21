@@ -29,7 +29,8 @@ class Fresh(bench.Fresh):
 
     def __call__(self, *args):
         sample, raw, end = super().__call__(*args)
-        need(b"NVPOOL " not in raw and b"NVSTREAM " not in raw and b"NovaTeX " not in raw,
+        need(not any(tag in raw for tag in (b"NVPOOL ", b"NVSTREAM ", b"NVSTORE ", b"NVPLAN ",
+                                             b"NVRUN ", b"NVPC31 ", b"NovaTeX ")),
              "Probe or engine fallback")
         return sample, raw, end
 
@@ -44,10 +45,16 @@ class Session(bench.audit.ENGINE):
         return sample, raw, end
 
 
-def header(label, direct=DIRECT, binary=BINARY, *, policies=POLICIES, profile=None, account_wall=False):
+def header(label, direct=DIRECT, binary=BINARY, *, policies=POLICIES, profile=None, account_wall=False,
+           predecessor=None):
     _, version = f.registration()
     info = f.header("empty" if label == "empty" else "repeat" if label == "repeat" else "main", version)
     info["builds"]["kernel"] = binary
+    if predecessor:
+        digest, arms = predecessor
+        need(set(arms) <= direct.keys() and len(arms) == len(set(arms)), "Unregistered prior arms")
+        info["builds"]["predecessor"] = digest
+        info["predecessor_arms"] = list(arms)
     info.update(series=label, arms=[*direct, *policies], switches=direct)
     if profile:
         info.update(validation=profile.SOURCES)
@@ -57,14 +64,20 @@ def header(label, direct=DIRECT, binary=BINARY, *, policies=POLICIES, profile=No
 
 
 def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, extension=None,
-            policies=POLICIES, profile=None, account_wall=False):
+            policies=POLICIES, profile=None, account_wall=False, predecessor=None, prior_module=None):
     twins, out = args.twins.resolve(), args.output.resolve()
     engines = tuple(p.resolve() for p in (args.previous, args.checkpoint, args.bulk, args.kernel))
-    expected = header(args.series, direct, binary, policies=policies, profile=profile, account_wall=account_wall)
+    expected = header(args.series, direct, binary, policies=policies, profile=profile,
+                      account_wall=account_wall, predecessor=predecessor)
     need(set(direct) == set(DIRECT) or extension or profile, "Unregistered intervention")
 
     def verify():
         ids = bench.identities(twins, engines[:3])
+        if predecessor:
+            previous = build.verify(twins, args.predecessor.resolve(), prior_module)
+            need(not previous["audit"] and previous["erased"] == ids["stock"] and
+                 previous["ledger"] == ids["ledger"], "Foreign prior build")
+            ids["predecessor"] = previous["binary"]
         if profile:
             need(engines[-1] == engines[2] and policies == bench.POLICY + POLICIES,
                  "Window comparison needs identical native engines")
@@ -77,6 +90,8 @@ def execute(args, *, direct=DIRECT, sets=SETS, binary=BINARY, session=Session, e
 
     def start(arm, stack, setup, engines):
         if arm in direct:
+            if predecessor and arm in predecessor[1]:
+                return args.predecessor.resolve(), Fresh(direct[arm])
             pos = {"ZL": 0, "NL": 1, "NLUF": 1, "bulk": 2}.get(arm, 3)
             return engines[pos], Fresh(direct[arm])
         if arm in bench.POLICY:
@@ -168,14 +183,15 @@ def summarize(data, new="pool", comparisons=(), policies=POLICIES):
 
 
 def review(folder, pins, source=None, *, direct=DIRECT, sets=SETS, binary=BINARY,
-           policies=POLICIES, profile=None, account_wall=False, **opts):
+           policies=POLICIES, profile=None, account_wall=False, predecessor=None, driver=False, **opts):
     if source:
         need(pins is None, "Export to a new trial folder")
         folder.mkdir()
     cases = f.read(f.DATA/"round25/audit25.json", "audit", False)["cases"]
     seen, output = set(), {}
     for label, keys in sets.items():
-        info = header(label, direct, binary, policies=policies, profile=profile, account_wall=account_wall)
+        info = header(label, direct, binary, policies=policies, profile=profile,
+                      account_wall=account_wall, predecessor=predecessor)
         path = folder/(label+".json")
         if source:
             base = source/label
@@ -192,6 +208,17 @@ def review(folder, pins, source=None, *, direct=DIRECT, sets=SETS, binary=BINARY
             need(g["raw"] not in seen, "Repeated timing")
             seen.add(g["raw"])
         output[label] = summarize(data, policies=policies, **opts)
+        if driver:
+            from copy import deepcopy
+            groups = deepcopy(data["groups"])
+            for group in groups:
+                ordered = (row for block in group["blocks"] for step in block["steps"] for row in step)
+                for row, wall in zip(ordered, group["request_ns"], strict=True):
+                    row[2] = wall
+            output[label]["requests"] = {
+                phase: f.comparison(groups, info["arms"], "stock", info["arms"], phases, info["cold"])
+                for phase, phases in f.check.PHASES.items()
+                if phase == "first" or (not info["cold"] and phase in ("session", "sustained"))}
         if (profile or account_wall) and label == "main":
             for flag in (False, True):
                 sample = [g for g in data["groups"] if flag == any(
