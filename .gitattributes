@@ -16,3 +16,7 @@ LICENSE text eol=lf
 upstream.json text eol=lf
 requirements-pdf.txt text eol=lf
 release/preview-notice.txt text eol=lf
+
+# The V3 receipts and manuscript selection are pinned by their original bytes.
+benchmarks/general/round31/*.json text eol=lf
+benchmarks/general/round31/manuscripts.txt text eol=lf
