@@ -166,6 +166,31 @@ def interval(values):
     return [round(samples[i], 4) for i in (249, 9749)]
 
 
+def costs(groups, phase):
+    """Account for all observed requests, including failures. Never use these to rank engines."""
+    result = {}
+    for arm in ARMS:
+        sessions = [run for group in groups.values() if group["jobs"]["series"] == phase
+                    for run in group["jobs"]["runs"] if run["arm"] == arm]
+        if not sessions:
+            continue
+        rows = [r for s in sessions for r in s["rows"]]
+        proc = [p for r in rows for p in r["proc"] + ([r["bib"]] if "bib" in r else [])]
+        events = [r["proc"][0][2]/1e6 for r in rows if r["proc"] and r["proc"][0][2] is not None]
+        pss = [r.get("pss", r.get("resident", {}).get("pss")) for r in rows]
+        live = [v for v in pss if v is not None]
+        overhead = sum(s["open"]+s["close"] for s in sessions)
+        result[arm] = dict(attempts=len(rows), strict=sum(comparable(r) for r in rows),
+                           failures=sum(grade(r) == "failure" for r in rows), fallback=sum(map(fallback, rows)),
+                           passes=sum(r.get("passes") or 0 for r in rows), hits=sum(r.get("passes") == 0 for r in rows),
+                           elapsed_s=round((overhead+sum(r["ns"] for r in rows))/1e9, 3),
+                           open_close_s=round(overhead/1e9, 3), audit_s=round(sum(r["audit"] for r in rows)/1e9, 3),
+                           first_observed=len(events), first_ms=round(median(events), 2) if events else None,
+                           max_rss_kib=max((p[1] for p in proc if p[1] is not None), default=None),
+                           resident_observed=len(live), max_pss_kib=max(live, default=None))
+    return result
+
+
 def paired(groups, arm, base="stock", phase="full", stage="session", relaxed=False, audit=False, policy=False):
     ratios, raw, left, right, slow, keys = [], [], 0, 0, [], []
     for group in groups.values():
@@ -183,8 +208,12 @@ def paired(groups, arm, base="stock", phase="full", stage="session", relaxed=Fal
                 part = rows if len(rows) == n else []
             elif stage == "first":
                 part = rows[:1]
-            elif stage == "edits":
+            elif stage in ("edits", "body-only"):
                 part = [r for r in rows[1:] if r["edit"] != "unchanged"] if len(rows) == n else []
+                if stage == "body-only":
+                    # In the frozen timed panel, tide's undo and redo change tide.tex.
+                    part = [r for r in part if r["edit"] not in ("preamble", "external")
+                            and not (key == "tide" and r["edit"] in ("undo", "redo"))]
             elif stage == "beginning":
                 part = [r for r in rows[1:] if r["edit"] == "first"]
             elif stage == "export":
@@ -273,7 +302,9 @@ def main():
     p.add_argument("--pack", type=Path)
     p.add_argument("--phase", choices=("full", "empty", "single"), default="full")
     p.add_argument("--stage", default="session")
-    p.add_argument("--base", default="stock")
+    p.add_argument("--base", choices=ARMS, default="stock")
+    p.add_argument("--common", choices=ARMS, nargs="+", help="use only projects paired for every named driver")
+    p.add_argument("--projects", choices=PANEL, nargs="+", help="show a subset after checking all data")
     p.add_argument("--surface", action="store_true")
     p.add_argument("--audit", action="store_true")
     p.add_argument("--policy", action="store_true", help="include verified fallback latency")
@@ -286,9 +317,14 @@ def main():
     validate_population(history)
     stats, rejects = screen(history)
     validate_times(times, history)
-    timed = {arm: paired(times, arm, args.base, args.phase, args.stage, args.surface, args.audit, args.policy)
-             for arm in ARMS}
-    print(json.dumps(dict(screen=stats, rejected=rejects, timed=timed), indent=2))
+    opts = (args.base, args.phase, args.stage, args.surface, args.audit, args.policy)
+    keys = set(args.projects or PANEL)
+    for arm in args.common or []:
+        record = paired(times, arm, *opts)
+        keys.intersection_update(record["matched"] if record else [])
+    times = {key: v for key, v in times.items() if v["jobs"]["key"] in keys}
+    timed = {arm: paired(times, arm, *opts) for arm in ARMS}
+    print(json.dumps(dict(screen=stats, rejected=rejects, timed=timed, costs=costs(times, args.phase)), indent=2))
 
 
 if __name__ == "__main__":

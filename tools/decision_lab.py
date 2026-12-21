@@ -303,6 +303,8 @@ def ext_result(arm, folder, env, entry, single, row):
             dirs = list((folder/".retex").glob("*/"+stem+".log"))
             if dirs:
                 aux = dirs[0].parent
+            if "as pdflatex" in text:
+                row["route"] = "pdflatex"
             n = re.findall(r"(\d+) pass(?:es)?\b", text)
             row["passes"] = int(n[-1]) if n else None
         elif arm == "texres":

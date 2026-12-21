@@ -10,6 +10,10 @@
 python3 tools/decision.py
 python3 tools/decision.py --stage first
 python3 tools/decision.py --stage edits
+python3 tools/decision.py --stage body-only
+python3 tools/decision.py --stage requests
+python3 tools/decision.py --projects tide --stage middle
+python3 tools/decision.py --common auto run tenkana retex
 python3 tools/decision.py --stage tail
 python3 tools/decision.py --stage export --audit
 python3 tools/decision.py --phase single
@@ -18,6 +22,8 @@ python3 tools/decision.py --base withdraw
 python3 tools/decision.py --surface --policy
 python3 -m unittest discover -s tests -p test_decision.py -v
 ```
+
+脚本先核对全部分母、轮换和反序、修订、差异及字节分类，再按 --projects 取工程或按 --common 求指定驱动的匹配交集。screen 与 rejected 始终覆盖全清单。timed 给出可比子集和逐项匹配名单。costs 统计所选工程的所有运行，包括失败，不含独立导出。body-only 为补充拆分，核对面板逐版源码后剔除导言和外部文件的改写，其中包括 tide 对外部文件的撤销和重做。比较时两序必须均满足要求。
 
 * [screen.json](screen.json) 按工程索引。group 为原分组，prior 为历史原版拒绝原因，revisions 为有序的修改名、输入 SHA-256。按文件名排序、文件内容摘要后用 [revision](../../../tools/review_corpus.py) 合成。jobs 先逐版全新原版 clean，再保留状态 stock，再依次为 retex、texres、auto、tenkana、run、withdraw、store、bulk。原版失败保留首处证据，驱动失败在该工程停止，剩余请求计缺测。各方产出的不同 PDF 都独立分析，相同字节在同一筛查工程内复用 PDF 解析结果。不能用功能筛查的时间做排名。
 * [timed.json](timed.json) 每组 baseline 为逐版全新原版，runs 按实际串行顺序，正序轮换起点后在全新会话反序。full 有追加的独立全新 export，single 只取首稿单轮，empty 用空的私有可写缓存。各组 load 为前后 1、5、15 分钟主机负载。计时阶段每次重新解析。rows 内 ns 从引擎请求前开始，含驱动、必要轮次、控制器、发布副本与退出。输入落盘、私有缓存布置、独立旁路审计 audit 以及每段 open、close 分记。单位纳秒。proc 依次为一次命令墙钟、Linux 进程高水位 KiB、该命令开始到首个同名 PDF 关闭写入或移入的时间。null 为未观测。该事件不保证可读或有新内容。bib 为单独的 BibTeX 调用，外部驱动内部调用包括在其进程里，bibMention 只表示日志提及。pss 或 resident.pss 为输出后的存活集合 KiB。高水位包括启动影响，不能简单相加或当作常驻集。
@@ -57,3 +63,10 @@ python3 tools/decision.py "$D/compact" --pack "$D"
 ```
 
 单独复现某一反例可给 decision_probes.py 加 lua-read、package、shadow、appears、timestamp、pages、writes、later 或 repair。仅导出原创 A、B 内容使用 --emit，无需实验环境。shadow 需在项目下层搜索路径提供定义 Lower 的 gauge.tex。timestamp 须保持 value.tex 时间戳。控制组做 A 到 B 再到 A，删除不存在于下一版本的文件。每次在私有可丢弃目录运行。单独重跑 later 后可执行 --versions，对照密集、默认、禁用页面检查点。--watch 观测受调度影响，不能保证抓到每次覆盖。
+
+## 补充诊断与边界
+
+* 正式计时前先完成 130 个工程的筛查。功能阶段最多用四个本机进程，先前七份记录写完后在工程边界恢复，并让每个进程接管 Tenkana 分离的子进程，避免容器 init 未回收退出状态。最后六份交给已经空闲的本机进程，未重取已完成成绩。冒烟和预检不进入样本。计时组使用同一个进程串行发起。驱动或审计中止时，保留局部文件，只有完整的 JSON 才能用于复算。
+* probes 中除主流程外，versions 是增加末页取样后的单独一次密集捕获，使用 --versions 可复核。forced 是 lua-read 的两次附加历史，分别不设置环境变量和设置 TENKANA_WATCH=dat。按 A、B、强制 B、强制 A 发起，在后两条命令的 tenkana 后加 --force。registered 取 control.fls 中有无 level.dat。
+* diagnostics 的 meta、nometa 含原创 source。用原版、retex、TeXres 各自完整命令编译 control.tex。long 和 technical 是仅重跑 Tenkana 首稿的轮数与日志。routing 只验三个工程首稿，retex 原生命令与加 --compat=lualatex 的版本分别用新目录。diff 在此只含 PDF 部分，未比较辅助文件，不追加配对。causes 仅为原版首稿另取的日志片段和计数。bib-rtl 在每个书目修订分别执行常规 Tenkana、bibtex bibliography、常规 Tenkana，passes 为两次 TeX 总轮数，另以原版、retex、TeXres 重跑 rtl。所有补充结果均不覆盖筛查原值，无需跑这些诊断即可复算主表。
+* 运行环境、模板授权或资源获取条件变化时应保留实际缺项。缺少受检来源会停止完整配方，仍可用已发布的摘要复算。本轮对照用固定分发树和工具，不能当作 macOS、Windows 或不同版本上游的实测结果。

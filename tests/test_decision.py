@@ -61,3 +61,34 @@ class DecisionTest(unittest.TestCase):
         jobs[2]["rows"].pop()
         with self.assertRaisesRegex(ValueError, "unexplained lost"):
             study.screen(groups)
+
+    def test_failed_cost_includes_wall_but_no_invented_output(self):
+        row = observation(2_000_000_000, error="exit", proc=[], passes=None)
+        jobs = dict(series="full", runs=[dict(arm="stock", open=1_000_000_000, close=0, rows=[row])])
+        costs = study.costs({"block": dict(jobs=jobs)}, "full")["stock"]
+        self.assertEqual((costs["elapsed_s"], costs["strict"], costs["failures"]), (3.0, 0, 1))
+        self.assertIsNone(costs["first_ms"])
+        self.assertIsNone(costs["max_rss_kib"])
+
+    def test_public_replay(self):
+        history = study.read(study.DATA/"screen.json")
+        times = study.read(study.DATA/"timed.json")
+        study.validate_population(history)
+        stats, rejected = study.screen(history)
+        study.validate_times(times, history)
+        self.assertEqual(len(rejected), 24)
+        self.assertEqual(stats["stock"]["strict"], 462)
+        self.assertEqual(stats["auto"]["fallback"], 7)
+        self.assertIsNone(study.paired(times, "texres"))
+        self.assertEqual(study.paired(times, "texres", relaxed=True)["n"], 4)
+        self.assertEqual(study.paired(times, "auto", stage="body-only")["observations"], 42)
+        self.assertEqual(study.paired(times, "auto", policy=True)["n"], 8)
+        self.assertEqual(study.paired(times, "run", "withdraw")["mean"], 1.1085)
+        probes = study.read(study.DATA/"probes.json")
+        watch = probes["preview-dense"]["jobs"]
+        edit = watch["rows"][1]
+        preview = edit["seen"][0][1]
+        self.assertNotEqual(preview, edit["pdf"])
+        self.assertIn("missing-11", watch["tree"][preview]["types"])
+        self.assertEqual(watch["tree"][edit["pdf"]]["types"], ["/Page"]*10)
+        self.assertEqual(edit["diff"], [])
