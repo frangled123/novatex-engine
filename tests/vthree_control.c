@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdbool.h>
 
 typedef int halfword;
 typedef struct { int hhlh, hhrh; } smemory_word;
@@ -14,6 +15,20 @@ enum { left_brace_cmd = 1, right_brace_cmd, tab_mark_cmd = 4, out_param_cmd,
        right_brace_limit = 300, match_token = 1300, end_match_token = 1400,
        protected_token, cs_token_flag = 2000 };
 #define token_cmd(t) ((t)/100)
+#define token_chr(t) ((t)%100)
+enum { token_list = 21, macro, parameter, car_ret_cmd = out_param_cmd,
+       max_command_cmd = 100, call_cmd = 140, outer_call_cmd = 150, eqtb_top = 20,
+       par_token = 2006 };
+static int istate = token_list, iloc, istart, token_type, interrupt, guarded, meaning;
+static int cur_tok, cur_cmd, cur_cs, cur_chr, no_new_control_sequence, param_start;
+static int param_ptr = 1, align_state, slow;
+#define eq_type(cs) meaning
+#define equiv(cs) (meaning+9)
+#define nv_safe() (!interrupt && !guarded)
+static void begin_token_list(int p, int kind) { iloc = p; token_type = kind; }
+static void get_token(void) { assert(!no_new_control_sequence); ++slow; no_new_control_sequence = true; }
+static void macro_call(void) { abort(); }
+static void expand(void) { assert(cur_tok == 934 && cur_cmd == 102); meaning = 12; }
 static int avail, dyn_used, fix_mem_end, fix_mem_max, param_stack[param_size];
 static int ini_version, ready_already, nv_live, nv_fused;
 #define token_link(i) fixmem[i].hhrh
@@ -43,6 +58,61 @@ static halfword get_avail(void);
 #define V31_OWNER
 #include "v3store.h"
 #undef realloc
+
+static void v31_match(void) { assert(cur_tok == 934 && cur_cmd == call_cmd); meaning = 102; }
+
+static void execution(void)
+{
+    v31_shapes = calloc(V31_BUCKETS, sizeof(*v31_shapes));
+    assert(v31_shapes);
+    fix_mem_end = 20;
+    fix_mem_max = 100;
+    avail = dyn_used = 0;
+    istart = 1;
+    token_type = macro;
+    int values[] = {end_match_token, 1100, 1101, 1102, 1103, 2001, 2001, 2001,
+                    501, 104, 204, 405};
+    for (int i = 0; i < 12; ++i) {
+        token_link(i+1) = i+2;
+        token_info(i+2) = values[i];
+    }
+    token_link(13) = 0;
+    assert(!v31_plan(1) && v31_plan(1));
+    int tail = 14, words = 0, matched = 0;
+    iloc = 3;
+    v31_scan(&tail, &words, 1102, &matched);
+    assert(cur_tok == 1102 && iloc == 6 && no_new_control_sequence && !slow);
+    assert(words == 2 && matched == 2 && token_info(tail) == 1101 && !token_link(tail));
+    assert(v31_dispatch() && cur_tok == 1103);
+    cur_tok = 934;
+    meaning = call_cmd;
+    assert(v31_dispatch() && cur_tok == 2001 && cur_cmd == 12 && cur_chr == 21);
+    assert(iloc == 10 && !align_state);
+    param_stack[0] = 15;
+    token_info(15) = 1108;
+    token_link(15) = 0;
+    assert(v31_dispatch() && cur_tok == 1108 && !iloc && token_type == parameter);
+    assert(!v31_dispatch());
+    token_type = macro;
+    iloc = 11;
+    assert(v31_dispatch() && align_state == 1);
+    assert(v31_dispatch() && !align_state && iloc == 13);
+    assert(!v31_dispatch() && iloc == 13);
+    iloc = 7;
+    meaning = car_ret_cmd;
+    assert(!v31_dispatch() && iloc == 7);
+    meaning = outer_call_cmd;
+    assert(!v31_dispatch() && iloc == 7);
+    meaning = 12;
+    interrupt = 1;
+    v31_scan(NULL, &words, 0, NULL);
+    assert(slow == 1 && iloc == 7 && no_new_control_sequence);
+    interrupt = 0;
+    param_stack[0] = 0;
+    iloc = 10;
+    assert(!v31_dispatch() && !iloc && token_type == parameter);
+    v31_close_plans();
+}
 
 static halfword get_avail(void)
 {
@@ -127,6 +197,7 @@ int main(void)
     fixmem = calloc(V31_BUCKETS+2, sizeof(*fixmem));
     assert(fixmem);
     plans();
+    execution();
     free(fixmem);
     return 0;
 }

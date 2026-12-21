@@ -9,9 +9,9 @@ if __package__:
 else:
     import build_kernel as kernel
 
-FILES = ("engine/v3store.h", "engine/v3plan.h", "tools/build_vthree.py")
+FILES = ("engine/v3store.h", "engine/v3plan.h", "engine/v3execute.h", "tools/build_vthree.py")
 replace, need = kernel.replace, kernel.need
-LEVELS = ("store", "plan")
+LEVELS = ("store", "plan", "run")
 
 
 def matcher(code):
@@ -43,6 +43,15 @@ def matcher(code):
     body = replace(body, "if ((token_info(r) >= end_match_token)\n                || (token_info(r) < match_token))",
                    "if (!simple && (token_info(r) >= end_match_token || token_info(r) < match_token))")
     body = replace(body, "                m = 0;", "                m = words = 0;")
+    body = replace(body, "\n            get_token();", """
+            if (v31_level == 3) {
+                halfword stop = token_info(r);
+                int flat = s && s == r && (stop < match_token || stop > end_match_token);
+                v31_scan(flat ? &p : NULL, &words, stop, &m);
+            } else get_token();""")
+    body = replace(body, "\n                        get_token();", """
+                        if (v31_level == 3) v31_scan(&p, &words, par_token, NULL);
+                        else get_token();""")
     body, n = re.subn(r"^([ \t]*)(?:fast_)?store_new_token\((.+)\);$",
                       r"\1p = v31_append(p, \2); ++words;", body, flags=re.M)
     need(n == 4, "Unexpected argument writer")
@@ -71,6 +80,14 @@ def patch(unit, code):
     if unit == "tex/expand.c":
         code = replace(code, '#include "fused24.h"',
                        '#include "fused24.h"\n#define V31_OWNER\n#include "v3store.h"')
+        code = replace(code, "    if (nv_fused && nv_chain24()) return;",
+                       """    if (v31_level == 3 && v31_dispatch()) return;
+    if (nv_fused && nv_chain24()) return;""")
+        code = replace(code, "        expand();\n        get_next();\n   }", """        expand();
+        halfword value31;
+        if (v31_level == 3 && v31_take(&value31, NULL)) V31E(resumed, 1);
+        else get_next();
+   }""")
         return matcher(code)
     code = replace(code, '#include "arena.h"', '#include "arena.h"\n#include "v3store.h"')
     if unit == "tex/mainbody.c":

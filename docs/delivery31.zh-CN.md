@@ -39,3 +39,19 @@ python3 -m unittest discover -s tests -p 'test_vthree*.py' -v
 python3 tools/build_vthree.py "${lab[@]}" --audit --output "$r/b"
 python3 tools/verify_vthree.py "${lab[@]}" --checkpoint "$r/b" --level plan --output "$r/check-b"
 ```
+
+## 31C · 从取词到执行
+
+基于 #110 的 74c0afa。NOVATEX_V3=run 增加[同一个消费循环](../engine/v3execute.h)。get_x_token 连续处理可展开的宏和普通展开，交付可执行命令时才设置 cur_tok，继续使用原版主分派表。x_token 保留自身的首次展开规则，复用相同的后续取词逻辑。模板扫描直接把已识别的组内或分隔前缀写到 31A 的存储区。只有命中普通词段、后继确实连续且未遇到结束词时，才在内层连续追加。不得跨括号边界、段落、部分匹配、参数帧或中断。空实参照样推入空帧。
+
+每次读取都重新检查当前定义的有效性和实词类别。遇到控制序列查当前等价表，同编号命令中的换行控制和字面替换占位符分开处理。跨回调仅保留已提交的真实状态。表被换出及无预解码的词用实链解码。无输入、外部输入、跟踪、Lua 重入、对齐及特殊命令回到原版取词。中途停下时，游标已经越过最后一个已消费词。退回 plan 可单独禁用此循环。
+
+[审计版 132e2b5f496b](../benchmarks/general/round31/run.json) 和[普通版 52387ef6e199](../benchmarks/general/round31/ordinary.json) 各 13 次输入、26 轮，逐次与同一临时目录内的原版对照通过。两次试验目录不同，不能以目录之间的 PDF 哈希或读取摘要作同目录对照。审计覆盖 143,656,796 次读取，其中 17,202,910 次使用预解码信息，126,453,886 次即时解码。已消费 7,393,788 次替换，内层连续追加 662,609 词。最长一次连续分派读取 64 词。发生 1,774 次对齐退出，无类别失配。外部宏退出只在独立 C 控制中强制触发。该记录说明预解码的片段覆盖远低于定义命中率。
+
+```bash
+python3 tools/build_vthree.py "${lab[@]}" --audit --output "$r/c"
+python3 tools/build_vthree.py "${lab[@]}" --output "$r/timed"
+for mode in c timed; do
+  python3 tools/verify_vthree.py "${lab[@]}" --checkpoint "$r/$mode" --level run --output "$r/check-$mode"
+done
+```

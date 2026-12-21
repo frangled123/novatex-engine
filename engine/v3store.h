@@ -102,6 +102,7 @@ static inline void v31_pop(int slot)
 }
 
 #ifdef V31_OWNER
+#include "v3execute.h"
 struct v31_extent *v31_slots;
 int v31_level;
 size_t v31_capacity;
@@ -111,6 +112,7 @@ struct v31_stats v31_c;
 
 static void v31_finish(void)
 {
+    v31_close_run();
     v31_close_plans();
 #ifdef NVCP_AUDIT
     v31_c.logical = ((size_t)fix_mem_max + 1) * sizeof(*fixmem);
@@ -132,7 +134,8 @@ void v31_start(void)
 {
     const char *request = getenv("NOVATEX_V3");
     if (!request || !strcmp(request, "0")) return;
-    int level = !strcmp(request, "store") ? 1 : !strcmp(request, "plan") ? 2 : 0;
+    int level = !strcmp(request, "store") ? 1 : !strcmp(request, "plan") ? 2 :
+                !strcmp(request, "run") ? 3 : 0;
     if (!level || ini_version || ready_already || nv_live || nv_fused ||
         getenv("NOVATEX_CHECKPOINT_FD") || getenv("NOVATEX_STREAM")) {
         fputs("NovaTeX v3 fallback unsupported-mode-or-owner\n", stderr);

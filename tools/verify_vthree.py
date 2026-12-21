@@ -16,6 +16,8 @@ STORE_FIELDS = ("level calls guard fresh recycled pushed popped owned released b
 PLAN_FIELDS = ("cold hits built rejected negative evicted invalidated stale simple zero general "
                "protected_defs pattern_words body_words segments partial plain control brace slot "
                "unusual cpu_ticks ticks_per_sec table_bytes").split()
+RUN_FIELDS = ("read planned decoded folded slot_reads scanned grouped delimited emitted called "
+              "expanded resumed boundary unsafe special align outer changed chain longest").split()
 REUSE = br"""\documentclass{article}
 \def\redirect{A}\let\stable\redirect
 \protected\def\protectedword#1{\stable #1}
@@ -80,6 +82,15 @@ def counts(raw, level):
              0 < p["segments"] <= 8*p["built"] and p["partial"] <= p["built"] and
              0 < p["hits"] and p["evicted"] + p["stale"] <= p["cold"], "Invalid definition plans")
         c["plan"] = p
+    if level == "run":
+        r = decode(raw, b"NVRUN")
+        need(list(r) == RUN_FIELDS and r["read"] == r["planned"] + r["decoded"] ==
+             sum(r[k] for k in RUN_FIELDS[4:12]) and
+             0 < r["folded"] <= min(r["planned"], r["grouped"] + r["delimited"]) and
+             0 < r["longest"] <= r["emitted"] + r["called"] + r["expanded"] and
+             r["emitted"] <= r["chain"] and r["decoded"] and r["boundary"] and not r["changed"],
+             "Invalid V3 execution counts")
+        c["run"] = r
     return c
 
 
@@ -151,6 +162,8 @@ def run(args):
                 need(all(min(c["plan"][k] for k in ("invalidated", "negative", "rejected", "hits",
                                                       "zero", "simple", "general")) for c in observations),
                      "Unexercised definition lifetime")
+            if key == "align" and level == "run":
+                need(all(c["run"]["align"] for c in observations), "Missing alignment exit")
             record = dict(pdf=row["pdf_sha256"], proof=row["evidence"], marks=marks,
                           revision=row["revision"], passes=row["passes"], pages=row["pages"])
             if key == "life":

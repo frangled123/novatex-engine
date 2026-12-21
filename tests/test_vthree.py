@@ -15,6 +15,8 @@ ROOT = v3.build.kernel.ROOT
 FROZEN = {
     "store": "a9ab8fc2d24f1d2252c79de8202422a71aeb43d966c0a38e50053daf0643d3ca",
     "plan": "31cd916fff43b2b44ff3ade5c1c22fab4096ca3c595e9fb68185cb476efe65d8",
+    "run": "033b22b534b0f193c7fbd8fbb19f0cfe15231f6ef70bb4f556f9fed3e0ab699b",
+    "ordinary": "13b76895e903975731cc29a317667d59ef93759fc7937db1a4b96621b16edeb2",
 }
 
 
@@ -41,7 +43,19 @@ class VThree(unittest.TestCase):
                     raw = wire("NVSTORE", {k: c[k] for k in v3.STORE_FIELDS})
                     if "plan" in c:
                         raw += wire("NVPLAN", c["plan"])
+                    if "run" in c:
+                        raw += wire("NVRUN", c["run"])
                     self.assertEqual(v3.counts(raw, report["level"]), c)
+
+    def test_executor_accounting(self):
+        rows = json.loads((ROOT/"benchmarks/general/round31/run.json").read_bytes())["tests"]
+        c = rows["align"]["counts"][0]
+        p = c.pop("plan")
+        r = c.pop("run")
+        self.assertGreater(r["align"], 0)
+        for k in ("read", "slot_reads", "scanned", "resumed", "changed", "decoded", "planned"):
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                v3.counts(wire("NVSTORE", c)+wire("NVPLAN", p)+wire("NVRUN", dict(r, **{k: r[k]+1})), "run")
 
     def test_plan_accounting(self):
         rows = json.loads((ROOT/"benchmarks/general/round31/plan.json").read_bytes())["tests"]
