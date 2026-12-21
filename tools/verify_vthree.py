@@ -13,6 +13,27 @@ else:
 v, need, study = old.v, old.need, old.study
 STORE_FIELDS = ("level calls guard fresh recycled pushed popped owned released blocks adjacent "
                 "grows reserves reserve_failed logical physical slot_bytes peak_slots high_id").split()
+PLAN_FIELDS = ("cold hits built rejected negative evicted invalidated stale simple zero general "
+               "protected_defs pattern_words body_words segments partial plain control brace slot "
+               "unusual cpu_ticks ticks_per_sec table_bytes").split()
+REUSE = br"""\documentclass{article}
+\def\redirect{A}\let\stable\redirect
+\protected\def\protectedword#1{\stable #1}
+\def\repeatcall#1{\redirect\redirect\redirect\protectedword{#1}\par}
+\def\too """ + b"z"*150 + br"""#1{#1}
+\def\invoke{\too """ + b"z"*150 + br"""{end}}
+\begin{document}
+\newcount\turn
+\loop\begingroup
+  \def\redirect{local}\repeatcall{old}
+  \def\redirect{changed}\repeatcall{new}
+  \global\let\survivor\redirect\endgroup
+  \repeatcall{\survivor}
+  \advance\turn1\ifnum\turn<5\repeat
+\directlua{token.set_macro("redirect","Lua","global")}
+\repeatcall{after}\invoke\invoke\invoke
+\end{document}
+"""
 LIFE = br"""\documentclass{article}
 \def\current{outer}\let\saved\current
 \def\observer{\current\saved}
@@ -50,6 +71,15 @@ def counts(raw, level):
          c["adjacent"] <= c["fresh"] + c["recycled"] and
          c["physical"] >= c["logical"] > 8*c["high_id"] and
          c["grows"] >= c["reserves"] + c["reserve_failed"], "Unbalanced token store")
+    if level != "store":
+        p = decode(raw, b"NVPLAN")
+        need(list(p) == PLAN_FIELDS and p["ticks_per_sec"] and p["table_bytes"] == 360448 and
+             sum(p[k] for k in PLAN_FIELDS[:5]) == c["calls"] and
+             p["built"] + p["hits"] == p["simple"] + p["zero"] + p["general"] and
+             p["body_words"] == sum(p[k] for k in ("plain", "control", "brace", "slot", "unusual")) and
+             0 < p["segments"] <= 8*p["built"] and p["partial"] <= p["built"] and
+             0 < p["hits"] and p["evicted"] + p["stale"] <= p["cold"], "Invalid definition plans")
+        c["plan"] = p
     return c
 
 
@@ -84,6 +114,8 @@ def run(args):
                  align=old.ALIGN, trace=old.prior.old.arena.old.TRACE, shape=old.verify_lookup.SHAPE.encode())
     tests.update({k: (v.FIXTURES/f"cases/{k}.tex").read_bytes() for k in ("math", "cjk", "drawing", "refs")})
     level = args.level
+    if level != "store":
+        tests["reuse"] = REUSE
     report = dict(binary=info["binary"], reference=info["erased"], level=level,
                   audit=info["audit"], tests={}, complete=False)
     with v.lab.lab(args, out) as (work, setup, trees):
@@ -115,6 +147,10 @@ def run(args):
             if key == "life":
                 need(len(marks[0]) == 4 and all(c["grows"] and c["recycled"] for c in observations),
                      "Unexercised growth or numbered token API")
+            if key == "reuse":
+                need(all(min(c["plan"][k] for k in ("invalidated", "negative", "rejected", "hits",
+                                                      "zero", "simple", "general")) for c in observations),
+                     "Unexercised definition lifetime")
             record = dict(pdf=row["pdf_sha256"], proof=row["evidence"], marks=marks,
                           revision=row["revision"], passes=row["passes"], pages=row["pages"])
             if key == "life":

@@ -10,6 +10,10 @@ typedef int halfword;
 typedef struct { int hhlh, hhrh; } smemory_word;
 static smemory_word *fixmem;
 enum { null, param_size = 2 };
+enum { left_brace_cmd = 1, right_brace_cmd, tab_mark_cmd = 4, out_param_cmd,
+       right_brace_limit = 300, match_token = 1300, end_match_token = 1400,
+       protected_token, cs_token_flag = 2000 };
+#define token_cmd(t) ((t)/100)
 static int avail, dyn_used, fix_mem_end, fix_mem_max, param_stack[param_size];
 static int ini_version, ready_already, nv_live, nv_fused;
 #define token_link(i) fixmem[i].hhrh
@@ -50,6 +54,42 @@ static halfword get_avail(void)
     return ++fix_mem_end;
 }
 
+static void plans(void)
+{
+    v31_shapes = calloc(V31_BUCKETS, sizeof(*v31_shapes));
+    assert(v31_shapes);
+    const int words[] = {protected_token, 1100, match_token, 1101, end_match_token,
+                         1102, 1103, 501, 2010, 105, 210, 403};
+    for (int i = 0; i < 12; ++i) {
+        token_link(i+1) = i+2;
+        token_info(i+2) = words[i];
+    }
+    token_link(13) = 0;
+    assert(!v31_plan(1));
+    const struct v31_shape *s = v31_plan(1);
+    assert(s && v31_plan(1) == s && s->arity == 1 && s->prefix == 1 && s->delimited == 1);
+    assert(s->pattern == 3 && s->end == 6 && s->used == 5);
+    assert(s->op[0].kind == V31_TEXT && s->op[0].length == 2);
+    assert(s->op[1].kind == V31_SLOT && s->op[2].kind == V31_CS);
+    assert(s->op[3].kind == V31_GROUP && s->op[4].kind == V31_OTHER);
+    /* Same head AND first ID after free. A link-only guard would be wrong. */
+    v31_forget(1);
+    token_info(2) = end_match_token;
+    assert(!v31_plan(1) && v31_plan(1)->end == 2);
+    token_link(1) = 3;
+    assert(!v31_plan(1) && v31_plan(1)->end == 6);
+    token_link(1+V31_BUCKETS) = 2;
+    assert(!v31_plan(1+V31_BUCKETS) && !v31_plan(1));
+    v31_forget(1);
+    token_link(1) = 7;
+    token_link(13) = 7;
+    assert(!v31_plan(1) && !v31_plan(1) && !v31_plan(1));
+    assert(v31_bucket(1)->state == V31_REJECTED);
+    v31_forget(1);
+    assert(!v31_bucket(1)->ref);
+    v31_close_plans();
+}
+
 int main(void)
 {
     fix_mem_end = fix_mem_max = 9;
@@ -84,5 +124,9 @@ int main(void)
     assert(avail == 9);
     free(fixmem);
     free(v31_slots);
+    fixmem = calloc(V31_BUCKETS+2, sizeof(*fixmem));
+    assert(fixmem);
+    plans();
+    free(fixmem);
     return 0;
 }

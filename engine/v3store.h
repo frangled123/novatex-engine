@@ -2,6 +2,7 @@
 /* The format, scanner and Lua all address the same eight-byte cells by ID.
    Only a parameter slot owns a finished extent. Its internal links need not
    be contiguous. Never retain fixmem addresses across an allocation. */
+#include "v3plan.h"
 struct v31_extent { halfword tail; int count; };
 extern struct v31_extent *v31_slots;
 extern int v31_level;
@@ -110,6 +111,7 @@ struct v31_stats v31_c;
 
 static void v31_finish(void)
 {
+    v31_close_plans();
 #ifdef NVCP_AUDIT
     v31_c.logical = ((size_t)fix_mem_max + 1) * sizeof(*fixmem);
     v31_c.physical = v31_capacity ? v31_capacity * sizeof(*fixmem) : v31_c.logical + sizeof(*fixmem);
@@ -130,7 +132,7 @@ void v31_start(void)
 {
     const char *request = getenv("NOVATEX_V3");
     if (!request || !strcmp(request, "0")) return;
-    int level = !strcmp(request, "store") ? 1 : 0;
+    int level = !strcmp(request, "store") ? 1 : !strcmp(request, "plan") ? 2 : 0;
     if (!level || ini_version || ready_already || nv_live || nv_fused ||
         getenv("NOVATEX_CHECKPOINT_FD") || getenv("NOVATEX_STREAM")) {
         fputs("NovaTeX v3 fallback unsupported-mode-or-owner\n", stderr);
@@ -142,6 +144,10 @@ void v31_start(void)
         v31_slots = NULL;
         fputs("NovaTeX v3 fallback no-slot-table\n", stderr);
         return;
+    }
+    if (level >= 2 && !(v31_shapes = calloc(V31_BUCKETS, sizeof(*v31_shapes)))) {
+        fputs("NovaTeX v3 fallback no-plan-table\n", stderr);
+        level = 1;
     }
     v31_level = level;
 }

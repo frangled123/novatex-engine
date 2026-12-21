@@ -9,9 +9,9 @@ if __package__:
 else:
     import build_kernel as kernel
 
-FILES = ("engine/v3store.h", "tools/build_vthree.py")
+FILES = ("engine/v3store.h", "engine/v3plan.h", "tools/build_vthree.py")
 replace, need = kernel.replace, kernel.need
-LEVELS = ("store",)
+LEVELS = ("store", "plan")
 
 
 def matcher(code):
@@ -27,6 +27,21 @@ def matcher(code):
     V31(calls, 1);
 """ + body
     body = replace(body, "    halfword q;", "")
+    body = replace(body, "    r = token_link(ref_count);", """    int simple = 0, v31_no_pattern = 0;
+    const struct v31_shape *shape = v31_shapes ? v31_plan(ref_count) : NULL;
+    if (shape) {
+        r = shape->pattern;
+        v31_no_pattern = r == shape->end;
+        simple = !shape->prefix && !shape->delimited;
+        if (v31_no_pattern) V31P(zero, 1);
+        else if (simple) V31P(simple, 1);
+        else V31P(general, 1);
+    } else r = token_link(ref_count);""")
+    body = replace(body, "if (token_info(r) == protected_token)", "if (!shape && token_info(r) == protected_token)")
+    body = replace(body, "    if (token_info(r) != end_match_token) {",
+                   "    if (!v31_no_pattern && (shape || token_info(r) != end_match_token)) {")
+    body = replace(body, "if ((token_info(r) >= end_match_token)\n                || (token_info(r) < match_token))",
+                   "if (!simple && (token_info(r) >= end_match_token || token_info(r) < match_token))")
     body = replace(body, "                m = 0;", "                m = words = 0;")
     body, n = re.subn(r"^([ \t]*)(?:fast_)?store_new_token\((.+)\);$",
                       r"\1p = v31_append(p, \2); ++words;", body, flags=re.M)
@@ -64,6 +79,7 @@ def patch(unit, code):
         return replace(code, "nv_return(param_ptr);",
                        """if (v31_slots && v31_slots[param_ptr].count) v31_pop(param_ptr);
                     else nv_return(param_ptr);""")
+    code = replace(code, "void flush_list(halfword p)\n{", "void flush_list(halfword p)\n{\n    v31_forget(p);")
     resize = "fixmemcast(realloc(fixmem, sizeof(smemory_word) * (fix_mem_max + t + 1)))"
     return replace(code, resize, "v31_level ? v31_grow((size_t)fix_mem_max + t + 1) : "+resize)
 

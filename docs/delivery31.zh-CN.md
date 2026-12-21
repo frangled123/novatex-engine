@@ -26,3 +26,16 @@ gcc -std=c11 -Wall -Wextra -Werror -O2 -fsanitize=address,undefined -no-pie \
 UBSAN_OPTIONS=halt_on_error=1 "$r/control"
 python3 -m unittest discover -s tests -p 'test_vthree*.py' -v
 ```
+
+## 31B · 定义预解码
+
+基于 #109 的 6b63d81。NOVATEX_V3=plan 叠加[形状表](../engine/v3plan.h)。4096 个直接映射槽共 360,448 字节，每个定义第二次碰到才分析，最多检查 128 词，保存模板起止、保护前缀之后的位置、参数数目、固定前缀长度、分隔参数掩码及最多八段正文。段只有起始编号、类型和长度，普通词、括号、替换、控制序列和特殊令牌各自分开。候选匹配器直接跳过已识别的空模板和保护标志，连续的普通参数不再逐个判断是否有固定前缀。带分隔的模式仍用原有的重叠匹配规则。超长模板记为不可用，截断的正文由后续解码器从实链继续。
+
+按定义引用头索引，别名和分组保存的旧定义可以共存。最后一次引用消失时，flush_list 在公布空闲链之前清除记录。即使定义头和首词编号都复用也要重新建立。冲突直接换出，头链接改变另作防御检查。表项不持有等价表含义，匹配期间不跨回调持有指针。任意原生扩展直接改写活宏内存不在证明范围内。表申请失败明确回退到 store。关闭表可退到 31A。
+
+[审计版 eba0b11bb5e2](../benchmarks/general/round31/plan.json) 在 13 次输入共 26 轮通过与 31A 相同的原版核对，新增局部覆盖、全局别名、Lua 改写和 150 词固定模板。6,322,752 次命中，501,313 次首次触及，138,080 次构建，125,833 次冲突，350,404 次释放失效。两次模板超限，后续两次命中拒绝记录。60,074 个定义只预解码了正文前缀。构建区间累计约 108 ms 进程 CPU，含短间隔取时误差，不含全部查表及失效成本。高命中率本身不代表提速。
+
+```bash
+python3 tools/build_vthree.py "${lab[@]}" --audit --output "$r/b"
+python3 tools/verify_vthree.py "${lab[@]}" --checkpoint "$r/b" --level plan --output "$r/check-b"
+```
