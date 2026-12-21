@@ -14,7 +14,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from time import monotonic_ns as now
+from time import monotonic_ns as now, sleep
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "benchmarks/general/round32"
@@ -150,6 +150,23 @@ def bootstrap():
     for path, pin in PINS.items():
         check(g.sha(path) == pin, "Different engine "+path.name)
     offline()
+
+
+def adopt():
+    # Tenkana intentionally detaches its per-project helpers. This isolated
+    # worker must own them even on containers whose init does not reap.
+    check(ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0, "Cannot adopt holders")
+
+
+def drained():
+    until = now()+5_000_000_000
+    while now() < until:
+        try:
+            if not os.waitpid(-1, os.WNOHANG)[0]:
+                sleep(.02)
+        except ChildProcessError:
+            return
+    raise RuntimeError("Live holder after cleanup")
 
 
 def environment(work, arm, cold=False):
@@ -447,6 +464,7 @@ def one(work, arm, entry, steps, refs, cache, *, single=False, cold=False, witne
         if arm in ("tenkana", "plain"):
             rc, _, _ = invoke([TEN, "--clean", "lualatex", entry], folder, env, stem)
             check(not rc, "Tenkana cleanup")
+            drained()
         result["close"] = now()-close
         if not keep:
             for path in (folder, work/"home", work/"tmp", work/"xdg", work/"fonts"):
@@ -528,6 +546,7 @@ def complete(work, key, series):
 
 
 def timed(out):
+    adopt()
     for series in ("full", "single", "empty"):
         for key in (PANEL if series != "empty" else ("tide", "parabola")):
             path = out/(series+"-"+key+".json")
@@ -542,6 +561,7 @@ def timed(out):
 
 def shard(keys, out):
     global WARM
+    adopt()
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         work = Path(tmp)
         # The AB monitor owns this entire namespace. Even a transient font

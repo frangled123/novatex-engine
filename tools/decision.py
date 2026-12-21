@@ -3,11 +3,11 @@
 """Recompute round 32 from compact public observations, without a TeX installation."""
 import argparse
 from collections import Counter, defaultdict
-from hashlib import sha256
 import json
 import math
 from pathlib import Path
 import random
+import re
 from statistics import mean, median
 
 DATA = Path(__file__).resolve().parents[1]/"benchmarks/general/round32"
@@ -45,13 +45,17 @@ def publish(source, target):
                     return x
                 obj = {k: compact(v) for k, v in x.items() if k not in ("raw", "local", "fields", "restored")}
                 if "local" in x and x["local"] in ("Dependency changed during restore", "Stale prefix",
-                                                  "missing-log", "no-pdf", "input-changed"):
+                                                  "missing-log", "no-pdf", "input-changed",
+                                                  "No convergence or ambiguous pass count"):
                     obj["diagnosis"] = x["local"]
+                if file.stem == "repair" and not obj.get("location") and x.get("local"):
+                    obj["location"] = re.findall(r"(?:control|fault)\.tex:(\d+)|^l\.(\d+)", x["local"], re.M)[:3]
                 for name in ("fields", "restored"):
                     if x.get(name):
                         f = x[name]
-                        obj[name] = [f[k] if k == "pages" else table.setdefault(f[k], len(table))
-                                     for k in FIELDS if k in f]
+                        keys = FIELDS if name == "fields" else FIELDS[:-2]
+                        require(set(f) == set(keys), "partial profile")
+                        obj[name] = [f[k] if k == "pages" else table.setdefault(f[k], len(table)) for k in keys]
                 return obj
 
             group = dict(jobs=compact(raw), hashes=list(table))
@@ -115,6 +119,9 @@ def screen(groups):
         require([a["arm"] for a in jobs] == HISTORY[:len(jobs)], "screen order")
         refs = jobs[0]["rows"]
         for r in jobs:
+            require(0 < len(r["rows"]) <= len(revisions), "invalid history length")
+            require(len(r["rows"]) == len(revisions) or r["rows"][-1].get("error")
+                    or r["arm"] == "stock" and r["rows"][-1].get("diff"), "unexplained lost revisions")
             for i, row in enumerate(r["rows"]):
                 require(revisions[i] == [row["edit"], row["revision"]], "different input")
                 compare(refs[i], row, group["hashes"])
@@ -134,7 +141,13 @@ def screen(groups):
             c["complete"] += len(rows) == len(refs) and all(comparable(r) for r in rows)
             c["surface_complete"] += len(rows) == len(refs) and all(comparable(r, True) for r in rows)
             for r in rows:
-                c["fallback" if fallback(r) and grade(r) in {"surface", "strict"} else grade(r)] += 1
+                result = grade(r)
+                if result in ("surface", "strict"):
+                    if fallback(r):
+                        result = "fallback"
+                    elif not r["passes"] and r["edit"] != "unchanged":
+                        result = "changed_no_run"
+                c[result] += 1
                 c[r.get("bytes", "no-proof")] += 1
                 c["passes"] += r.get("passes") or 0
                 c["zero"] += r.get("passes") == 0
@@ -166,12 +179,14 @@ def paired(groups, arm, base="stock", phase="full", stage="session", relaxed=Fal
             if name not in (base, arm):
                 continue
             rows = run["rows"]
-            if stage == "session":
+            if stage in ("session", "requests"):
                 part = rows if len(rows) == n else []
             elif stage == "first":
                 part = rows[:1]
             elif stage == "edits":
                 part = [r for r in rows[1:] if r["edit"] != "unchanged"] if len(rows) == n else []
+            elif stage == "beginning":
+                part = [r for r in rows[1:] if r["edit"] == "first"]
             elif stage == "export":
                 run = run["export"]
                 part = run["rows"]
@@ -180,6 +195,8 @@ def paired(groups, arm, base="stock", phase="full", stage="session", relaxed=Fal
             if not part or not all(comparable(r, relaxed, policy) for r in part):
                 continue
             costs = [r["ns"]+(r["audit"] if audit else 0) for r in part]
+            if stage == "first":
+                costs[0] += run["open"]
             if stage in ("session", "export"):
                 costs = [sum(costs)+run["open"]+run["close"]]
             series.setdefault(name, []).append(costs)
@@ -201,13 +218,25 @@ def paired(groups, arm, base="stock", phase="full", stage="session", relaxed=Fal
                 p95_ms=round(sorted(raw)[math.ceil(.95*len(raw))-1]/1e6, 2), slower=slow, matched=keys)
 
 
-def validate_times(groups):
-    for group in groups.values():
+def validate_times(groups, history):
+    expected = {phase+"-"+key for phase in ("single", "full", "empty")
+                for key in (PANEL if phase != "empty" else ["tide", "parabola"])}
+    require(set(groups) == expected, "incomplete timed panel")
+    for name, group in groups.items():
         g = group["jobs"]
         key, phase, refs = g["key"], g["series"], g["baseline"]
+        require(name == phase+"-"+key, "mislabelled block")
+        revisions = history[key]["revisions"]
+        if phase != "full":
+            revisions = revisions[:1]
+        require(0 < len(refs) <= len(revisions), "wrong reference length")
+        for i, row in enumerate(refs):
+            require(revisions[i] == [row["edit"], row["revision"]], "changed timed input")
+            compare(row, row, group["hashes"])
         if not g["runs"]:
             require(refs[-1].get("error"), "missing timed block")
             continue
+        require(len(revisions) == len(refs) and all(grade(r) == "strict" for r in refs), "bad timed baseline")
         arms = [a for a in ARMS if phase != "single" or a != "auto"]
         i = PANEL.index(key) % len(arms)
         order = arms[i:]+arms[:i]
@@ -218,7 +247,24 @@ def validate_times(groups):
             for i, row in enumerate(rows):
                 compare(refs[i], row, group["hashes"])
             if phase == "full":
+                require(run["export"]["arm"] == run["arm"] and len(run["export"]["rows"]) == 1,
+                        "different export")
                 compare(refs[-1], run["export"]["rows"][0], group["hashes"])
+
+
+def validate_population(groups):
+    # Include the two named re-fetches in this published run, outside the timed cohort.
+    extra = {"0711.2834v1", "0801.1731v1"}
+    require(len(groups) == 130 and extra <= set(groups), "incomplete screen")
+    original = [g for g in groups.values() if g["group"] not in ("etb", "distribution", "arxiv", "control32")]
+    require(len(original) == 117 and sum(bool(g["prior"]) for g in original) == 17
+            and sum(len(g["revisions"]) for g in original if not g["prior"]) == 445,
+            "changed previous population")
+    require(sum(len(g["revisions"]) for g in groups.values()) == 496, "changed screening denominator")
+    for g in groups.values():
+        hashes = g["hashes"]
+        require(len(set(hashes)) == len(hashes) and all(re.fullmatch("[0-9a-f]{64}", h) for h in hashes),
+                "invalid digest table")
 
 
 def main():
@@ -232,11 +278,14 @@ def main():
     p.add_argument("--audit", action="store_true")
     p.add_argument("--policy", action="store_true", help="include verified fallback latency")
     args = p.parse_args()
+    if args.stage == "export" and args.phase != "full":
+        p.error("export requires --phase full")
     if args.pack:
         publish(args.pack, args.data)
     history, times = (read(args.data/(s+".json")) for s in ("screen", "timed"))
+    validate_population(history)
     stats, rejects = screen(history)
-    validate_times(times)
+    validate_times(times, history)
     timed = {arm: paired(times, arm, args.base, args.phase, args.stage, args.surface, args.audit, args.policy)
              for arm in ARMS}
     print(json.dumps(dict(screen=stats, rejected=rejects, timed=timed), indent=2))

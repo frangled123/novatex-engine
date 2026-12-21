@@ -38,3 +38,26 @@ class DecisionTest(unittest.TestCase):
         self.assertEqual(study.paired(groups, "run", audit=True)["mean"], 1.75)
         runs[2]["rows"][0]["error"] = "exit"
         self.assertIsNone(study.paired(groups, "run"))
+
+    def test_incomplete_and_mislabelled(self):
+        with self.assertRaisesRegex(ValueError, "incomplete screen"):
+            study.validate_population({})
+        with self.assertRaisesRegex(ValueError, "incomplete timed panel"):
+            study.validate_times({}, {})
+        with self.assertRaisesRegex(ValueError, "revision mismatch"):
+            study.compare(observation(3), observation(2, revision="B"), ["a", "b"])
+        with self.assertRaisesRegex(ValueError, "missing proof"):
+            study.compare(observation(3), dict(revision="A", edit="first"), ["a", "b"])
+
+    def test_no_credit_for_zero_pass_edit_or_lost_history(self):
+        jobs = [dict(arm=a, rows=[observation(10), observation(10, edit="undo")]) for a in study.HISTORY]
+        jobs[2]["rows"][1]["passes"] = 0
+        groups = {"case": dict(revisions=[["first", "A"], ["undo", "A"]], jobs=jobs, prior=None,
+                               hashes=["a", "b"])}
+        stats, _ = study.screen(groups)
+        self.assertEqual(stats["retex"]["changed_no_run"], 1)
+        self.assertEqual(stats["retex"]["strict"], 1)
+        self.assertEqual(stats["retex"]["complete"], 0)
+        jobs[2]["rows"].pop()
+        with self.assertRaisesRegex(ValueError, "unexplained lost"):
+            study.screen(groups)

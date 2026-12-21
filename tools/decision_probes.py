@@ -83,15 +83,19 @@ def cancel(work, arm, source):
                 restored=(lab.fingerprint(pdf, {})[0] if after else None))
 
 
-def watch(work, steps, refs):
+def watch(work, steps, refs, mode="dense"):
     """Observe whole-file replacements separately from the documented finished event."""
-    env = dict(lab.environment(work, "retex"), RETEX_CHECKPOINT_MS="1")
+    env = lab.environment(work, "retex")
+    if mode == "dense":
+        env["RETEX_CHECKPOINT_MS"] = "1"
+    elif mode == "off":
+        env["RETEX_CHECKPOINTS"] = "0"
     folder = work/"live"
     pdf, rows = folder/"control.pdf", []
     lab.g.stage(folder, steps[0][1], False)
     cmd = [lab.RX, "--offline", "-no-shell-escape", "--message-format=json", "--watch", "control.tex"]
     raw = b""
-    last = None
+    last, images = None, {}
     with subprocess.Popen(cmd, env=env, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, start_new_session=True) as p:
         try:
@@ -110,7 +114,9 @@ def watch(work, steps, refs):
                         if sig != last:
                             data = pdf.read_bytes()
                             if b"%%EOF" in data[-128:]:
-                                row["seen"].append([now()-start, lab.digest(data)])
+                                sha = lab.digest(data)
+                                row["seen"].append([now()-start, sha])
+                                images[sha] = data
                                 last = sig
                     while b"\n" in raw:
                         line, raw = raw.split(b"\n", 1)
@@ -132,7 +138,69 @@ def watch(work, steps, refs):
                     row["last"] = doc[-1].get_text().strip()
         finally:
             rc = stop(p)
-    return {"rows": rows, "exit": rc}
+    # Read the captured versions only after the watch session has stopped.
+    samples = {}
+    for sha, data in images.items():
+        (work/(sha+".pdf")).write_bytes(data)
+        with lab.bench.pdf_semantics.pymupdf.open(stream=data, filetype="pdf") as doc:
+            samples[sha] = [len(doc), doc[-1].get_text().strip()]
+    return {"rows": rows, "exit": rc, "samples": samples}
+
+
+def versions(out):
+    """Test page-tree validity independently of extracted text or a transient change of hash."""
+    import pypdf
+    pair = dict(controls())["later"]
+    steps = list(zip(("first", "edit", "undo"), [*pair, pair[0]]))
+    refs = {i: (r["fields"], None) for i, r in enumerate(lab.load(out/"later.json")["clean"])}
+
+    def leaves(node):
+        obj = node.get_object()
+        if obj is None:
+            return ["missing-"+str(node.idnum)]
+        if obj.get("/Type") == "/Pages":
+            return [v for kid in obj["/Kids"] for v in leaves(kid)]
+        return [str(obj.get("/Type"))]
+
+    for mode in ("dense", "default", "off"):
+        w = out/("preview-"+mode)
+        w.mkdir()
+        result = watch(w, steps, refs, mode)
+        lab.write(w/"observed.json", result)
+        result["tree"] = {}
+        for sha in result["samples"]:
+            pdf = w/(sha+".pdf")
+            reader = pypdf.PdfReader(pdf)
+            types = leaves(reader.root_object["/Pages"])
+            if any(k != "/Page" for k in types):
+                result["tree"][sha] = dict(size=pdf.stat().st_size, types=types)
+                continue
+            p = subprocess.run(["pdftotext", "-f", "10", "-l", "10", str(pdf), "-"],
+                               capture_output=True, timeout=10)
+            result["tree"][sha] = dict(size=pdf.stat().st_size, types=types, status=p.returncode,
+                                       text=p.stdout.decode().strip(), warnings=p.stderr.count(b"\n"))
+        lab.write(out/("preview-"+mode+".json"), result)
+
+
+def mechanisms(out):
+    files = dict(controls())["writes"][0]
+    rows = []
+    for arm, single, n in [("retex", False, 1), ("retex", True, 2), ("texres", True, 2)]:
+        with tempfile.TemporaryDirectory(dir=out) as tmp:
+            w = Path(tmp)
+            folder = w/"live"
+            lab.g.stage(folder, files, False)
+            env = lab.environment(w, arm)
+            if not single:
+                env["RETEX_NO_SNAPSHOT"] = "1"
+            record = dict(arm=arm, single=single, nosnap=not single, calls=[])
+            for _ in range(n):
+                row = dict(proc=[])
+                lab.ext_result(arm, folder, env, "control.tex", single, row)
+                row.update(events=(folder/"audit.events").read_text(), pdf=lab.g.sha(folder/"control.pdf"))
+                record["calls"].append(row)
+            rows.append(record)
+    lab.write(out/"mechanisms.json", rows)
 
 
 def main(out, only):
@@ -167,6 +235,8 @@ def main(out, only):
             w = out/"live-watch"
             w.mkdir()
             lab.write(out/"watch.json", watch(w, steps, refs))
+        if key == "writes" and not (out/"mechanisms.json").exists():
+            mechanisms(out)
         if key == "repair":
             rows = []
             for arm in ("stock", "retex", "texres", "tenkana"):
@@ -188,4 +258,8 @@ if __name__ == "__main__":
         sys.exit()
     lab.bootstrap()
     lab.setup()
-    main(lab.OUT/"probes", sys.argv[1:])
+    lab.adopt()
+    if sys.argv[1:] == ["--versions"]:
+        versions(lab.OUT/"probes")
+    else:
+        main(lab.OUT/"probes", sys.argv[1:])
