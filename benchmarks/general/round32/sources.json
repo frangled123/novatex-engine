@@ -1,0 +1,62 @@
+{
+  "etb-exam": {
+    "sha256": "1c2f6d130510ebe320645b339d8d5fcd98a731d4ceaa8b7cea07c948600bc357",
+    "offset": 354,
+    "license": "CC-BY-4.0",
+    "path": "seeds/latex/engine-specific/overleaf__ol-homework-2-cs-3510-qdpwxfkdfcbb/main.tex",
+    "origin": "https://www.overleaf.com/latex/templates/homework-2-cs-3510/qdpwxfkdfcbb"
+  },
+  "etb-book": {
+    "sha256": "2bd458068f1d2bd82bef39fafe1067afe12ccc2f83335b97ef62c58c68da6518",
+    "offset": 675,
+    "license": "CC0-1.0",
+    "path": "seeds/latex/cross-engine/template-packs__book-chapter/main.tex",
+    "origin": "https://github.com/Oleafly/template-packs"
+  },
+  "etb-report": {
+    "sha256": "8d45be2dc24637881fc04ede6feb07fb147779ba1f7f76be231f099dfcb13671",
+    "offset": 326,
+    "license": "CC-BY-4.0",
+    "path": "seeds/latex/cross-engine/overleaf__ol-project-completion-report-qrtxrtgvjxzh/main.tex",
+    "origin": "https://www.overleaf.com/latex/templates/project-completion-report/qrtxrtgvjxzh"
+  },
+  "etb-chem": {
+    "sha256": "c627477ca4cfc3c5b3a36b382cd8f7f8d985b0065d7b099f5a1e3cbe7cf83476",
+    "offset": 2272,
+    "license": "CC-BY-4.0",
+    "path": "seeds/latex/cross-engine/overleaf__ol-a-short-example-presentation-on-molecules-and-molecular-chemistry-in-latex-ny/main.tex",
+    "origin": "https://www.overleaf.com/latex/templates/a-short-example-presentation-on-molecules-and-molecular-chemistry-in-latex/nyhgzdxvdjhr"
+  },
+  "etb-paper": {
+    "sha256": "aec91a340e3dc90cc63f55f8cc9fb9f43494e89b1695b52194c90c943b02327a",
+    "offset": 2132,
+    "license": "MIT",
+    "path": "seeds/latex/cross-engine/github-latex__gh-admjs-latex-paper-template-template/template.tex",
+    "origin": "https://github.com/admjs/latex-paper-template"
+  },
+  "etb-lab": {
+    "sha256": "17cb511368f417d495354a6f448f10f7f15b781b87466a508c04e68f5711e3ec",
+    "offset": 3428,
+    "license": "CC-BY-4.0",
+    "path": "seeds/latex/cross-engine/overleaf__ol-lab-report-informe-de-laboratorio-spanish-jpgqstrpnvrp/main.tex",
+    "origin": "https://www.overleaf.com/latex/templates/lab-report-informe-de-laboratorio-spanish/jpgqstrpnvrp"
+  },
+  "news20": {
+    "sha256": "8aa7105902000b7ff14c9707c2def78cd1f5018e671e6d2ca0db1877392a6f76",
+    "path": "base/ltnews20.tex.gz",
+    "offset": 1922,
+    "license": "LPPL"
+  },
+  "news25": {
+    "sha256": "679f56feebacc65be94db3f6164e3c15dd1e76f9cf9eb735f4b25b4e76ddf146",
+    "path": "base/ltnews25.tex.gz",
+    "offset": 2125,
+    "license": "LPPL"
+  },
+  "ornate": {
+    "sha256": "81bd1846e47ca3fc41190b04f62b7ade2520abad6e6d5ff813a0bc62cf01adb7",
+    "path": "beamer/solutions/conference-talks/conference-ornate-20min.en.tex.gz",
+    "offset": 3899,
+    "license": "Beamer distribution"
+  }
+}
