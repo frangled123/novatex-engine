@@ -1,0 +1,5 @@
+\documentclass{article}
+\directlua{for line in io.lines("level.dat") do level=line end}
+\begin{document}
+\directlua{tex.sprint(level)}
+\end{document}
