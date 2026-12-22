@@ -1,0 +1,59 @@
+{
+  "epoch": 1700000000,
+  "source": "\\documentclass{article}\n\\begin{document}\nCrossing \\ref{port}. \n\\section{Harbour}\\label{port}\n\\end{document}\n",
+  "jobs": [
+    {
+      "engine": "retex",
+      "variation": [],
+      "passes": 2,
+      "pdf": "823196ac8c49a6f2c477c358698772d73efa0084209337dc7bf9bf50a7ac062f",
+      "text": "Crossing 1."
+    },
+    {
+      "engine": "retex",
+      "variation": [
+        "--passes=1"
+      ],
+      "passes": 1,
+      "pdf": "40e54cc8e33fc77f763ba7f60a671a79da2d630da6d62d2b912f5be03c5b47af",
+      "text": "Crossing ??."
+    },
+    {
+      "engine": "retex",
+      "variation": [
+        "--compat=lualatex"
+      ],
+      "passes": 2,
+      "pdf": "5382fde4a5dae1b037875a7842c6567255441cd407aafcf0492acdada1da5b20",
+      "text": "Crossing 1."
+    },
+    {
+      "engine": "retex",
+      "variation": [
+        "--passes=1",
+        "--compat=lualatex"
+      ],
+      "passes": 1,
+      "pdf": "84e84cd9305d73332b14a155f649506d2c19aa79dba6112d17b7c08324a0aa75",
+      "text": "Crossing ??."
+    },
+    {
+      "engine": "texres",
+      "variation": [
+        "-lualatex"
+      ],
+      "passes": 2,
+      "pdf": "dcb380fc1b56f852b378b95568c14ce3a7a59160b840453c9d1e671982ae68d6",
+      "text": "Crossing 1."
+    },
+    {
+      "engine": "texres",
+      "variation": [
+        "lualatex"
+      ],
+      "passes": 1,
+      "pdf": "ca1e9318910873611dee73d604ec69ece468daa6822c734032bb5009c494e1e8",
+      "text": "Crossing ??."
+    }
+  ]
+}
