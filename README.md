@@ -1,12 +1,29 @@
 # NovaTeX
 
-**An experimental LuaHBTeX engine project for faster, compatible, complete PDFs.**
+**Independent engine development has ended. 独立引擎研发已结束。**
 
-[中文立项书](docs/charter.zh-CN.md) · [开发计划](docs/roadmap.zh-CN.md) · [设计与验收](docs/design.zh-CN.md) · [Milestones](https://github.com/frangled123/novatex-engine/milestones)
+This repository preserves the experiments, comparison data and original test cases. No stable release is planned. Use a supported LuaLaTeX installation for production.
 
-NovaTeX aims to let authors keep their existing LuaLaTeX projects, fonts, packages and Lua code. Our first performance metric is time to a correct, complete PDF after a real edit. A quick paragraph preview, a cache hit on an identical file and a build with unresolved references have separate meanings.
+[Final study (中文)](docs/decision32.zh-CN.md) · [Replay the measurements](benchmarks/general/round32/README.md) · [Three reproducible cases](reproductions/README.md) · [中文复现指南](reproductions/README.zh-CN.md)
 
-**Status · research baseline.** The [native build recipe](docs/native-build.md) builds the pinned LuaHBTeX twice and tests the independent NovaTeX invocation against the pristine reference. Both builds have the same unmodified source. Engine optimization remains experimental. No end-to-end speedup is claimed.
+[中文立项书](docs/charter.zh-CN.md) · [历史路线图](docs/roadmap.zh-CN.md) · [设计与验收](docs/design.zh-CN.md) · [Milestones](https://github.com/frangled123/novatex-engine/milestones)
+
+## Final decision
+
+NovaTeX investigated how quickly an author could get a correct, complete PDF after editing an existing LuaLaTeX project. The final Linux study covered 106 qualifying projects and 462 revisions. The eight-project timing panel did not establish a consistent advantage for the new execution loop. Summed over both run orders, the loop took 301.67 seconds against 290.47 seconds with the same binary's V3 switch off. Only two new external projects reached the timing panel. The results are specific to these workloads.
+
+[PR #113](https://github.com/frangled123/novatex-engine/pull/113) records the comparison. The four V3 experiments remain outside `main`. Their original commits are available for replication.
+
+| Stage | Preserved revision |
+| --- | --- |
+| [31A · Token storage](https://github.com/frangled123/novatex-engine/pull/109) | [`54ba52013a`](https://github.com/frangled123/novatex-engine/tree/54ba52013aa2b3b9bc098b620de7d85a4ef98e7a) |
+| [31B · Macro predecoding](https://github.com/frangled123/novatex-engine/pull/110) | [`6292277d77`](https://github.com/frangled123/novatex-engine/tree/6292277d77a55d9c3e4d44d98efa46696ae2f084) |
+| [31C · Execution loop](https://github.com/frangled123/novatex-engine/pull/111) | [`21ab39fcc2`](https://github.com/frangled123/novatex-engine/tree/21ab39fcc27fabd965019e2d74f2f3d6bae8ce4b) |
+| [31D · Validation and timing](https://github.com/frangled123/novatex-engine/pull/112) | [`ab2b7c9d25`](https://github.com/frangled123/novatex-engine/tree/ab2b7c9d25c654c2d2ad1e63b71dad4096664975) |
+
+## Research baseline
+
+The [native build recipe](docs/native-build.md) builds the pinned LuaHBTeX twice and tests the independent NovaTeX invocation against the pristine reference. Both builds have the same unmodified source. The optimizations remain experimental. The study above reports results for specific test configurations.
 
 An optional [phase profiler](docs/profiling.md) builds a third executable to measure per-pass engine costs. Timing is disabled by default. The unpatched pair remains available for control runs.
 
@@ -34,15 +51,15 @@ Run `python3 tools/bench.py --case extended --candidate lualatex` for the 24-pag
 
 ## 中文简介
 
-NovaTeX 是一个独立的开源 TeX 引擎研发项目。我们从 LuaHBTeX 出发，逐项改造运行状态、字体初始化、宏展开和排版数据结构。默认模式以原版 LuaLaTeX 为参照，优先生成完整、可打印的 PDF。已有源码不需要添加项目专用标记。
+NovaTeX 以原版 LuaLaTeX 为参照，研究修改文档后获得正确、完整 PDF 所需的时间。第 32 轮结束后，项目停止独立引擎研发，保留源码、测试和原始记录供复核。第 31 轮的四个实验分支未合入主线。
 
-第一阶段先解决两个可以复查的问题。一份文档的时间花在哪里？优化后，字形、文字语义、换行、分页或引用有没有改变？欢迎提交能够公开分发的最小复现样例。
+[最终评估](docs/decision32.zh-CN.md)说明性能收益及其适用范围。[三个原创案例](reproductions/README.zh-CN.md)分别检验外部文件变化、Lua 写入次数和提前预览的完整性。历史路线图只供查阅。
 
 ## Project boundaries
 
 - The initial reference is [TeX Live 2026.1 source](https://github.com/TeX-Live/texlive-source/tree/6a300188053b8f2ded89dbd52293732a706b9c0e/texk/web2c/luatexdir). The harness also works with other installed TeX Live releases. Keep results from different environments separate.
 - The repository is independent of any downstream application. Benchmarks use original public fixtures. No private documents or font binaries are included.
-- Read [Contributing](CONTRIBUTING.md) before sending a patch. The [development environment guide](docs/development.md) describes local and hosted checks.
+- [Contributing](CONTRIBUTING.md) records the original review process. The [development environment guide](docs/development.md) describes local and hosted checks.
 
 ## License
 

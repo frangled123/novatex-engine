@@ -1,0 +1,7 @@
+\documentclass{article}
+\directlua{local f=assert(io.open("audit.events","ab"));assert(f:write("P")); assert(f:close())}
+
+\begin{document}
+\directlua{local f=assert(io.open("audit.events","ab"));assert(f:write("B")); assert(f:close())}
+\input{note.tex}
+\end{document}

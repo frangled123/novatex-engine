@@ -1,6 +1,10 @@
 # Contributing to NovaTeX
 
-Read the [charter](docs/charter.zh-CN.md) and [engineering plan](docs/design.zh-CN.md). The [roadmap](docs/roadmap.zh-CN.md) links to the current public milestones.
+Independent engine development has ended. The steps below document how experiments were reviewed. There is no active feature roadmap or scheduled review of new patches.
+
+See the [original cases](reproductions/README.md) for inputs and controls. If you reproduce an observation independently, check the relevant project's current version and contribution rules before sharing it. The [charter](docs/charter.zh-CN.md), [engineering plan](docs/design.zh-CN.md) and [roadmap](docs/roadmap.zh-CN.md) describe the original scope.
+
+## Historical review process
 
 1. Pick one reproducible problem. State the upstream commit or TeX Live release, OS, CPU architecture, relevant packages, expected output and what was observed.
 2. Provide a small self-contained input you may redistribute. Remove local paths, user information, proprietary fonts and real manuscripts.
@@ -10,4 +14,4 @@ Read the [charter](docs/charter.zh-CN.md) and [engineering plan](docs/design.zh-
 
 Report potential security problems privately to the repository owner. Keep public issues limited to non-sensitive reproductions.
 
-欢迎中文或英文贡献。请优先提供能公开分发的最小复现、预期行为和运行环境。性能改动须附完整 PDF 的对照结果及关闭该优化的方法。
+独立引擎研发已结束。以上流程仅供回顾。复核历史结果可从[中文案例指南](reproductions/README.zh-CN.md)开始。

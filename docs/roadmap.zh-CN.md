@@ -2,7 +2,9 @@
 
 [立项决策](charter.zh-CN.md) · [技术设计](design.zh-CN.md) · [任务列表](https://github.com/frangled123/novatex-engine/issues) · [版本进度](https://github.com/frangled123/novatex-engine/milestones)
 
-版本号代表通过的验收关卡。当前仓库处于 0.1 开发期。以下是研发预算估计，按一人全时顺序投入计算。每个阶段结束时根据实际结果重新估计，不预告 1.0 的固定日期。
+> **历史计划。** 项目在[第 32 轮评估](decision32.zh-CN.md)后停止独立引擎研发。以下版本、验收条件和工期均为立项时的设想，已停止执行。实验分支与评估记录见[仓库首页](../README.md)。
+
+原计划按一人全时顺序投入估算，版本号代表预设的验收关卡。
 
 ## 第一阶段的十二周
 
